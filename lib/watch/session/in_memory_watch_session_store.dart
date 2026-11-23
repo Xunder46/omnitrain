@@ -42,6 +42,7 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
     final ratingPrompts = <WatchRatingPromptRecord>[];
     final bests = <WatchBestsRecord>[];
     final water = <WatchWaterRecord>[];
+    final exerciseBatches = <WatchExerciseBatchRecord>[];
 
     for (final row in _rows) {
       switch (row) {
@@ -67,6 +68,8 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
           bests.add(frame);
         case final WatchWaterRecord frame:
           water.add(frame);
+        case final WatchExerciseBatchRecord batch:
+          exerciseBatches.add(batch);
       }
     }
 
@@ -84,6 +87,7 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
       ratingPrompts: List.unmodifiable(ratingPrompts),
       bests: List.unmodifiable(bests),
       water: List.unmodifiable(water),
+      exerciseBatches: List.unmodifiable(exerciseBatches),
     );
   }
 
@@ -161,6 +165,30 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
     ];
     _rows.removeWhere(
       (row) => row is WatchWaterRecord && row.recordId != keepingRecordId,
+    );
+    return dropped;
+  }
+
+  @override
+  Future<List<String>> pruneExerciseBatches({
+    required String keepingVersion,
+  }) async {
+    final held = _rows.any(
+      (row) =>
+          row is WatchExerciseBatchRecord &&
+          row.catalogVersion == keepingVersion,
+    );
+    if (!held) return const [];
+    final dropped = [
+      for (final row in _rows)
+        if (row is WatchExerciseBatchRecord &&
+            row.catalogVersion != keepingVersion)
+          row.recordId,
+    ];
+    _rows.removeWhere(
+      (row) =>
+          row is WatchExerciseBatchRecord &&
+          row.catalogVersion != keepingVersion,
     );
     return dropped;
   }

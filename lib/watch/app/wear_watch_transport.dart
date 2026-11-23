@@ -102,6 +102,11 @@ class WearWatchTransport implements WatchSyncTransport {
   /// "no": the key is then left off, as it is for a wrist that holds nothing.
   bool Function()? holdsBests;
 
+  /// The version of the exercise list the wrist holds, or null when it holds
+  /// none; read on every routines request so the phone sends the list only when
+  /// it changed (plan 312).
+  String? Function()? exercisesVersion;
+
   /// Whether the wrist hosts the water bar and so asks for the day's water on
   /// every routines request (plan 94 D-9, plan 290). False leaves the key off:
   /// a wrist without a bar sends the same frame it always sent.
@@ -187,6 +192,7 @@ class WearWatchTransport implements WatchSyncTransport {
   Future<void> requestRoutines({DateTime? since}) => send(
     WatchTransportRequest.routinesFrame(
       since: since,
+      exercisesVersion: exercisesVersion?.call(),
       holdsBests: holdsBests?.call() ?? false,
       wantsWater: wantsWater,
     ),

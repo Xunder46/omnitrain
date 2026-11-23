@@ -314,6 +314,45 @@ The Menu button under the logging surface
 and the rest surface opens the exercise menu, the Apple wrist's menu without a remove control (D-28102).
 A swipe on the logging surface moves between the exercises (the pager, below).
 
+The exercise picker (`Add Exercise` in the menu, and the Free workout list)
+lists the phone's whole exercise list
+(`S-31217 the picker lists the whole list and adds the pick`,
+`test/wear_exercise_list_wiring_test.dart`); a Wear wrist before this unit
+listed only the exercises of its synced routines. The order is the ones the
+user used most recently, then the phone's list in the phone's order, then the
+fallback list that came with the routines, then the routines' own exercises
+(`S-31211 the fallback list is recents, the active list, then the routines`).
+The phone sends the list as `exercises_down` batches and the wrist stores each
+batch as it arrives (an `exercise_batch` record, `WatchExerciseBatchRecord`),
+uses a version once every batch of it has arrived (`S-31201 a version
+activates once every batch of it has arrived`,
+`test/wear_exercise_list_down_test.dart`) and until then keeps the list it
+held (`S-31205 a half version does not replace the active list until its last
+batch arrives`); the list is assembled in `batchIndex` order, not arrival
+order (`S-31202 activation does not depend on arrival order and the list is
+assembled in batchIndex order`). A batch older than the held list is dropped
+(`S-31206 a version older than the active list is dropped and nothing is
+stored`), a batch whose counts disagree with a stored row of its version is
+refused whole (`S-31207 a batch whose counts disagree with the stored rows is
+refused whole`), and a newer complete version replaces the held one and its
+older batches are pruned (`S-31204 a newer complete version replaces the
+active one and prunes the old rows`; `S-31216a pruneExerciseBatches keeps the
+named version and no other record type is touched`,
+`test/wear_exercise_batch_store_test.dart`). The list survives a relaunch —
+the complete version with the latest time wins, the append order breaks a tie
+(`S-31208a a relaunch restores the active version over the half one stored
+after it`; `S-31208c a generatedAt tie is broken by the append sequence, not
+by the version name`) — and two batches of one version that arrive at the same
+moment still activate it (`S-31209 two batches of one version interleaved at
+the awaits still activate the version`). The exercise's `recommendedFor` list
+is kept for the modality start buttons (plan 314). The routines request
+carries `exercisesVersion`, the version of the held list (the key is left off
+when the wrist holds none), so the phone sends the list again only when it
+changed (the group `S-31214 the routines request echoes the exercise-list
+version`; `S-31215 wear_main wires the exercise-list version into the
+transport`). The A-to-Z order and in-workout rows of the Apple picker are a
+later unit (plan 312b).
+
 The Apple wrist hosts more: spoken
 timer cues, which are not on the Wear wrist; the plan that
 built this shell
@@ -588,6 +627,12 @@ checks, run on real hardware:
    round shows how long it was paused; the round's heart rate does not dip or
    jump because of the paused seconds; with heart rate refused none is shown
    and nothing else changes
+27. (owner) on a real Wear watch paired with a phone: sync the watch, open
+   Free workout, and the list shows the phone's exercises, including ones
+   that are in no routine, after the ones used recently; pick one and it is
+   added; turn the phone off and relaunch the watch app, the list is still
+   there; add an exercise on the phone's exercise list, sync, and the new
+   one appears
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-21. If a claim here disagrees with

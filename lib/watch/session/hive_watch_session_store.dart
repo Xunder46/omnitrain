@@ -54,6 +54,7 @@ class HiveWatchSessionStore implements WatchSessionStore {
     final ratingPrompts = <WatchRatingPromptRecord>[];
     final bests = <WatchBestsRecord>[];
     final water = <WatchWaterRecord>[];
+    final exerciseBatches = <WatchExerciseBatchRecord>[];
 
     for (final row in rows) {
       switch (row) {
@@ -79,6 +80,8 @@ class HiveWatchSessionStore implements WatchSessionStore {
           bests.add(frame);
         case final WatchWaterRecord frame:
           water.add(frame);
+        case final WatchExerciseBatchRecord batch:
+          exerciseBatches.add(batch);
       }
     }
 
@@ -94,6 +97,7 @@ class HiveWatchSessionStore implements WatchSessionStore {
       ratingPrompts: ratingPrompts,
       bests: bests,
       water: water,
+      exerciseBatches: exerciseBatches,
     );
   }
 
@@ -167,6 +171,26 @@ class HiveWatchSessionStore implements WatchSessionStore {
     return dropped;
   }
 
+  @override
+  Future<List<String>> pruneExerciseBatches({
+    required String keepingVersion,
+  }) async {
+    final box = await _boxFor(WatchExerciseBatchRecord.type);
+    final rows = [
+      for (final encoded in box.values)
+        WatchRecord.fromJson(asJsonObject(jsonDecode(encoded)))
+            as WatchExerciseBatchRecord,
+    ];
+    final held = rows.any((row) => row.catalogVersion == keepingVersion);
+    if (!held) return const [];
+    final dropped = [
+      for (final row in rows)
+        if (row.catalogVersion != keepingVersion) row.recordId,
+    ];
+    if (dropped.isNotEmpty) await box.deleteAll(dropped);
+    return dropped;
+  }
+
   /// Every row the store holds, in append order. Rows written in the same
   /// millisecond are ordered by the sequence the store assigned them.
   Future<List<WatchRecord>> _allRows() async {
@@ -178,6 +202,7 @@ class HiveWatchSessionStore implements WatchSessionStore {
       WatchSensorSampleRecord.type,
       WatchConfirmationRecord.type,
       WatchRoutineCatalogRecord.type,
+      WatchExerciseBatchRecord.type,
       WatchFoodCatalogRecord.type,
       WatchPreferencesRecord.type,
       WatchRatingPromptRecord.type,

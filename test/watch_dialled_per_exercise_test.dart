@@ -87,6 +87,11 @@ class _SuspendingStore implements WatchSessionStore {
   @override
   Future<List<String>> pruneWaterTaps({required DateTime loggedBefore}) =>
       _inner.pruneWaterTaps(loggedBefore: loggedBefore);
+
+  @override
+  Future<List<String>> pruneExerciseBatches({
+    required String keepingVersion,
+  }) => _inner.pruneExerciseBatches(keepingVersion: keepingVersion);
 }
 
 /// Bounded poll: never an unbounded wait on the store.

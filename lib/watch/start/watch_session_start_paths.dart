@@ -4,12 +4,12 @@
 /// Plan: `docs/plans/2026-07-13-08-b-watch-session-start-paths-plan.md`,
 /// scenarios S-001 to S-005.
 ///
-/// The full catalog never reaches the watch (a 23-sport catalog on a 40mm screen
-/// is misery, and it duplicates data for no benefit). What the wrist holds is
-/// reference data the phone sent down: the user's routines, and a fallback
-/// exercise list that covers every one of them — which is why both paths work
-/// with the phone switched off, and why starting a session is a read of local
-/// storage rather than a request to the phone.
+/// The phone's whole exercise list reaches the wrist as `exercises_down`
+/// batches and is held once every batch of one version has arrived (plan 312).
+/// What the wrist holds is reference data the phone sent down: the user's
+/// routines, and a fallback exercise list that covers every one of them — which
+/// is why both paths work with the phone switched off, and why starting a
+/// session is a read of local storage rather than a request to the phone.
 ///
 /// The phone is still the owner of session structure (PROTOCOL.md, authority
 /// rule 2). A pushed exercise lands through [WatchSessionEngine.applyExercisePush];
@@ -36,6 +36,27 @@ class WatchCatalogSyncResult {
   /// message older than the cached one is understood and dropped, so it is
   /// false without being a rejection.
   final bool applied;
+}
+
+/// What happened to one `exercises_down` batch (plan 312).
+class WatchExerciseBatchResult {
+  const WatchExerciseBatchResult({
+    required this.decision,
+    required this.stored,
+    required this.activated,
+  });
+
+  /// The receiver's verdict on the message.
+  final SyncMessageDecision decision;
+
+  /// True when the batch is now a row in the store. A batch that is dropped
+  /// (older than the list the wrist holds, or disagreeing with rows already
+  /// stored for its version) or refused is false without being an error.
+  final bool stored;
+
+  /// True when this batch completed a version and that version became the list
+  /// the wrist reads.
+  final bool activated;
 }
 
 class WatchSessionStartPaths {
@@ -68,6 +89,16 @@ class WatchSessionStartPaths {
   List<WatchCatalogExercise> _syncedFallback = const [];
   List<WatchCatalogExercise> _recents = const [];
 
+  /// The phone's whole exercise list, once every batch of one version has
+  /// arrived (plan 312). Parsed once per activation or restore.
+  List<WatchCatalogExercise> _catalogList = const [];
+  String? _catalogVersion;
+  DateTime? _catalogGeneratedAt;
+
+  /// The version of the exercise list the wrist holds, or null when it holds
+  /// none. The routines request echoes it so the phone does not resend it.
+  String? get exercisesVersion => _catalogVersion;
+
   /// Whether the phone can be reached right now — what the wrist's
   /// search-on-phone affordance is shown on. The sync orchestrator is what
   /// knows, and it writes the flag here so the surfaces have one place to read.
@@ -80,10 +111,12 @@ class WatchSessionStartPaths {
   /// phone has sent one yet.
   DateTime? get syncedAt => _catalog?.generatedAt;
 
-  /// Everything the wrist may offer offline, recents first (S-003).
+  /// Everything the wrist may offer offline, recents first (S-003). The phone's
+  /// whole exercise list follows them when the wrist holds one (plan 312).
   List<WatchCatalogExercise> get fallbackExercises => List.unmodifiable(
     deriveFallbackExercises(
       recents: _recents,
+      catalog: _catalogList,
       syncedFallback: _syncedFallback,
       routines: _routines,
     ),
@@ -116,6 +149,7 @@ class WatchSessionStartPaths {
     }
 
     _recents = _recentlyUsed(contents.sessions);
+    _restoreExerciseList(contents.exerciseBatches);
   }
 
   /// Applies a `routines_down` message: the routines, and the fallback list
@@ -157,6 +191,115 @@ class WatchSessionStartPaths {
     _syncedFallback = sent.fallbackExercises;
 
     return WatchCatalogSyncResult(decision: decision, applied: true);
+  }
+
+  /// Applies one `exercises_down` batch: stored as it arrives, and used only
+  /// once every batch of its version is present (plan 312; the Apple
+  /// `applyExercisesDown`).
+  ///
+  /// The rules run in order: validate; drop a batch older than the list the
+  /// wrist holds; refuse a batch whose counts disagree with a row already stored
+  /// for its version; append (idempotent: the row id is the version and the
+  /// batch index); read the rows again AFTER the append, because two batches of
+  /// one version can interleave at the awaits; then activate only when the
+  /// version is not the active one, is not older than the active one, and is
+  /// complete. A batch that completes nothing is still stored, which is what
+  /// lets the next sync finish the list.
+  Future<WatchExerciseBatchResult> applyExercisesDown(
+    Map<String, Object?> envelope,
+  ) async {
+    final decision = SyncProtocolValidator.evaluateOrAccept(
+      _validator,
+      envelope,
+    );
+    if (!decision.accepted) {
+      return WatchExerciseBatchResult(
+        decision: decision,
+        stored: false,
+        activated: false,
+      );
+    }
+
+    final payload = asJsonObject(envelope['payload']);
+    final version = payload['catalogVersion']! as String;
+    final index = payload['batchIndex']! as int;
+    final sent = WatchExerciseBatchRecord(
+      recordId: WatchExerciseBatchRecord.idFor(version, index),
+      recordedAt: _clock(),
+      catalogVersion: version,
+      generatedAt: parseUtcIso(payload['generatedAt']),
+      batchIndex: index,
+      batchCount: payload['batchCount']! as int,
+      totalCount: payload['totalCount']! as int,
+      exercises: [
+        for (final exercise in (payload['exercises'] as List?) ?? const [])
+          asJsonObject(exercise),
+      ],
+    );
+
+    WatchExerciseBatchResult outcome({
+      required bool stored,
+      required bool activated,
+    }) => WatchExerciseBatchResult(
+      decision: decision,
+      stored: stored,
+      activated: activated,
+    );
+
+    // Understood and dropped: an older view of the list is not a newer truth.
+    final heldAt = _catalogGeneratedAt;
+    if (heldAt != null && sent.generatedAt.isBefore(heldAt)) {
+      return outcome(stored: false, activated: false);
+    }
+
+    final before = [
+      for (final row in (await _store.readAll()).exerciseBatches)
+        if (row.catalogVersion == version) row,
+    ];
+    if (before.any(
+      (row) =>
+          row.batchCount != sent.batchCount ||
+          row.totalCount != sent.totalCount,
+    )) {
+      // The wrist already holds rows of this version that disagree with this
+      // batch: refused whole.
+      return outcome(stored: false, activated: false);
+    }
+
+    await _store.append(sent);
+
+    // Read again after the append: whichever of two interleaved batches appends
+    // last sees every row of the version.
+    final merged = [
+      for (final row in (await _store.readAll()).exerciseBatches)
+        if (row.catalogVersion == version) row,
+    ];
+
+    // No await from here to the assignments: the version that activates must not
+    // change under the check, and a version older than the list that is active
+    // by now (a newer one may have activated across the awaits above) is not
+    // activated.
+    var activatingAt = sent.generatedAt;
+    for (final row in merged) {
+      if (row.generatedAt.isAfter(activatingAt)) activatingAt = row.generatedAt;
+    }
+    final activeAt = _catalogGeneratedAt;
+    if (_catalogVersion == version ||
+        (activeAt != null && activeAt.isAfter(activatingAt)) ||
+        !_isComplete(
+          merged,
+          batchCount: sent.batchCount,
+          totalCount: sent.totalCount,
+        )) {
+      return outcome(stored: true, activated: false);
+    }
+
+    _catalogList = _assemble(merged);
+    _catalogVersion = version;
+    _catalogGeneratedAt = activatingAt;
+
+    await _store.pruneExerciseBatches(keepingVersion: version);
+    return outcome(stored: true, activated: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -239,6 +382,87 @@ class WatchSessionStartPaths {
   // ---------------------------------------------------------------------------
   // Derived state
   // ---------------------------------------------------------------------------
+
+  /// Rebuilds the exercise list from the stored batch rows: among the versions
+  /// that are complete, the one with the greatest `generatedAt` (a tie goes to
+  /// the greatest row sequence). No complete version means no list, which is
+  /// not an error and never needs the prune to have run, so a kill between an
+  /// append and its prune still restores the list the wrist had.
+  void _restoreExerciseList(List<WatchExerciseBatchRecord> rows) {
+    final byVersion = <String, List<WatchExerciseBatchRecord>>{};
+    for (final row in rows) {
+      (byVersion[row.catalogVersion] ??= []).add(row);
+    }
+
+    String? bestVersion;
+    DateTime? bestAt;
+    var bestSequence = 0;
+    var bestRows = const <WatchExerciseBatchRecord>[];
+    for (final entry in byVersion.entries) {
+      final versionRows = entry.value;
+      final first = versionRows.first;
+      if (!_isComplete(
+        versionRows,
+        batchCount: first.batchCount,
+        totalCount: first.totalCount,
+      )) {
+        continue;
+      }
+      var generatedAt = first.generatedAt;
+      var sequence = first.sequence;
+      for (final row in versionRows) {
+        if (row.generatedAt.isAfter(generatedAt)) generatedAt = row.generatedAt;
+        if (row.sequence > sequence) sequence = row.sequence;
+      }
+      final current = bestAt;
+      final wins =
+          current == null ||
+          generatedAt.isAfter(current) ||
+          (generatedAt.isAtSameMomentAs(current) && sequence > bestSequence);
+      if (wins) {
+        bestVersion = entry.key;
+        bestAt = generatedAt;
+        bestSequence = sequence;
+        bestRows = versionRows;
+      }
+    }
+
+    _catalogVersion = bestVersion;
+    _catalogGeneratedAt = bestAt;
+    _catalogList = bestVersion == null ? const [] : _assemble(bestRows);
+  }
+
+  /// Whether the rows are all of one version: every index from 0 to
+  /// `batchCount - 1` present, and the exercise counts summing to `totalCount`.
+  static bool _isComplete(
+    List<WatchExerciseBatchRecord> rows, {
+    required int batchCount,
+    required int totalCount,
+  }) {
+    final indexes = {for (final row in rows) row.batchIndex};
+    var count = 0;
+    for (final row in rows) {
+      count += row.exercises.length;
+    }
+    return indexes.length == batchCount &&
+        indexes.every((index) => index >= 0 && index < batchCount) &&
+        count == totalCount;
+  }
+
+  /// The exercises a complete set of rows holds, in `batchIndex` order, in the
+  /// phone's order inside a batch. An entry the wrist cannot read is skipped.
+  static List<WatchCatalogExercise> _assemble(
+    List<WatchExerciseBatchRecord> rows,
+  ) {
+    final ordered = [...rows]
+      ..sort((a, b) => a.batchIndex.compareTo(b.batchIndex));
+    return List.unmodifiable([
+      for (final row in ordered)
+        for (final json in row.exercises)
+          if (json['exerciseId'] is String && json['name'] is String)
+            WatchCatalogExercise.fromJson(json),
+    ]);
+  }
 
   WatchRoutine _routine(String routineId) {
     for (final routine in _routines) {

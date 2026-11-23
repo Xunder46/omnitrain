@@ -9,7 +9,9 @@
 /// sensor log of a session the phone has recorded in full.
 /// [WatchSessionStore.pruneBests] drops every bests frame but the newest the
 /// wrist applied. [WatchSessionStore.pruneWater] does the same for the day's
-/// water frames.
+/// water frames. [WatchSessionStore.pruneExerciseBatches] drops the
+/// exercise-list batches of every catalog version but the one the wrist
+/// activated (plan 312).
 ///
 /// `test/watch_session_engine_test.dart` (S-004) fails the build if a mutating
 /// method is added to this contract or if the engine reaches for a store method
@@ -32,6 +34,7 @@ class WatchStoreContents {
     this.ratingPrompts = const [],
     this.bests = const [],
     this.water = const [],
+    this.exerciseBatches = const [],
   });
 
   final List<WatchSessionRecord> sessions;
@@ -74,6 +77,10 @@ class WatchStoreContents {
   /// [WatchWaterRecord.generatedAt] applies (plan 290).
   final List<WatchWaterRecord> water;
 
+  /// The phone's exercise-list batches, oldest first (plan 312). The batches
+  /// of the catalog version the wrist activated apply.
+  final List<WatchExerciseBatchRecord> exerciseBatches;
+
   bool get isEmpty =>
       sessions.isEmpty &&
       observations.isEmpty &&
@@ -85,7 +92,8 @@ class WatchStoreContents {
       preferences.isEmpty &&
       ratingPrompts.isEmpty &&
       bests.isEmpty &&
-      water.isEmpty;
+      water.isEmpty &&
+      exerciseBatches.isEmpty;
 }
 
 abstract class WatchSessionStore {
@@ -122,6 +130,12 @@ abstract class WatchSessionStore {
   /// that were dropped (plan 290, D-29001): `pruneBests`' rule for the day's
   /// water. When [keepingRecordId] is not stored nothing is dropped.
   Future<List<String>> pruneWater({required String keepingRecordId});
+
+  /// Drops every `exercise_batch` row whose `catalogVersion` is not
+  /// [keepingVersion], returning the dropped record ids. When no row of
+  /// [keepingVersion] is stored nothing is dropped, so a stale call never
+  /// empties the list the wrist decides by.
+  Future<List<String>> pruneExerciseBatches({required String keepingVersion});
 
   /// Drops every `water_glass` observation a receipt names whose `loggedAt` is
   /// strictly earlier than [loggedBefore], returning the record ids that were

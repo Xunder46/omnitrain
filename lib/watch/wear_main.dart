@@ -72,6 +72,7 @@ Future<void> main() async {
   // The wrist's routines request says what it holds and what it wants (series
   // 87c, plan 94): the bests flag is read on every request.
   transport.holdsBests = () => bests.hasFrame;
+  transport.exercisesVersion = () => paths.exercisesVersion;
   transport.wantsWater = true;
   final rating = WatchEffortRatingState(
     engine: engine,

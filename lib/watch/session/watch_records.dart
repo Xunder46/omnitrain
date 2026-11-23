@@ -229,6 +229,7 @@ sealed class WatchRecord {
       WatchRoutineCatalogRecord.type => WatchRoutineCatalogRecord.fromJson(
         json,
       ),
+      WatchExerciseBatchRecord.type => WatchExerciseBatchRecord.fromJson(json),
       WatchFoodCatalogRecord.type => WatchFoodCatalogRecord.fromJson(json),
       WatchPreferencesRecord.type => WatchPreferencesRecord.fromJson(json),
       WatchBestsRecord.type => WatchBestsRecord.fromJson(json),
@@ -769,6 +770,102 @@ final class WatchRoutineCatalogRecord extends WatchRecord {
             .map(asJsonObject)
             .toList(growable: false),
         fallbackExercises: ((json['fallbackExercises'] as List?) ?? const [])
+            .map(asJsonObject)
+            .toList(growable: false),
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
+/// One batch of the phone's exercise list the wrist may log without reaching
+/// the phone (plan 312): a slice of the fallback list, keyed by the catalog
+/// version the wrist has activated.
+///
+/// The same shape of row as [WatchRoutineCatalogRecord]: it is the phone's
+/// data, the watch only reads it, and it belongs to no session — so its
+/// `sessionId` is empty. The batches carry the `catalogExercise` json the
+/// phone sent, untouched, so fields the wrist does not use yet survive the
+/// round trip.
+final class WatchExerciseBatchRecord extends WatchRecord {
+  const WatchExerciseBatchRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.catalogVersion,
+    required this.generatedAt,
+    required this.batchIndex,
+    required this.batchCount,
+    required this.totalCount,
+    this.exercises = const [],
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'exercise_batch';
+
+  /// The catalog version these batches belong to: every batch of one version
+  /// carries the same [generatedAt], and a batch of another version is stale.
+  final String catalogVersion;
+
+  /// When the phone generated this view of the exercise list.
+  final DateTime generatedAt;
+
+  /// This batch's zero-based position in the version's batches.
+  final int batchIndex;
+
+  /// How many batches the version holds in total.
+  final int batchCount;
+
+  /// How many exercises the version holds across all its batches.
+  final int totalCount;
+
+  /// This batch's exercises, the phone's `catalogExercise` json untouched.
+  final List<Map<String, Object?>> exercises;
+
+  /// The id of the [batchIndex]th batch of [catalogVersion]: re-sending a
+  /// batch re-appends the same row.
+  static String idFor(String catalogVersion, int batchIndex) =>
+      'exb-$catalogVersion-$batchIndex';
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchExerciseBatchRecord withSequence(int sequence) =>
+      WatchExerciseBatchRecord(
+        recordId: recordId,
+        recordedAt: recordedAt,
+        catalogVersion: catalogVersion,
+        generatedAt: generatedAt,
+        batchIndex: batchIndex,
+        batchCount: batchCount,
+        totalCount: totalCount,
+        exercises: exercises,
+        sequence: sequence,
+      );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'catalogVersion': catalogVersion,
+    'batchIndex': batchIndex,
+    'batchCount': batchCount,
+    'totalCount': totalCount,
+    'exercises': exercises,
+  };
+
+  static WatchExerciseBatchRecord fromJson(Map<String, Object?> json) =>
+      WatchExerciseBatchRecord(
+        recordId: json['recordId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
+        generatedAt: parseUtcIso(json['generatedAt']),
+        catalogVersion: json['catalogVersion']! as String,
+        batchIndex: json['batchIndex']! as int,
+        batchCount: json['batchCount']! as int,
+        totalCount: json['totalCount']! as int,
+        exercises: ((json['exercises'] as List?) ?? const [])
             .map(asJsonObject)
             .toList(growable: false),
         sequence: (json['sequence'] as int?) ?? 0,

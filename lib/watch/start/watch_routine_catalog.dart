@@ -25,6 +25,7 @@ class WatchCatalogExercise {
     required this.exerciseId,
     required this.name,
     required this.capabilities,
+    this.recommendedFor = const [],
   });
 
   factory WatchCatalogExercise.fromJson(Map<String, Object?> json) =>
@@ -32,6 +33,7 @@ class WatchCatalogExercise {
         exerciseId: json['exerciseId']! as String,
         name: json['name']! as String,
         capabilities: _capabilities(json['capabilities']),
+        recommendedFor: _capabilities(json['recommendedFor']),
       );
 
   /// The exercise a session slot holds, or null when the slot is malformed.
@@ -56,6 +58,10 @@ class WatchCatalogExercise {
 
   /// The capability flags the effort kind and the metric rows are derived from.
   final List<String> capabilities;
+
+  /// The modalities the phone recommends the exercise for, as the phone sent
+  /// them; empty when the phone did not send one (plan 312).
+  final List<String> recommendedFor;
 
   /// The slot id this exercise takes when the user picks it for a session.
   /// Distinct from the ids the phone chooses, which is what lets a pushed
@@ -87,6 +93,7 @@ class WatchCatalogExercise {
     'exerciseId': exerciseId,
     'name': name,
     'capabilities': capabilities,
+    if (recommendedFor.isNotEmpty) 'recommendedFor': recommendedFor,
   };
 }
 

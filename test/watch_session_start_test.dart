@@ -342,6 +342,7 @@ void main() {
           recents: _objects(
             fallback['recents'],
           ).map((json) => WatchCatalogExercise.fromJson(json)).toList(),
+          catalog: const [],
           syncedFallback: sent.fallbackExercises,
           routines: sent.routines,
         );
