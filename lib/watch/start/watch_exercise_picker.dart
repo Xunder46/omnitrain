@@ -1,6 +1,9 @@
 /// The exercise picker for a modality start, a free plan's first exercise and
 /// the menu's Add Exercise: the phone's whole list, A to Z (plan 312b), with
-/// the exercises of the synced routines and the ones used recently in it.
+/// the exercises of the synced routines and the ones used recently in it. When
+/// the button or the workout has a modality the list is two groups,
+/// `Recommended` then `Other`, each A to Z, and one plain run when either
+/// group is empty (plan 315).
 ///
 /// Plan: `docs/plans/2026-07-13-08-b-watch-session-start-paths-plan.md`,
 /// S-002 and S-005. When the phone is reachable, the screen says where a search
@@ -13,6 +16,7 @@ import 'package:flutter/material.dart';
 
 import '../session/watch_records.dart';
 import '../widgets/watch_controls.dart';
+import 'watch_exercise_groups.dart';
 import 'watch_routine_catalog.dart';
 import 'watch_session_start_paths.dart';
 import 'watch_start_screen.dart';
@@ -55,6 +59,10 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
   @override
   Widget build(BuildContext context) {
     final exercises = widget.paths.addableExercises;
+    final groups = deriveExerciseGroups(
+      exercises,
+      modality: widget.paths.listModality,
+    );
 
     // A back gesture while a pick is being stored would race the Start
     // screen's cancel of an empty session and leave a pick that nobody was told
@@ -69,14 +77,14 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
               vertical: WatchStartScreen.surfaceInsetCompact,
             ),
             child: WatchLayout.isCompact(context) && exercises.isNotEmpty
-                ? _compactList(context, exercises)
+                ? _compactList(context, groups)
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
                         child: exercises.isEmpty
                             ? _nothingToOffer(context)
-                            : _exerciseList(context, exercises),
+                            : _exerciseList(context, groups),
                       ),
                       if (widget.paths.phoneReachable) ...[
                         const SizedBox(height: WatchStartScreen.rowGap),
@@ -101,21 +109,30 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
     );
   }
 
-  Widget _exerciseList(
+  /// The rows, one header item before each titled group (plan 315 D-31505).
+  List<Widget> _items(
     BuildContext context,
-    List<WatchCatalogExercise> exercises,
-  ) {
+    List<WatchExerciseGroup> groups, {
+    required bool compact,
+  }) => [
+    for (final group in groups) ...[
+      if (group.title != null) _GroupHeader(group.title!),
+      for (final exercise in group.exercises)
+        WatchUtilityButton(
+          label: exercise.name,
+          compact: compact,
+          onPressed: () => _add(context, exercise),
+        ),
+    ],
+  ];
+
+  Widget _exerciseList(BuildContext context, List<WatchExerciseGroup> groups) {
+    final items = _items(context, groups, compact: false);
     return ListView.separated(
-      itemCount: exercises.length,
+      itemCount: items.length,
       separatorBuilder: (context, index) =>
           const SizedBox(height: WatchStartScreen.rowGap),
-      itemBuilder: (context, index) {
-        final exercise = exercises[index];
-        return WatchUtilityButton(
-          label: exercise.name,
-          onPressed: () => _add(context, exercise),
-        );
-      },
+      itemBuilder: (context, index) => items[index],
     );
   }
 
@@ -123,17 +140,9 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
   /// height (plan 312b): one scrolling list at the compact row height, the hint
   /// last, with room above the first row and below the last for the round
   /// bezel (the Start screen's rule, plan 296).
-  Widget _compactList(
-    BuildContext context,
-    List<WatchCatalogExercise> exercises,
-  ) {
+  Widget _compactList(BuildContext context, List<WatchExerciseGroup> groups) {
     final items = <Widget>[
-      for (final exercise in exercises)
-        WatchUtilityButton(
-          label: exercise.name,
-          compact: true,
-          onPressed: () => _add(context, exercise),
-        ),
+      ..._items(context, groups, compact: true),
       if (widget.paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(
@@ -172,4 +181,22 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
     Navigator.of(context).pop();
     widget.onExerciseAdded?.call(session);
   }
+}
+
+/// A group's title: a centred small heading over its rows, spoken as a
+/// header (the planned picker's title style, plan 315 D-31505).
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Text(
+      title,
+      style: Theme.of(context).textTheme.titleSmall,
+      textAlign: TextAlign.center,
+    ),
+  );
 }

@@ -73,6 +73,18 @@ class WatchCatalogExercise {
   /// menu and the picker keep reading the plain base.
   String slotIdFor(String token) => '$slotId~$token';
 
+  /// This exercise with [recommendedFor] in place of its own: the phone's list
+  /// is where a recommendation comes from, and an exercise that reached the
+  /// wrist some other way (a recent, a routine's effort) carries none (plan
+  /// 315, the Apple `carrying`).
+  WatchCatalogExercise carrying({required List<String> recommendedFor}) =>
+      WatchCatalogExercise(
+        exerciseId: exerciseId,
+        name: name,
+        capabilities: capabilities,
+        recommendedFor: recommendedFor,
+      );
+
   /// This exercise as a protocol `sessionExercise` slot.
   ///
   /// [effortKind] is the routine's declared kind, and only a routine has one:

@@ -122,14 +122,34 @@ class WatchSessionStartPaths {
 
   /// Everything the wrist may offer offline, recents first (S-003). The phone's
   /// whole exercise list follows them when the wrist holds one (plan 312).
-  List<WatchCatalogExercise> get fallbackExercises => List.unmodifiable(
-    deriveFallbackExercises(
-      recents: _recents,
-      catalog: _catalogList,
-      syncedFallback: _syncedFallback,
-      routines: _routines,
-    ),
-  );
+  /// Each exercise carries the recommendation the phone's own lists give it, so
+  /// the picker can group by modality.
+  List<WatchCatalogExercise> get fallbackExercises {
+    // The phone's recommendation for an id comes from the FIRST mention in
+    // the phone's own lists (the active list, then the routine catalog's
+    // fallback): a recent or a routine effort carries none, and the first
+    // mention of an id decides the row (plan 315 D-31502, Apple plan 199
+    // D-19907). A list that names the id with no recommendation says none.
+    final syncedKeys = <String, List<String>>{};
+    for (final exercise in [..._catalogList, ..._syncedFallback]) {
+      syncedKeys.putIfAbsent(
+        exercise.exerciseId,
+        () => exercise.recommendedFor,
+      );
+    }
+    return List.unmodifiable([
+      for (final exercise in deriveFallbackExercises(
+        recents: _recents,
+        catalog: _catalogList,
+        syncedFallback: _syncedFallback,
+        routines: _routines,
+      ))
+        exercise.carrying(
+          recommendedFor:
+              syncedKeys[exercise.exerciseId] ?? exercise.recommendedFor,
+        ),
+    ]);
+  }
 
   /// Everything the wrist could add, A to Z by name (plan 312b; the Apple
   /// `addableExercises`): [fallbackExercises] sorted by lowercase name, the
@@ -504,6 +524,25 @@ class WatchSessionStartPaths {
   /// nothing is left behind (D-31403).
   void cancelModalityStart() {
     _pendingModalityStart = null;
+  }
+
+  /// The modality the exercise lists rank by (plan 315 D-31503, the Apple
+  /// `listModality`): the pending modality start's while the live session
+  /// holds no exercise, otherwise the live session's own modality, and null
+  /// when there is none (then the list is one plain A-to-Z run). An ended
+  /// session is no live session. A session that already holds an exercise
+  /// always ranks by its own modality, so a pending start that never got
+  /// cancelled cannot outlive the start it was for.
+  String? get listModality {
+    final held = _engine.session;
+    final live = held != null && held.status == WatchSessionStatus.active
+        ? held
+        : null;
+    final holdsExercises = live != null && live.exercises.isNotEmpty;
+    final pending = _pendingModalityStart;
+    if (!holdsExercises && pending != null) return pending;
+    final own = live?.modality;
+    return own == null || own.isEmpty ? null : own;
   }
 
   /// Starts a session carrying [modality] whose first and only slot is

@@ -350,7 +350,7 @@ after it`; `S-31208c a generatedAt tie is broken by the append sequence, not
 by the version name`) — and two batches of one version that arrive at the same
 moment still activate it (`S-31209 two batches of one version interleaved at
 the awaits still activate the version`). The exercise's `recommendedFor` list
-is kept for the Recommended and Other groups (not built yet). The routines request
+is what the picker's Recommended and Other groups are made from. The routines request
 carries `exercisesVersion`, the version of the held list (the key is left off
 when the wrist holds none), so the phone sends the list again only when it
 changed (the group `S-31214 the routines request echoes the exercise-list
@@ -358,7 +358,20 @@ version`; `S-31215 wear_main wires the exercise-list version into the
 transport`). The Apple picker's in-workout rows are not built: the Wear
 picker opens from a modality button, a free plan's start, or the menu's
 Add list, the
-same A-to-Z list (S-31227 above).
+same list: two groups, `Recommended` then `Other`, each A to Z, when the button or the workout has a modality and both groups have rows (S-31510, S-31512), otherwise one A-to-Z run (S-31227 above).
+The modality that ranks the list is the
+pending button's while no live session holds an exercise, the session's
+own once it holds one, none for an ended or empty-modality session
+(S-31504a..g and S-31504h1..h3); a recent exercise carries the recommendation of its first
+mention in the phone's own lists — the synced list, then the routine
+catalog's fallback — so it sits in the group the phone gave it
+(S-31505, S-31505b, S-31505c, S-31505d; on screen S-31515). The groups
+are a stable partition of the A-to-Z list (S-31501, S-31502a..e) and
+`carrying` changes only the recommendation (S-31503); the picker draws
+the headers, spoken as headers, in both layouts, the compact one at 40 dp
+rows (S-31511a, S-31511b), Add Exercise groups by the workout's modality
+(S-31513), and a pick in either group starts or adds as before
+(S-31514, S-31514b).
 
 The Apple wrist hosts more: spoken
 timer cues, which are not on the Wear wrist; the plan that
@@ -549,6 +562,16 @@ checks, run on real hardware:
    shows the Start screen and the plan can be started again; on a small
    round watch the four buttons are not clipped by the bezel and the
    first routine is a short scroll below them
+31. (owner) on a real Wear watch paired with a phone: tap Cardio and the
+   exercise list shows `Recommended` over the cardio exercises the phone
+   recommends, then `Other` over the rest, each A to Z; the same for
+   Sports and Resistance; tap Isometric (or a modality the phone
+   recommends nothing for) and the list is one plain run; start a
+   Resistance workout, open Add Exercise from the menu and see the
+   resistance exercises first; do an exercise recently and see it still
+   under the group the phone gave it; on a small round watch the headers
+   are not clipped by the bezel and the first header is a short way below
+   the top edge
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with

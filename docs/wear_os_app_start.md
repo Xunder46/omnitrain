@@ -91,8 +91,10 @@ first item of the scrolling list in both layouts, the cells 86 x 61.4 dp
 at 192 dp and capped at 72 dp (S-31411 192x192 the cell size, the gaps
 and the inset; S-31411 227x227 the cell height is capped at 72), and
 there is no `Free workout` button (S-31415 800x600 no Free workout
-button). Not built: the Recommended/Other grouping of the exercise list
-(`recommendedFor` is stored but unused), a modality for a free planned
+button). The list a modality button opens puts the phone's recommendation for that modality first
+(`Recommended` then `Other`, described in the `What the wrist shows` section
+of [The Wear OS App](wear_os_app.md); S-31510). Not built:
+a modality for a free planned
 workout, a Free-training button.
 
 > **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-23. If a claim here disagrees with

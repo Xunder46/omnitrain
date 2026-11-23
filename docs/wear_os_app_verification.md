@@ -39,6 +39,15 @@
   free plan's picker cancel arms, back refused while a pick is stored (a
   gated pick, both arms), no Free workout button, and the 300 dp layout with
   every button.
+- `test/wear_exercise_groups_test.dart` — the exercise groups, the stored
+  ones under the Mock and Hive groups: the two groups as a stable partition
+  carrying the phone's words, the arms of the "titled only when both have
+  rows" guard, the modality of a list, and the recommendation a recent
+  exercise carries from the phone's own lists.
+- `test/wear_exercise_groups_screen_test.dart` — the picker's headers and
+  order at 800x600 and at 192 and 227 dp, the headers spoken as headers and
+  none for a plain list, Add Exercise in a workout with a modality, a pick
+  in either group, a recent sitting in its group, and the row heights.
 - `test/wear_sensor_source_test.dart` — the sensor source's channel contract: the
   three permission answers, every failure reading as unavailable, numbers only on
   the streams, and the channel names.
