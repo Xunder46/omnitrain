@@ -135,7 +135,7 @@ watch never shares a box with anything else on the device.
 
 ## The Start screen on a small watch
 
-On a screen shorter than 260 dp the Start screen is one scrolling list: the routines first, then `Sync`, `Free workout`, `Log food`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each button 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296). Before this the pinned buttons left the routine list no height at 192 dp, so no routine could be started, and the column overflowed by 96 px at 192 dp and 45 px at 227 dp with Diagnostics and the phone in range. On a taller screen the layout is unchanged: the buttons pinned under a scrolling routine list, 56 dp tall (`test/wear_start_screen_compact_test.dart`).
+On a screen shorter than 260 dp the Start screen is one scrolling list: the planned-workout button first when there is one, then the routines, then `Sync`, `Free workout`, `Log food`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each button 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192). Before this the pinned buttons left the routine list no height at 192 dp, so no routine could be started, and the column overflowed by 96 px at 192 dp and 45 px at 227 dp with Diagnostics and the phone in range. On a taller screen the layout is unchanged: the buttons pinned under a scrolling routine list, 56 dp tall, a plan's button pinned above the routine list there too, also 56 dp (S-31314 800x600, `test/wear_planned_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
 
 The same rule holds for
 the exercise picker on a screen shorter than 260 dp: one scrolling
@@ -147,6 +147,39 @@ picker is one scrolling list of 40 dp rows, the hint last`, 192 and
 227 dp; `S-31229 regression guard 800x600 the roomy picker keeps its
 56 dp rows and the pinned hint below them`; `S-31230 192dp no
 exercises: the empty sentence and the hint stay in their Column`).
+
+## The planned workout
+
+The phone already sends the wrist the plans it can start as `planned_down`
+on every routines answer and already reads the wrist's `session_started`
+report that links the plan (both unchanged). The wrist stores the plans as
+a `planned_catalog` row: the newest row wins at restore, a message older
+than the stored one is dropped, an equal stamp is accepted and an empty
+list replaces a non-empty one (S-31301). An unchanged list is NOT stored
+again (S-31302) — the one deliberate difference from the Apple wrist,
+which appends each time: plans ride every routines answer and the store
+is append-only.
+
+Startable today = scheduled in the wrist's own local calendar day and
+either a free plan or one whose routine the wrist holds, ordered by
+scheduled time, then name, then id, derived on every read (S-31303). The
+Start screen shows the planned-workout button first among the routines —
+one startable plan: its name; several: `Planned` and a `Planned workouts`
+picker listing them in that order; none: no button (S-31310, S-31311,
+S-31312). A start creates the session like a routine start or, for a free
+plan, an empty session followed by the exercise picker, and sends one
+durable `session_started` naming the plan (S-31304, S-31313); a start
+refused because a session with exercises is live changes nothing and
+reports nothing, a start that fills the empty waiting session reports
+once (S-31306a, S-31306b); a report the protocol refuses is dropped and
+the start still happens (S-31309b). A start whose plan or routine left
+the watch since the screen drew shows `That routine is no longer on the
+watch. Tap Sync.` — the routine buttons show the same now, where they
+threw unhandled before (S-31315). The three sentences are the Apple
+wrist's words word for word (`Planned`, `Planned workouts`, the
+missing-routine sentence: S-31317). Not built: cancelling the empty
+session when the user backs out of the exercise picker (plan 314), the
+plan's modality, plans of other days.
 
 ## The exercise menu
 
@@ -531,7 +564,8 @@ checks, run on real hardware:
    and nothing else changes
 27. (owner) on a real Wear watch paired with a phone: sync the watch, open
    Free workout, and the list shows the phone's exercises, including ones
-   that are in no routine, after the ones used recently; pick one and it is
+   that are in no routine, all A to Z; the ones used recently no longer
+   come first; pick one and it is
    added; turn the phone off and relaunch the watch app, the list is still
    there; add an exercise on the phone's exercise list, sync, and the new
    one appears
@@ -539,6 +573,14 @@ checks, run on real hardware:
    Exercise with a long list; the list is A to Z; the first and last rows
    and the `Search on phone` line are not clipped by the round bezel; a
    row is easy to hit
+29. (owner) on a real Wear watch paired with a phone: plan a routine
+   workout for today on the phone (and, in a second try, a free one), sync
+   the watch, the Start screen shows a button with the plan's name above
+   the routines; tapping it starts the routine's exercises and the phone
+   shows that plan as started and linked to the workout; with two plans
+   for today the button says `Planned` and the picker lists both; on a
+   small round watch the button and the picker rows are not clipped by
+   the bezel
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-21. If a claim here disagrees with

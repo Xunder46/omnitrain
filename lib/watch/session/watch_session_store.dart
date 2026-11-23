@@ -35,6 +35,7 @@ class WatchStoreContents {
     this.bests = const [],
     this.water = const [],
     this.exerciseBatches = const [],
+    this.plannedCatalogs = const [],
   });
 
   final List<WatchSessionRecord> sessions;
@@ -81,6 +82,10 @@ class WatchStoreContents {
   /// of the catalog version the wrist activated apply.
   final List<WatchExerciseBatchRecord> exerciseBatches;
 
+  /// The phone's plans, oldest first (plan 313). The newest row is the list
+  /// that applies.
+  final List<WatchPlannedCatalogRecord> plannedCatalogs;
+
   bool get isEmpty =>
       sessions.isEmpty &&
       observations.isEmpty &&
@@ -93,7 +98,8 @@ class WatchStoreContents {
       ratingPrompts.isEmpty &&
       bests.isEmpty &&
       water.isEmpty &&
-      exerciseBatches.isEmpty;
+      exerciseBatches.isEmpty &&
+      plannedCatalogs.isEmpty;
 }
 
 abstract class WatchSessionStore {

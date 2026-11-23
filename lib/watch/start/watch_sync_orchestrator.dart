@@ -165,6 +165,9 @@ class WatchSyncOrchestrator {
       case 'exercises_down':
         final batch = await _paths.applyExercisesDown(envelope);
         return batch.stored;
+      case 'planned_down':
+        final plans = await _paths.applyPlannedDown(envelope);
+        return plans.applied;
       case 'preferences_down':
         final preferences = _preferences;
         if (preferences == null) return false;

@@ -440,6 +440,36 @@ class WatchSessionEngine {
     _emitLifecycleIfConformant(row, row.status);
   }
 
+  /// Reports to the phone that a session just started on the wrist from a
+  /// planned session (plan 313; the Apple `emitSessionStarted`). The start paths
+  /// call it, not the engine's generic start: a start from a routine button
+  /// sends nothing new. Nothing is stored or queued here: the report is durable
+  /// at the transport. A frame the validator refuses throws
+  /// [WatchEmissionRejected]; the caller decides whether that stops anything.
+  void emitSessionStarted({
+    required String sessionId,
+    String? routineTemplateId,
+    String? plannedSessionId,
+    required DateTime at,
+  }) {
+    final envelope = <String, Object?>{
+      'protocolVersion': SyncProtocolValidator.protocolVersion,
+      'messageId': 'msg-session-started-$sessionId',
+      'sessionId': sessionId,
+      'type': 'session_started',
+      'origin': 'watch',
+      'sentAt': utcIso(at),
+      'payload': {
+        'sessionId': sessionId,
+        'at': utcIso(at),
+        'routineTemplateId': ?routineTemplateId,
+        'plannedSessionId': ?plannedSessionId,
+      },
+    };
+    _requireConformant(envelope);
+    _emit(envelope);
+  }
+
   /// Puts [slot] into the session's exercise ladder.
   ///
   /// A slot id already present is dropped rather than added twice, which is

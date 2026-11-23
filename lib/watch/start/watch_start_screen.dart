@@ -15,9 +15,11 @@ import '../../core/constants/omni_theme.dart';
 import '../session/watch_records.dart';
 import '../widgets/watch_controls.dart';
 import 'watch_exercise_picker.dart';
+import 'watch_planned_catalog.dart';
+import 'watch_planned_picker.dart';
 import 'watch_session_start_paths.dart';
 
-class WatchStartScreen extends StatelessWidget {
+class WatchStartScreen extends StatefulWidget {
   const WatchStartScreen({
     super.key,
     required this.paths,
@@ -73,14 +75,35 @@ class WatchStartScreen extends StatelessWidget {
   static const String nothingSyncedLabel =
       'No routines yet. Sync with your phone to get them.';
 
+  /// The button that opens today's planned workouts when more than one is
+  /// startable; with one, the button carries that plan's own name (plan 313,
+  /// the Apple `plannedLabel`).
+  static const String plannedLabel = 'Planned';
+
+  /// Said when a start finds its routine or plan gone from the watch between
+  /// the screen drawing and the tap (plan 313 D-31308; the Apple
+  /// `routineMissingLabel`).
+  static const String routineMissingLabel =
+      'That routine is no longer on the watch. Tap Sync.';
+
+  @override
+  State<WatchStartScreen> createState() => _WatchStartScreenState();
+}
+
+class _WatchStartScreenState extends State<WatchStartScreen> {
+  /// The one line the screen can say about a start that found nothing to start.
+  String? _notice;
+
+  WatchSessionStartPaths get _paths => widget.paths;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: surfaceInset,
-            vertical: surfaceInsetCompact,
+            horizontal: WatchStartScreen.surfaceInset,
+            vertical: WatchStartScreen.surfaceInsetCompact,
           ),
           child: WatchLayout.isCompact(context)
               ? _compactBody(context)
@@ -90,36 +113,52 @@ class WatchStartScreen extends StatelessWidget {
     );
   }
 
-  /// The roomy layout: the buttons pinned under a scrolling routine list.
+  /// The roomy layout: the planned button pinned above a scrolling routine
+  /// list, the other buttons pinned under it.
   Widget _body(BuildContext context) {
+    final plans = _paths.startablePlannedSessions;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (plans.isNotEmpty) ...[
+          _plannedButton(context, plans),
+          const SizedBox(height: WatchStartScreen.rowGap),
+        ],
         Expanded(
-          child: paths.routines.isEmpty
+          child: _paths.routines.isEmpty
               ? _nothingSynced(context)
               : _routineList(context),
         ),
-        const SizedBox(height: rowGap),
-        if (onRequestSync != null) ...[
-          const SizedBox(height: rowGap),
-          WatchUtilityButton(label: syncLabel, onPressed: onRequestSync!),
+        if (_notice != null) ...[
+          const SizedBox(height: WatchStartScreen.rowGap),
+          _noticeLine(context),
         ],
-        const SizedBox(height: rowGap),
-        _freeWorkoutButton(context),
-        if (onOpenNutrition != null) ...[
-          const SizedBox(height: rowGap),
-          WatchUtilityButton(label: logFoodLabel, onPressed: onOpenNutrition!),
-        ],
-        if (onOpenDiagnostics != null) ...[
-          const SizedBox(height: rowGap),
+        const SizedBox(height: WatchStartScreen.rowGap),
+        if (widget.onRequestSync != null) ...[
+          const SizedBox(height: WatchStartScreen.rowGap),
           WatchUtilityButton(
-            label: diagnosticsLabel,
-            onPressed: onOpenDiagnostics!,
+            label: WatchStartScreen.syncLabel,
+            onPressed: widget.onRequestSync!,
           ),
         ],
-        if (paths.phoneReachable) ...[
-          const SizedBox(height: rowGap),
+        const SizedBox(height: WatchStartScreen.rowGap),
+        _freeWorkoutButton(context),
+        if (widget.onOpenNutrition != null) ...[
+          const SizedBox(height: WatchStartScreen.rowGap),
+          WatchUtilityButton(
+            label: WatchStartScreen.logFoodLabel,
+            onPressed: widget.onOpenNutrition!,
+          ),
+        ],
+        if (widget.onOpenDiagnostics != null) ...[
+          const SizedBox(height: WatchStartScreen.rowGap),
+          WatchUtilityButton(
+            label: WatchStartScreen.diagnosticsLabel,
+            onPressed: widget.onOpenDiagnostics!,
+          ),
+        ],
+        if (_paths.phoneReachable) ...[
+          const SizedBox(height: WatchStartScreen.rowGap),
           const SearchOnPhoneHint(),
         ],
       ],
@@ -127,53 +166,62 @@ class WatchStartScreen extends StatelessWidget {
   }
 
   /// Under [WatchLayout.compactBelow] the pinned buttons left the routine list
-  /// no room at all (plan 296): everything scrolls as one list, the routines
-  /// first and the buttons after, at the compact height.
+  /// no room at all (plan 296): everything scrolls as one list, the planned
+  /// button and the routines first and the buttons after, at the compact
+  /// height (plan 313: the planned button is the first item).
   Widget _compactBody(BuildContext context) {
+    final plans = _paths.startablePlannedSessions;
     final items = <Widget>[
-      if (paths.routines.isEmpty)
+      if (plans.isNotEmpty) _plannedButton(context, plans, compact: true),
+      if (_paths.routines.isEmpty)
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: surfaceInset),
+          padding: const EdgeInsets.symmetric(
+            vertical: WatchStartScreen.surfaceInset,
+          ),
           child: Text(
-            nothingSyncedLabel,
+            WatchStartScreen.nothingSyncedLabel,
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
         )
       else
-        for (final routine in paths.routines)
+        for (final routine in _paths.routines)
           WatchPrimaryButton(
             label: routine.name,
             compact: true,
-            onPressed: () => _startFromRoutine(routine.routineId),
+            onPressed: () => _startFromRoutine(context, routine.routineId),
           ),
-      if (onRequestSync != null)
+      if (_notice != null) _noticeLine(context),
+      if (widget.onRequestSync != null)
         WatchUtilityButton(
-          label: syncLabel,
+          label: WatchStartScreen.syncLabel,
           compact: true,
-          onPressed: onRequestSync!,
+          onPressed: widget.onRequestSync!,
         ),
       _freeWorkoutButton(context, compact: true),
-      if (onOpenNutrition != null)
+      if (widget.onOpenNutrition != null)
         WatchUtilityButton(
-          label: logFoodLabel,
+          label: WatchStartScreen.logFoodLabel,
           compact: true,
-          onPressed: onOpenNutrition!,
+          onPressed: widget.onOpenNutrition!,
         ),
-      if (onOpenDiagnostics != null)
+      if (widget.onOpenDiagnostics != null)
         WatchUtilityButton(
-          label: diagnosticsLabel,
+          label: WatchStartScreen.diagnosticsLabel,
           compact: true,
-          onPressed: onOpenDiagnostics!,
+          onPressed: widget.onOpenDiagnostics!,
         ),
-      if (paths.phoneReachable) const SearchOnPhoneHint(),
+      if (_paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(
       // The round bezel clips the corners of whatever sits at the very top or
       // bottom: leave room so the first and last items start inside the circle.
-      padding: const EdgeInsets.symmetric(vertical: compactEdgeInset),
+      padding: const EdgeInsets.symmetric(
+        vertical: WatchStartScreen.compactEdgeInset,
+      ),
       itemCount: items.length,
-      separatorBuilder: (context, index) => const SizedBox(height: rowGap),
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: WatchStartScreen.rowGap),
       itemBuilder: (context, index) => items[index],
     );
   }
@@ -184,7 +232,7 @@ class WatchStartScreen extends StatelessWidget {
     final styles = Theme.of(context).textTheme;
     return Center(
       child: Text(
-        nothingSyncedLabel,
+        WatchStartScreen.nothingSyncedLabel,
         style: styles.bodySmall,
         textAlign: TextAlign.center,
       ),
@@ -193,17 +241,37 @@ class WatchStartScreen extends StatelessWidget {
 
   Widget _routineList(BuildContext context) {
     return ListView.separated(
-      itemCount: paths.routines.length,
-      separatorBuilder: (context, index) => const SizedBox(height: rowGap),
+      itemCount: _paths.routines.length,
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: WatchStartScreen.rowGap),
       itemBuilder: (context, index) {
-        final routine = paths.routines[index];
+        final routine = _paths.routines[index];
         return WatchPrimaryButton(
           label: routine.name,
-          onPressed: () => _startFromRoutine(routine.routineId),
+          onPressed: () => _startFromRoutine(context, routine.routineId),
         );
       },
     );
   }
+
+  Widget _noticeLine(BuildContext context) => Text(
+    _notice!,
+    style: Theme.of(context).textTheme.bodySmall,
+    textAlign: TextAlign.center,
+  );
+
+  /// The quiet bordered button first among the routines: the plan's own name
+  /// when one plan is startable, [WatchStartScreen.plannedLabel] when several
+  /// are (plan 313, D-31309).
+  Widget _plannedButton(
+    BuildContext context,
+    List<WatchPlannedSession> plans, {
+    bool compact = false,
+  }) => WatchUtilityButton(
+    label: plans.length > 1 ? WatchStartScreen.plannedLabel : plans.first.name,
+    compact: compact,
+    onPressed: () => _openPlanned(context),
+  );
 
   Widget _freeWorkoutButton(BuildContext context, {bool compact = false}) =>
       WatchUtilityButton(
@@ -212,26 +280,81 @@ class WatchStartScreen extends StatelessWidget {
         onPressed: () => _startFreeWorkout(context),
       );
 
+  /// One startable plan starts at once, several ask which first. The plans are
+  /// read again at the tap, not taken from the build that drew the button.
+  Future<void> _openPlanned(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    setState(() => _notice = null);
+    final plans = _paths.startablePlannedSessions;
+    if (plans.isEmpty) return;
+    final WatchPlannedSession? plan;
+    if (plans.length == 1) {
+      plan = plans.first;
+    } else {
+      plan = await navigator.push<WatchPlannedSession>(
+        MaterialPageRoute<WatchPlannedSession>(
+          builder: (context) => WatchPlannedPickerScreen(plans: plans),
+        ),
+      );
+    }
+    if (plan == null || !mounted) return;
+    await _startPlanned(plan);
+  }
+
+  /// A plan's tap starts it through the paths, which report the start to the
+  /// phone. A plan that left the watch since the screen drew says so. A start
+  /// that leaves the session empty (a free plan) goes on to the exercise
+  /// picker, as the Free workout button does (plan 313 D-31311).
+  Future<void> _startPlanned(WatchPlannedSession plan) async {
+    final navigator = Navigator.of(context);
+    try {
+      final session = await _paths.startPlanned(plan.plannedSessionId);
+      if (!mounted) return;
+      if (session.exercises.isEmpty) {
+        await _pushExercisePicker(navigator);
+      } else {
+        widget.onSessionStarted?.call(session);
+      }
+    } on StateError {
+      if (mounted) {
+        setState(() => _notice = WatchStartScreen.routineMissingLabel);
+      }
+    }
+  }
+
   /// Path 1: the routine's template becomes the session, and the first exercise
-  /// is what the logging surface shows.
-  Future<void> _startFromRoutine(String routineId) async {
-    onSessionStarted?.call(await paths.startFromRoutine(routineId));
+  /// is what the logging surface shows. A routine that left the watch since the
+  /// screen drew says so (plan 313 D-31308).
+  Future<void> _startFromRoutine(BuildContext context, String routineId) async {
+    setState(() => _notice = null);
+    try {
+      final session = await _paths.startFromRoutine(routineId);
+      widget.onSessionStarted?.call(session);
+    } on StateError {
+      if (mounted) {
+        setState(() => _notice = WatchStartScreen.routineMissingLabel);
+      }
+    }
   }
 
   /// Path 2: an empty session, then the picker — the fallback list, or whatever
   /// the phone pushes for the search the wrist cannot do itself.
   Future<void> _startFreeWorkout(BuildContext context) async {
-    await paths.startFreeWorkout();
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => WatchExercisePickerScreen(
-          paths: paths,
-          onExerciseAdded: onSessionStarted,
-        ),
-      ),
-    );
+    final navigator = Navigator.of(context);
+    setState(() => _notice = null);
+    await _paths.startFreeWorkout();
+    if (!mounted) return;
+    await _pushExercisePicker(navigator);
   }
+
+  Future<void> _pushExercisePicker(NavigatorState navigator) => navigator.push(
+    MaterialPageRoute<void>(
+      builder: (context) => WatchExercisePickerScreen(
+        paths: _paths,
+        onExerciseAdded: widget.onSessionStarted,
+      ),
+    ),
+  );
 }
 
 /// The wrist's primary action: full width, at the token height, with an

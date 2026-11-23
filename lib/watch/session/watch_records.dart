@@ -229,6 +229,9 @@ sealed class WatchRecord {
       WatchRoutineCatalogRecord.type => WatchRoutineCatalogRecord.fromJson(
         json,
       ),
+      WatchPlannedCatalogRecord.type => WatchPlannedCatalogRecord.fromJson(
+        json,
+      ),
       WatchExerciseBatchRecord.type => WatchExerciseBatchRecord.fromJson(json),
       WatchFoodCatalogRecord.type => WatchFoodCatalogRecord.fromJson(json),
       WatchPreferencesRecord.type => WatchPreferencesRecord.fromJson(json),
@@ -770,6 +773,68 @@ final class WatchRoutineCatalogRecord extends WatchRecord {
             .map(asJsonObject)
             .toList(growable: false),
         fallbackExercises: ((json['fallbackExercises'] as List?) ?? const [])
+            .map(asJsonObject)
+            .toList(growable: false),
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
+/// The planned sessions the phone sends down (plan 313): the plans the wrist
+/// may still start, as `planned_down` carried them.
+///
+/// The same shape of row as [WatchRoutineCatalogRecord]: it is the phone's
+/// data, the watch only reads it, and it belongs to no session — so its
+/// `sessionId` is empty. Like every other row it is append-only: a sync writes
+/// a new row and the newest one wins, so the list the user had before a sync is
+/// still readable afterwards.
+final class WatchPlannedCatalogRecord extends WatchRecord {
+  const WatchPlannedCatalogRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.generatedAt,
+    this.plans = const [],
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'planned_catalog';
+
+  /// When the phone generated this view of the plans. A message older than
+  /// the cached one is not a newer truth, so it is ignored.
+  final DateTime generatedAt;
+
+  /// The plans as `planned_down` carried them, in the phone's order.
+  final List<Map<String, Object?>> plans;
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchPlannedCatalogRecord withSequence(int sequence) =>
+      WatchPlannedCatalogRecord(
+        recordId: recordId,
+        recordedAt: recordedAt,
+        generatedAt: generatedAt,
+        plans: plans,
+        sequence: sequence,
+      );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'plans': plans,
+  };
+
+  static WatchPlannedCatalogRecord fromJson(Map<String, Object?> json) =>
+      WatchPlannedCatalogRecord(
+        recordId: json['recordId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
+        generatedAt: parseUtcIso(json['generatedAt']),
+        plans: ((json['plans'] as List?) ?? const [])
             .map(asJsonObject)
             .toList(growable: false),
         sequence: (json['sequence'] as int?) ?? 0,

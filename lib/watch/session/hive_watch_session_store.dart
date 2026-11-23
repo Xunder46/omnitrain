@@ -55,6 +55,7 @@ class HiveWatchSessionStore implements WatchSessionStore {
     final bests = <WatchBestsRecord>[];
     final water = <WatchWaterRecord>[];
     final exerciseBatches = <WatchExerciseBatchRecord>[];
+    final plannedCatalogs = <WatchPlannedCatalogRecord>[];
 
     for (final row in rows) {
       switch (row) {
@@ -82,6 +83,8 @@ class HiveWatchSessionStore implements WatchSessionStore {
           water.add(frame);
         case final WatchExerciseBatchRecord batch:
           exerciseBatches.add(batch);
+        case final WatchPlannedCatalogRecord catalog:
+          plannedCatalogs.add(catalog);
       }
     }
 
@@ -98,6 +101,7 @@ class HiveWatchSessionStore implements WatchSessionStore {
       bests: bests,
       water: water,
       exerciseBatches: exerciseBatches,
+      plannedCatalogs: plannedCatalogs,
     );
   }
 
@@ -208,6 +212,7 @@ class HiveWatchSessionStore implements WatchSessionStore {
       WatchRatingPromptRecord.type,
       WatchBestsRecord.type,
       WatchWaterRecord.type,
+      WatchPlannedCatalogRecord.type,
     ]) {
       final box = await _boxFor(type);
       for (final encoded in box.values) {

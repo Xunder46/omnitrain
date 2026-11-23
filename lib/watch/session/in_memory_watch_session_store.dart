@@ -43,6 +43,7 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
     final bests = <WatchBestsRecord>[];
     final water = <WatchWaterRecord>[];
     final exerciseBatches = <WatchExerciseBatchRecord>[];
+    final plannedCatalogs = <WatchPlannedCatalogRecord>[];
 
     for (final row in _rows) {
       switch (row) {
@@ -70,6 +71,8 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
           water.add(frame);
         case final WatchExerciseBatchRecord batch:
           exerciseBatches.add(batch);
+        case final WatchPlannedCatalogRecord catalog:
+          plannedCatalogs.add(catalog);
       }
     }
 
@@ -88,6 +91,7 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
       bests: List.unmodifiable(bests),
       water: List.unmodifiable(water),
       exerciseBatches: List.unmodifiable(exerciseBatches),
+      plannedCatalogs: List.unmodifiable(plannedCatalogs),
     );
   }
 

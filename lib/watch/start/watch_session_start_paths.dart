@@ -16,6 +16,8 @@
 /// nothing here originates a routine or edits one.
 library;
 
+import 'dart:convert';
+
 import 'package:uuid/uuid.dart';
 
 import '../../core/sync_protocol/message_validator.dart';
@@ -23,6 +25,7 @@ import '../session/watch_records.dart';
 import '../session/watch_session_engine.dart';
 import '../session/watch_session_store.dart';
 import 'watch_fallback_list.dart';
+import 'watch_planned_catalog.dart';
 import 'watch_routine_catalog.dart';
 
 /// What happened to a `routines_down` message.
@@ -88,6 +91,11 @@ class WatchSessionStartPaths {
   List<WatchRoutine> _routines = const [];
   List<WatchCatalogExercise> _syncedFallback = const [];
   List<WatchCatalogExercise> _recents = const [];
+
+  /// The phone's planned sessions, as last synced (plan 313). Empty until the
+  /// phone has sent them.
+  WatchPlannedCatalogRecord? _plannedCatalog;
+  List<WatchPlannedSession> _plans = const [];
 
   /// The phone's whole exercise list, once every batch of one version has
   /// arrived (plan 312). Parsed once per activation or restore.
@@ -164,6 +172,16 @@ class WatchSessionStartPaths {
 
     _recents = _recentlyUsed(contents.sessions);
     _restoreExerciseList(contents.exerciseBatches);
+
+    _plannedCatalog = contents.plannedCatalogs.isEmpty
+        ? null
+        : contents.plannedCatalogs.reduce(
+            (newest, row) => row.sequence > newest.sequence ? row : newest,
+          );
+    final plannedCatalog = _plannedCatalog;
+    _plans = plannedCatalog == null
+        ? const []
+        : WatchPlannedDown.fromCatalog(plannedCatalog).plans;
   }
 
   /// Applies a `routines_down` message: the routines, and the fallback list
@@ -203,6 +221,62 @@ class WatchSessionStartPaths {
     );
     _routines = sent.routines;
     _syncedFallback = sent.fallbackExercises;
+
+    return WatchCatalogSyncResult(decision: decision, applied: true);
+  }
+
+  /// Applies a `planned_down` message: the plans the phone still counts as
+  /// planned, newest row wins like every other catalog (plan 313).
+  ///
+  /// The rules run in order: validate; drop a message older than the stored
+  /// plans row (an equal stamp is accepted — an older view of the plans is not
+  /// a newer truth, but the same view is not older either); then store. The
+  /// plans' `generatedAt` is judged only against the stored plans row — never
+  /// against the routine catalog's.
+  ///
+  /// One deviation from the Apple rule, a technical call (plan 313 D-31303):
+  /// when the incoming plan list is identical to the held one, no row is
+  /// appended and the message still counts as applied. Plans ride every
+  /// routines answer, and the store is append-only — one row per sync would
+  /// grow without bound. A changed list, including an empty one, appends a new
+  /// newest row.
+  Future<WatchCatalogSyncResult> applyPlannedDown(
+    Map<String, Object?> envelope,
+  ) async {
+    final decision = SyncProtocolValidator.evaluateOrAccept(
+      _validator,
+      envelope,
+    );
+    if (!decision.accepted) {
+      return WatchCatalogSyncResult(decision: decision, applied: false);
+    }
+
+    final sent = WatchPlannedDown.fromEnvelope(envelope);
+    final cached = _plannedCatalog;
+    if (cached != null && sent.generatedAt.isBefore(cached.generatedAt)) {
+      return WatchCatalogSyncResult(
+        decision: SyncMessageDecision(
+          decision: SyncProtocolValidator.acceptDecision,
+          reason:
+              'an older view of the plans is not a newer truth; '
+              'the list generated at ${utcIso(cached.generatedAt)} stands',
+          respondWithSnapshot: false,
+          rejections: const [],
+        ),
+        applied: false,
+      );
+    }
+
+    final held = jsonEncode([for (final plan in _plans) plan.toJson()]);
+    final incoming = jsonEncode([for (final plan in sent.plans) plan.toJson()]);
+    if (held == incoming) {
+      return WatchCatalogSyncResult(decision: decision, applied: true);
+    }
+
+    _plannedCatalog = await _store.append(
+      sent.toRecord(recordId: _newId(), recordedAt: _clock()),
+    );
+    _plans = sent.plans;
 
     return WatchCatalogSyncResult(decision: decision, applied: true);
   }
@@ -392,6 +466,100 @@ class WatchSessionStartPaths {
         exercise.toSlot(sessionExerciseId: _availableSlotId(exercise)),
         moveTo: false,
       );
+
+  // ---------------------------------------------------------------------------
+  // Path 3 — from a planned session
+  // ---------------------------------------------------------------------------
+
+  /// The plans the wrist may offer for today (plan 313, D-31304): scheduled in
+  /// the wrist's own day — never a fixed 24-hour span, so a clock-change day is
+  /// compared by the calendar, not by elapsed milliseconds — and either a free
+  /// plan or one whose routine the wrist actually holds. Ordered by scheduled
+  /// time, then name, then id. Derived on every read from the wrist's own
+  /// clock: no cache, no timer, so the next sync is the only thing that can
+  /// change the answer mid-day.
+  List<WatchPlannedSession> get startablePlannedSessions {
+    final now = _clock().toLocal();
+    final dayStart = DateTime(now.year, now.month, now.day);
+    final dayEnd = DateTime(now.year, now.month, now.day + 1);
+    final heldRoutineIds = {for (final routine in _routines) routine.routineId};
+    final startable = <WatchPlannedSession>[];
+    for (final plan in _plans) {
+      final scheduled = DateTime.fromMillisecondsSinceEpoch(
+        plan.scheduledDateMs,
+      );
+      final scheduledToday =
+          !scheduled.isBefore(dayStart) && scheduled.isBefore(dayEnd);
+      final routineKnown =
+          plan.routineTemplateId == null ||
+          heldRoutineIds.contains(plan.routineTemplateId);
+      if (scheduledToday && routineKnown) startable.add(plan);
+    }
+    startable.sort((a, b) {
+      final byDate = a.scheduledDateMs.compareTo(b.scheduledDateMs);
+      if (byDate != 0) return byDate;
+      final byName = a.name.compareTo(b.name);
+      if (byName != 0) return byName;
+      return a.plannedSessionId.compareTo(b.plannedSessionId);
+    });
+    return List.unmodifiable(startable);
+  }
+
+  /// Starts the plan [plannedSessionId] names: a routine plan through the
+  /// routine's own path, a free plan through the wrist's plain free workout
+  /// (plan 313, D-31305; the plan's modality is not used, as on Apple). A plan
+  /// the wrist does not hold throws [StateError] — nothing started, nothing
+  /// emitted.
+  ///
+  /// A start that changed anything reports itself with one `session_started`
+  /// naming the plan and the routine it came from — including a start that
+  /// filled in the empty session the wrist was already holding. A start the
+  /// engine refused (a session with exercises is live) changes nothing, so it
+  /// reports nothing. A report the validator refuses is swallowed: a start
+  /// that could not report is still a start.
+  Future<WatchSessionRecord> startPlanned(String plannedSessionId) async {
+    WatchPlannedSession? plan;
+    for (final row in _plans) {
+      if (row.plannedSessionId == plannedSessionId) {
+        plan = row;
+        break;
+      }
+    }
+    if (plan == null) {
+      throw StateError(
+        'no planned session "$plannedSessionId": the phone has not synced one '
+        'by that id',
+      );
+    }
+
+    final before = _engine.session;
+
+    final session = plan.routineTemplateId != null
+        ? await startFromRoutine(plan.routineTemplateId!)
+        : await startFreeWorkout();
+
+    final refused =
+        before != null &&
+        before.status == WatchSessionStatus.active &&
+        before.exercises.isNotEmpty &&
+        session.recordId == before.recordId;
+    // A start that filled the waiting empty session in place is not refused, so
+    // it reports; only a start that changed nothing stays silent.
+    if (!refused) {
+      try {
+        _engine.emitSessionStarted(
+          sessionId: session.sessionId,
+          routineTemplateId: plan.routineTemplateId,
+          plannedSessionId: plan.plannedSessionId,
+          at: _clock(),
+        );
+      } on WatchEmissionRejected {
+        // A start that could not report is still a start.
+      }
+    }
+
+    return session;
+  }
 
   // ---------------------------------------------------------------------------
   // Derived state

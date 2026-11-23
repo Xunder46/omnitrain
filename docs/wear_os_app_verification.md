@@ -16,6 +16,17 @@
 - `test/wear_start_screen_compact_test.dart` — the Start screen at 192, 227 and 300 dp: no
   overflow, the first routine on screen, the order, exact button heights and
   insets, every button reachable by scrolling, and the roomy layout unchanged.
+- `test/wear_planned_down_test.dart` — the stored plans under the Mock and Hive
+  groups: the newest row wins and a relaunch holds the plans, the unchanged
+  list stored once, the wrist's own day and its date-then-name-then-id
+  order, a routine and a free start with their one `session_started`, the
+  refused and fill-in arms, the router's `planned_down` case, the emitter,
+  the stored keys, and a refused report does not stop a start.
+- `test/wear_planned_start_screen_test.dart` — the Start screen: the planned
+  button above the routines at 800x600 and 192 dp, the `Planned` picker and
+  its order, no button for an unstartable plan, a free plan reaching the
+  exercise picker, the exact heights, the missing-routine sentence, the
+  picker's compact rule, and the three sentences.
 - `test/wear_sensor_source_test.dart` — the sensor source's channel contract: the
   three permission answers, every failure reading as unavailable, numbers only on
   the streams, and the channel names.
