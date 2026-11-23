@@ -122,6 +122,20 @@ class WatchSessionStartPaths {
     ),
   );
 
+  /// Everything the wrist could add, A to Z by name (plan 312b; the Apple
+  /// `addableExercises`): [fallbackExercises] sorted by lowercase name, the
+  /// exercise id breaking a tie between names that differ only in case. The
+  /// picker reads this, so the phone's order and the recents never decide where
+  /// an exercise sits.
+  List<WatchCatalogExercise> get addableExercises {
+    final sorted = [...fallbackExercises]
+      ..sort((a, b) {
+        final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return byName != 0 ? byName : a.exerciseId.compareTo(b.exerciseId);
+      });
+    return List.unmodifiable(sorted);
+  }
+
   // ---------------------------------------------------------------------------
   // Storage
   // ---------------------------------------------------------------------------

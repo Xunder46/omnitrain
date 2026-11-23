@@ -1,18 +1,18 @@
-/// The exercise picker for a free workout: the fallback list, and nothing else.
+/// The exercise picker for a free workout and for the menu's Add Exercise: the
+/// phone's whole list, A to Z (plan 312b), with the exercises of the synced
+/// routines and the ones used recently in it.
 ///
 /// Plan: `docs/plans/2026-07-13-08-b-watch-session-start-paths-plan.md`,
-/// S-002 and S-005.
-///
-/// The full catalog deliberately never reaches the wrist, so this is not a
-/// search screen — it is a short list of what the watch knows it can log: what
-/// the user used recently, what the phone offered, and every exercise a synced
-/// routine names. When the phone is reachable, the screen says where the rest
-/// lives and waits for the push.
+/// S-002 and S-005. When the phone is reachable, the screen says where a search
+/// lives and waits for the push. Under 260 dp (a small round watch) the rows are
+/// compact and the whole screen is one scrolling list, the hint last (plan
+/// 312b, the Start screen's rule from plan 296).
 library;
 
 import 'package:flutter/material.dart';
 
 import '../session/watch_records.dart';
+import '../widgets/watch_controls.dart';
 import 'watch_routine_catalog.dart';
 import 'watch_session_start_paths.dart';
 import 'watch_start_screen.dart';
@@ -49,7 +49,7 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final exercises = widget.paths.fallbackExercises;
+    final exercises = widget.paths.addableExercises;
 
     return Scaffold(
       body: SafeArea(
@@ -58,20 +58,22 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
             horizontal: WatchStartScreen.surfaceInset,
             vertical: WatchStartScreen.surfaceInsetCompact,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: exercises.isEmpty
-                    ? _nothingToOffer(context)
-                    : _exerciseList(context, exercises),
-              ),
-              if (widget.paths.phoneReachable) ...[
-                const SizedBox(height: WatchStartScreen.rowGap),
-                const SearchOnPhoneHint(),
-              ],
-            ],
-          ),
+          child: WatchLayout.isCompact(context) && exercises.isNotEmpty
+              ? _compactList(context, exercises)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: exercises.isEmpty
+                          ? _nothingToOffer(context)
+                          : _exerciseList(context, exercises),
+                    ),
+                    if (widget.paths.phoneReachable) ...[
+                      const SizedBox(height: WatchStartScreen.rowGap),
+                      const SearchOnPhoneHint(),
+                    ],
+                  ],
+                ),
         ),
       ),
     );
@@ -103,6 +105,34 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
           onPressed: () => _add(context, exercise),
         );
       },
+    );
+  }
+
+  /// Under [WatchLayout.compactBelow] the pinned hint left the list almost no
+  /// height (plan 312b): one scrolling list at the compact row height, the hint
+  /// last, with room above the first row and below the last for the round
+  /// bezel (the Start screen's rule, plan 296).
+  Widget _compactList(
+    BuildContext context,
+    List<WatchCatalogExercise> exercises,
+  ) {
+    final items = <Widget>[
+      for (final exercise in exercises)
+        WatchUtilityButton(
+          label: exercise.name,
+          compact: true,
+          onPressed: () => _add(context, exercise),
+        ),
+      if (widget.paths.phoneReachable) const SearchOnPhoneHint(),
+    ];
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(
+        vertical: WatchStartScreen.compactEdgeInset,
+      ),
+      itemCount: items.length,
+      separatorBuilder: (context, index) =>
+          const SizedBox(height: WatchStartScreen.rowGap),
+      itemBuilder: (context, index) => items[index],
     );
   }
 

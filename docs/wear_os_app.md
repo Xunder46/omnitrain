@@ -137,6 +137,17 @@ watch never shares a box with anything else on the device.
 
 On a screen shorter than 260 dp the Start screen is one scrolling list: the routines first, then `Sync`, `Free workout`, `Log food`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each button 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296). Before this the pinned buttons left the routine list no height at 192 dp, so no routine could be started, and the column overflowed by 96 px at 192 dp and 45 px at 227 dp with Diagnostics and the phone in range. On a taller screen the layout is unchanged: the buttons pinned under a scrolling routine list, 56 dp tall (`test/wear_start_screen_compact_test.dart`).
 
+The same rule holds for
+the exercise picker on a screen shorter than 260 dp: one scrolling
+list, 40 dp rows, 16 dp clear above and below the rows for the bezel,
+a 4 dp gap, the `Search on phone` hint last; a taller screen keeps
+its look; an empty list keeps both. The bezel clearance is unproven
+on a round screen (owner check 28) (`S-31228 <size>dp the compact
+picker is one scrolling list of 40 dp rows, the hint last`, 192 and
+227 dp; `S-31229 regression guard 800x600 the roomy picker keeps its
+56 dp rows and the pinned hint below them`; `S-31230 192dp no
+exercises: the empty sentence and the hint stay in their Column`).
+
 ## The exercise menu
 
 `WatchMenuScreen` (`lib/watch/logging/watch_menu_screen.dart`) is the wrist's
@@ -318,10 +329,15 @@ The exercise picker (`Add Exercise` in the menu, and the Free workout list)
 lists the phone's whole exercise list
 (`S-31217 the picker lists the whole list and adds the pick`,
 `test/wear_exercise_list_wiring_test.dart`); a Wear wrist before this unit
-listed only the exercises of its synced routines. The order is the ones the
-user used most recently, then the phone's list in the phone's order, then the
-fallback list that came with the routines, then the routines' own exercises
-(`S-31211 the fallback list is recents, the active list, then the routines`).
+listed only the exercises of its synced routines. The order is
+A to Z by name, as the Apple wrist's Add Exercise list is —
+case-insensitive, the exercise id breaking a tie; the recents no
+longer lead and the phone's order no longer decides
+(`paths.addableExercises`, plan 312b, `S-31227 800x600 the picker
+lists the whole list A to Z, the recent and the phone's order decide
+nothing`), and the picker still lists the whole derived fallback
+list, deduplicated (`S-31211 the fallback list is recents, the
+active list, then the routines` pins it).
 The phone sends the list as `exercises_down` batches and the wrist stores each
 batch as it arrives (an `exercise_batch` record, `WatchExerciseBatchRecord`),
 uses a version once every batch of it has arrived (`S-31201 a version
@@ -350,8 +366,9 @@ carries `exercisesVersion`, the version of the held list (the key is left off
 when the wrist holds none), so the phone sends the list again only when it
 changed (the group `S-31214 the routines request echoes the exercise-list
 version`; `S-31215 wear_main wires the exercise-list version into the
-transport`). The A-to-Z order and in-workout rows of the Apple picker are a
-later unit (plan 312b).
+transport`). The Apple picker's in-workout rows are not built: the Wear
+picker opens on an empty free workout or from the menu's Add list, the
+same A-to-Z list (S-31227 above).
 
 The Apple wrist hosts more: spoken
 timer cues, which are not on the Wear wrist; the plan that
@@ -633,6 +650,10 @@ checks, run on real hardware:
    added; turn the phone off and relaunch the watch app, the list is still
    there; add an exercise on the phone's exercise list, sync, and the new
    one appears
+28. (owner) on a real small round Wear watch: open Free workout and Add
+   Exercise with a long list; the list is A to Z; the first and last rows
+   and the `Search on phone` line are not clipped by the round bezel; a
+   row is easy to hit
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-21. If a claim here disagrees with
