@@ -403,6 +403,13 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     setState(_syncTicker);
   }
 
+  /// The Start screen gave up an empty session (the picker was closed without
+  /// a pick): the shell stops showing it (plan 314 D-31410).
+  void _sessionCancelled() {
+    if (!mounted) return;
+    setState(_syncTicker);
+  }
+
   /// The theme the shell wears, cached by the accent string it was built from:
   /// the shell rebuilds every second while a session runs, and a new theme per
   /// tick would re-theme the whole tree each second (plan 286, D-28602).
@@ -501,6 +508,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     return WatchStartScreen(
       paths: widget.paths,
       onSessionStarted: _started,
+      onSessionCancelled: _sessionCancelled,
       onOpenNutrition: _openNutrition,
       onRequestSync: _requestSync,
       onOpenDiagnostics: widget.diagnostics != null && kDiagnosticsEntryVisible

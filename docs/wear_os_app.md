@@ -135,7 +135,7 @@ watch never shares a box with anything else on the device.
 
 ## The Start screen on a small watch
 
-On a screen shorter than 260 dp the Start screen is one scrolling list: the planned-workout button first when there is one, then the routines, then `Sync`, `Free workout`, `Log food`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each button 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192). Before this the pinned buttons left the routine list no height at 192 dp, so no routine could be started, and the column overflowed by 96 px at 192 dp and 45 px at 227 dp with Diagnostics and the phone in range. On a taller screen the layout is unchanged: the buttons pinned under a scrolling routine list, 56 dp tall, a plan's button pinned above the routine list there too, also 56 dp (S-31314 800x600, `test/wear_planned_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
+On a screen shorter than 260 dp the Start screen is one scrolling list: the four modality buttons first, then the planned-workout button when there is one, then the routines, then `Sync`, `Log food`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each row after the grid 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192) and the cells are 86 x 61.4 dp at 192 dp, 72 dp tall from 227 dp up (S-31411). On a taller screen the grid, a plan's button and the routines are one scrolling list there too, the grid cells 72 dp and the plan's button 56 dp, with the other buttons pinned under it (S-31411 800x600 the roomy cell and the list order, S-31411 300x300 the roomy layout with every button holds, `test/wear_modality_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
 
 The same rule holds for
 the exercise picker on a screen shorter than 260 dp: one scrolling
@@ -177,9 +177,54 @@ the watch since the screen drew shows `That routine is no longer on the
 watch. Tap Sync.` — the routine buttons show the same now, where they
 threw unhandled before (S-31315). The three sentences are the Apple
 wrist's words word for word (`Planned`, `Planned workouts`, the
-missing-routine sentence: S-31317). Not built: cancelling the empty
-session when the user backs out of the exercise picker (plan 314), the
-plan's modality, plans of other days.
+missing-routine sentence: S-31317).
+And backing out of the exercise picker abandons the empty session
+(S-31414a backing out of a free plan abandons the empty session,
+`test/wear_modality_start_screen_test.dart`). Not built: the plan's
+modality, plans of other days.
+
+## The modality start buttons
+
+The Start screen opens with four buttons in a 2 x 2 grid: `Cardio` (green),
+`Resistance` (blue), `Sports` (red), `Isometric` (orange) — the phone's
+home-tile order and colours, held to
+`watch/contract/watch_modality_start_contract.json`, each with the spoken
+name `Start <Label> workout` (S-31401 the cells are the contract's rows,
+`test/wear_modality_start_test.dart`; on screen, S-31410 800x600 the four
+cells, their colours and their semantics,
+`test/wear_modality_start_screen_test.dart`). A tap creates nothing — no
+session, no frame — and opens the exercise picker (S-31403 a tap creates
+nothing; S-31412 tapping Sports starts nothing until a pick). The pick
+starts a session that carries the modality and logs the pick as the
+modality's kind — Cardio `timed`, Resistance `set`, Isometric `drill`,
+Sports `round` (S-31402 forModality names each modality's kind; S-31404
+the pick starts a session that carries the modality (cardio_endurance),
+the other three keys likewise). A pick while a session is live adds to it
+and keeps its modality; an empty live session is filled in place and an
+ended one is not (S-31405a a live session with an exercise takes the pick
+and keeps its modality; S-31405b an empty live session is filled in
+place; S-31405c an ended session does not hold the slot). Backing out
+without a pick leaves nothing behind (S-31413 tapping Cardio and backing
+out leaves nothing behind); the free plan's picker does the same — its
+empty session is abandoned and the shell returns to the Start screen,
+while a session that already holds an exercise is never touched
+(S-31414a backing out of a free plan abandons the empty session; S-31414b
+a pick keeps the free session alive; S-31414c a session that grew while
+the picker was open is kept; the shell's return, S-31416 backing out of a
+picker that left an empty session returns the shell to the Start screen,
+`test/wear_app_test.dart`); back is refused while a pick is being stored,
+so a quick back cannot abandon the session the pick is about to join
+(S-31417a, S-31417b). An exercise added to a workout with a
+modality logs as that modality's kind; a workout with none adds exactly
+as before (S-31407a an added exercise takes the session modality's kind;
+S-31407b a no-modality session's slot names no kind). The grid is the
+first item of the scrolling list in both layouts, the cells 86 x 61.4 dp
+at 192 dp and capped at 72 dp (S-31411 192x192 the cell size, the gaps
+and the inset; S-31411 227x227 the cell height is capped at 72), and
+there is no `Free workout` button (S-31415 800x600 no Free workout
+button). Not built: the Recommended/Other grouping of the exercise list
+(`recommendedFor` is stored but unused), a modality for a free planned
+workout, a Free-training button.
 
 ## The exercise menu
 
@@ -358,7 +403,7 @@ The Menu button under the logging surface
 and the rest surface opens the exercise menu, the Apple wrist's menu without a remove control (D-28102).
 A swipe on the logging surface moves between the exercises (the pager, below).
 
-The exercise picker (`Add Exercise` in the menu, and the Free workout list)
+The exercise picker (`Add Exercise` in the menu, and the list a modality button opens)
 lists the phone's whole exercise list
 (`S-31217 the picker lists the whole list and adds the pick`,
 `test/wear_exercise_list_wiring_test.dart`); a Wear wrist before this unit
@@ -394,13 +439,14 @@ after it`; `S-31208c a generatedAt tie is broken by the append sequence, not
 by the version name`) — and two batches of one version that arrive at the same
 moment still activate it (`S-31209 two batches of one version interleaved at
 the awaits still activate the version`). The exercise's `recommendedFor` list
-is kept for the modality start buttons (plan 314). The routines request
+is kept for the Recommended and Other groups (not built yet). The routines request
 carries `exercisesVersion`, the version of the held list (the key is left off
 when the wrist holds none), so the phone sends the list again only when it
 changed (the group `S-31214 the routines request echoes the exercise-list
 version`; `S-31215 wear_main wires the exercise-list version into the
 transport`). The Apple picker's in-workout rows are not built: the Wear
-picker opens on an empty free workout or from the menu's Add list, the
+picker opens from a modality button, a free plan's start, or the menu's
+Add list, the
 same A-to-Z list (S-31227 above).
 
 The Apple wrist hosts more: spoken
@@ -476,7 +522,7 @@ checks, run on real hardware:
    shows the phone's count after a sync; `+` and `-` change it at once with a
    click, the minus is greyed at 0; a glass tapped on the phone shows after the
    next sync; the bar fits above the bezel with a food selected
-12. (owner) on a Wear watch: start a Free workout, log a set, End Session and
+12. (owner) on a Wear watch: start a Cardio workout from its button, pick an exercise, log a set, End Session and
    Finish; after the effort question when the phone asks for one the
    `Workout done` screen shows the time and the set count, and `Done` returns
    to the start screen; a workout ended with nothing logged shows none; ending
@@ -498,9 +544,9 @@ checks, run on real hardware:
    workout on the watch with the phone out of reach, bring the phone back and
    open its app; the workout is in its history
 16. (owner) on a real small round watch: the Start screen scrolls as one list;
-   the first routine is on screen and starts; `Sync`, `Free workout` and
+   the four modality buttons are on screen first; the first routine starts; `Sync` and
    `Log food` can be scrolled to and pressed; no word of the first line is
-   clipped by the bezel; no overflow banner in a debug build
+   line is clipped by the bezel; no overflow banner in a debug build
 17. (owner) on a real Wear watch (Wear OS 5 and, if you have one, Wear OS 6): start
    a workout; the system asks to allow access to vital-sign sensor data; allow
    it and the logging screen shows a heart rate that follows your pulse; end the
@@ -563,13 +609,13 @@ checks, run on real hardware:
    jump because of the paused seconds; with heart rate refused none is shown
    and nothing else changes
 27. (owner) on a real Wear watch paired with a phone: sync the watch, open
-   Free workout, and the list shows the phone's exercises, including ones
+   a modality button, and the list shows the phone's exercises, including ones
    that are in no routine, all A to Z; the ones used recently no longer
    come first; pick one and it is
    added; turn the phone off and relaunch the watch app, the list is still
    there; add an exercise on the phone's exercise list, sync, and the new
    one appears
-28. (owner) on a real small round Wear watch: open Free workout and Add
+28. (owner) on a real small round Wear watch: open a modality button and Add
    Exercise with a long list; the list is A to Z; the first and last rows
    and the `Search on phone` line are not clipped by the round bezel; a
    row is easy to hit
@@ -581,7 +627,18 @@ checks, run on real hardware:
    for today the button says `Planned` and the picker lists both; on a
    small round watch the button and the picker rows are not clipped by
    the bezel
+30. (owner) on a real Wear watch paired with a phone: the Start screen
+   shows four coloured buttons first (Cardio green, Resistance blue,
+   Sports red, Isometric orange) and no `Free workout`; tap Cardio and
+   the exercise list opens; pick one and the workout starts, the phone
+   shows it as a Cardio workout and the exercise logs as a timed one;
+   back out of the list without a pick and nothing is left running on
+   the watch or the phone; plan a free workout for today on the phone,
+   start it from the Planned button, back out of its list: the watch
+   shows the Start screen and the plan can be started again; on a small
+   round watch the four buttons are not clipped by the bezel and the
+   first routine is a short scroll below them
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
-> `packages/omnitrain_watch_link/` on 2026-11-21. If a claim here disagrees with
+> `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with
 > the source, the source wins.

@@ -166,6 +166,17 @@ Future<void> _endFromMenu(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// The Start screen's list begins with the modality grid (plan 314), so on a
+/// small watch `Log food` can sit below the fold: scroll to it, then expect it.
+Future<void> _expectLogFoodShown(WidgetTester tester) async {
+  await tester.scrollUntilVisible(
+    find.text(WatchStartScreen.logFoodLabel),
+    60,
+    scrollable: find.byType(Scrollable).first,
+  );
+  expect(find.text(WatchStartScreen.logFoodLabel), findsOneWidget);
+}
+
 void _setView(WidgetTester tester, double width, double height) {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = Size(width, height);
@@ -276,7 +287,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
 
     expect(find.text('Workout done'), findsNothing);
-    expect(find.text(WatchStartScreen.logFoodLabel), findsOneWidget);
+    await _expectLogFoodShown(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -306,7 +317,7 @@ void main() {
       await tester.tap(find.byKey(WatchWorkoutSummaryScreen.doneKey));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text(WatchStartScreen.logFoodLabel), findsOneWidget);
+      await _expectLogFoodShown(tester);
     },
   );
 
@@ -342,7 +353,7 @@ void main() {
     await empty.engine.finishSession();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Workout done'), findsNothing, reason: 'nothing logged');
-    expect(find.text(WatchStartScreen.logFoodLabel), findsOneWidget);
+    await _expectLogFoodShown(tester);
 
     await tester.pumpWidget(const SizedBox());
     final phone = _Harness();
@@ -358,7 +369,7 @@ void main() {
       findsNothing,
       reason: 'the phone ended it',
     );
-    expect(find.text(WatchStartScreen.logFoodLabel), findsOneWidget);
+    await _expectLogFoodShown(tester);
   });
 
   testWidgets('S-29216 a new workout gives way over a summary', (tester) async {

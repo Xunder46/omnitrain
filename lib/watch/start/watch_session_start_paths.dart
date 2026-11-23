@@ -21,6 +21,7 @@ import 'dart:convert';
 import 'package:uuid/uuid.dart';
 
 import '../../core/sync_protocol/message_validator.dart';
+import '../logging/watch_logging_state.dart' show WatchEffortKind;
 import '../session/watch_records.dart';
 import '../session/watch_session_engine.dart';
 import '../session/watch_session_store.dart';
@@ -447,11 +448,21 @@ class WatchSessionStartPaths {
   /// Choosing an exercise *is* a request to do it, so the session follows the
   /// pick — unlike a push from the phone, which must not move the user
   /// mid-set.
+  ///
+  /// The slot's effort kind defaults to the live session's modality's kind
+  /// ([WatchEffortKind.forModality]), so an exercise added to a Cardio workout
+  /// logs as timed (D-31406); [effortKind] wins where it is given, and a
+  /// session with no modality names none.
   Future<WatchSessionRecord> addExerciseToSession(
     WatchCatalogExercise exercise, {
     int? atIndex,
+    String? effortKind,
   }) => _engine.insertExercise(
-    exercise.toSlot(sessionExerciseId: _availableSlotId(exercise)),
+    exercise.toSlot(
+      sessionExerciseId: _availableSlotId(exercise),
+      effortKind:
+          effortKind ?? WatchEffortKind.forModality(_engine.session?.modality),
+    ),
     atIndex: atIndex,
     moveTo: true,
   );
@@ -461,11 +472,85 @@ class WatchSessionStartPaths {
   /// Apple `addExerciseToEnd`). An empty session lands on the new slot, which
   /// is the engine's rule. Unlike [addExerciseToSession] the pick does not move
   /// the session.
+  ///
+  /// The slot's effort kind defaults to the live session's modality's kind, as
+  /// in [addExerciseToSession] (D-31406).
   Future<WatchSessionRecord> addExerciseToEnd(WatchCatalogExercise exercise) =>
       _engine.insertExercise(
-        exercise.toSlot(sessionExerciseId: _availableSlotId(exercise)),
+        exercise.toSlot(
+          sessionExerciseId: _availableSlotId(exercise),
+          effortKind: WatchEffortKind.forModality(_engine.session?.modality),
+        ),
         moveTo: false,
       );
+
+  // ---------------------------------------------------------------------------
+  // Path 4 — a modality start
+  // ---------------------------------------------------------------------------
+
+  /// The modality the Start screen's grid was tapped for, waiting for the
+  /// exercise that will make it a session, or null.
+  String? _pendingModalityStart;
+  String? get pendingModalityStart => _pendingModalityStart;
+
+  /// The grid's tap: remembers [modality] for the pick that follows. Creates
+  /// nothing, appends nothing, emits nothing — the pick is the start
+  /// (D-31403).
+  void beginModalityStart(String modality) {
+    _pendingModalityStart = modality;
+  }
+
+  /// The picker was closed without a pick: the start mode is dropped and
+  /// nothing is left behind (D-31403).
+  void cancelModalityStart() {
+    _pendingModalityStart = null;
+  }
+
+  /// Starts a session carrying [modality] whose first and only slot is
+  /// [exercise] — the grid's tap and the user's choice in one (D-31404): a tap
+  /// creates nothing, the pick is the start.
+  ///
+  /// A live active session takes the pick as one more exercise and keeps its
+  /// own modality (D-31404). A fresh start is one creation that already holds
+  /// its slot, on the routine path's token rule (plan 81 D-9). No
+  /// `session_started` frame is emitted: only a plan reports one.
+  Future<WatchSessionRecord> startModalityWorkout(
+    String modality,
+    WatchCatalogExercise exercise,
+  ) async {
+    _pendingModalityStart = null;
+    final held = _engine.session;
+    if (held != null && held.status == WatchSessionStatus.active) {
+      return addExerciseToSession(
+        exercise,
+        effortKind: WatchEffortKind.forModality(modality),
+      );
+    }
+    final kind = WatchEffortKind.forModality(modality);
+    return _engine.createSession(
+      modality: modality,
+      exercises: [
+        exercise.toSlot(
+          sessionExerciseId: exercise.slotIdFor(sessionToken(_newId())),
+          effortKind: kind,
+        ),
+      ],
+    );
+  }
+
+  /// Gives up the empty free workout when the picker was closed without a
+  /// pick (D-31405): a session that holds an exercise, an ended one, or none
+  /// is never touched and false is returned — no frame.
+  Future<bool> cancelEmptyFreeWorkout() async {
+    final held = _engine.session;
+    if (held == null ||
+        held.status != WatchSessionStatus.active ||
+        held.exercises.isNotEmpty) {
+      return false;
+    }
+    await _engine.abandonSession();
+    return true;
+  }
 
   // ---------------------------------------------------------------------------
   // Path 3 — from a planned session

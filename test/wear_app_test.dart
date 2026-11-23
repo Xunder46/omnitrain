@@ -8,6 +8,7 @@
 //   S-28121 (was S-28022) a running rest shows the rest surface with Next and Menu
 //   S-28023 a snapshot request from the phone is answered with the wrist's state
 //   S-28137 the Log food button opens the nutrition screen through the shell's navigator
+//   S-31416 backing out of a picker that left an empty session returns the shell to the Start screen
 //
 // Everything here is Mock-first: an in-memory store, a fake link and never a
 // real `Future.delayed` inside `testWidgets` (FakeAsync would hang on it).
@@ -24,6 +25,7 @@ import 'package:omnitrain/watch/nutrition/watch_nutrition_state.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_engine.dart';
+import 'package:omnitrain/watch/start/watch_exercise_picker.dart';
 import 'package:omnitrain/watch/start/watch_session_start_paths.dart';
 import 'package:omnitrain/watch/start/watch_start_screen.dart';
 import 'package:omnitrain/watch/start/watch_sync_orchestrator.dart';
@@ -232,6 +234,42 @@ void main() {
       // above it and throws; the shell reaches its navigator through its key.
       expect(tester.takeException(), isNull);
       expect(find.byType(WatchNutritionScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'S-31416 backing out of a picker that left an empty session returns the '
+    'shell to the Start screen',
+    (tester) async {
+      final harness = _Harness();
+      await _open(tester, harness);
+
+      await tester.tap(find.text('Cardio'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WatchExercisePickerScreen), findsOneWidget);
+
+      // The phone's inbound frame in production is an empty free session left
+      // behind the picker: the shell rebuilds to the logging surface under it.
+      // The same `WearApp` type keeps its state across `pumpWidget`.
+      await harness.paths.startFreeWorkout();
+      await tester.pumpWidget(harness.app());
+      await tester.pump();
+      // The logging surface is under the picker's route (offstage there), so
+      // the check reads it with `skipOffstage: false`.
+      expect(find.text(WearApp.menuLabel, skipOffstage: false), findsOneWidget);
+      expect(find.byType(WatchStartScreen, skipOffstage: false), findsNothing);
+
+      Navigator.of(
+        tester.element(find.byType(WatchExercisePickerScreen)),
+      ).pop();
+      await tester.pumpAndSettle();
+
+      // Without the shell's `_sessionCancelled` wiring nothing rebuilds here
+      // and the shell keeps showing the logging surface — the lead checks
+      // this by a mutation.
+      expect(find.byType(WatchStartScreen), findsOneWidget);
+      expect(find.text('Cardio'), findsOneWidget);
+      expect(harness.engine.session!.status, WatchSessionStatus.abandoned);
     },
   );
 }

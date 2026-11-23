@@ -46,6 +46,18 @@ abstract final class WatchEffortKind {
   /// The `observations_up` event a surface of this kind emits.
   static String eventKind(String effortKind) =>
       effortKind == drill ? 'hold' : effortKind;
+
+  /// The kind a session's modality logs as: the phone's own table
+  /// (`ModalityConfig.effortKind`). Null for no modality or a key the table
+  /// does not name, so such a slot resolves from its capabilities as before
+  /// (plan 314, the Apple `WatchEffortKind.forModality`).
+  static String? forModality(String? modality) => switch (modality) {
+    'cardio_endurance' => timed,
+    'resistance_lifting' => set,
+    'isometric_stretching' => drill,
+    'sports' => round,
+    _ => null,
+  };
 }
 
 /// One adjustable value on a logging surface. [value] is canonical — the unit

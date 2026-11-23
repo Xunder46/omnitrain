@@ -436,7 +436,9 @@ void main() {
     await tester.scrollUntilVisible(
       find.text(WatchDiagnosticsScreen.sendLabel),
       100,
-      scrollable: find.byType(Scrollable),
+      // The Start screen under the pushed screen is a list now too (plan 314:
+      // the modality grid scrolls with the routines): the top route's is last.
+      scrollable: find.byType(Scrollable).last,
     );
     await tester.tap(find.text(WatchDiagnosticsScreen.sendLabel));
     await tester.pump();

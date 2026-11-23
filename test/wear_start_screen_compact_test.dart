@@ -6,7 +6,7 @@
 //   S-29601 192 and 227 dp: no overflow, the first routine on screen at 40 dp
 //   S-29602 192 dp, nothing synced: the empty sentence, every button reachable
 //   S-29603 192 dp: every button scrolls into view and does what it did
-//   S-29604 192 dp: the routines come first, the buttons after
+//   S-29604 192 dp: the grid first, then the routines, then the buttons
 //   S-29605 192 dp: compact buttons are exactly 40 dp and 8 dp from each edge
 //   S-29606 300 dp: the roomy layout is unchanged
 
@@ -81,15 +81,33 @@ Finder _button(String label) => find.ancestor(
   ),
 );
 
+/// True when [target] is built and its rect is fully inside the test's window
+/// (the list builds cached items too, so "found" does not mean "on screen").
+bool _onScreen(WidgetTester tester, Finder target) {
+  final hits = target.evaluate();
+  if (hits.isEmpty) return false;
+  final side = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+  final rect = tester.getRect(target);
+  return rect.top >= 0 && rect.bottom <= side;
+}
+
 /// Scrolls [target] into the list's viewport and then fully on screen: a
 /// partly visible button's centre can sit under the bezel and miss a tap.
+/// Scrolls down first, then back up, so a target above the current scroll
+/// reads again too (the grid sits above the pinned buttons).
 Future<void> _reveal(WidgetTester tester, Finder target) async {
-  for (var i = 0; i < 30 && target.evaluate().isEmpty; i++) {
+  for (var i = 0; i < 30 && !_onScreen(tester, target); i++) {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -60));
-    await tester.pump();
+    await tester.pumpAndSettle();
   }
-  await tester.ensureVisible(target);
-  await tester.pump();
+  for (var i = 0; i < 30 && !_onScreen(tester, target); i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 60));
+    await tester.pumpAndSettle();
+  }
+  if (!_onScreen(tester, target)) {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -125,9 +143,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('S-29603 192dp every button scrolls into view and works', (
-    tester,
-  ) async {
+  testWidgets('S-29603 192dp every button scrolls into view and works, the '
+      'grid opens the picker', (tester) async {
     final taps = await _open(tester, 192);
 
     await _reveal(tester, _button(WatchStartScreen.syncLabel));
@@ -142,35 +159,46 @@ void main() {
     expect(taps.nutrition, 1);
     expect(taps.diagnostics, 1);
 
-    await _reveal(tester, _button('Free workout'));
-    await tester.tap(_button('Free workout'));
+    // The grid cell is a Material/InkWell, not a button: tap the label.
+    await _reveal(tester, find.text('Cardio'));
+    await tester.tap(find.text('Cardio'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(WatchExercisePickerScreen), findsOneWidget);
+    expect(find.text('Free workout'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('S-29604 192dp the routines come first, the buttons after', (
-    tester,
-  ) async {
-    await _open(tester, 192, routines: 2, everything: false);
+  testWidgets(
+    'S-29604 192dp the grid first, then the routines, then the buttons',
+    (tester) async {
+      await _open(tester, 192, routines: 2, everything: false);
 
-    final routine = tester.getTopLeft(_button('Routine 0')).dy;
-    final second = tester.getTopLeft(_button('Routine 1')).dy;
-    final sync = tester.getTopLeft(_button(WatchStartScreen.syncLabel)).dy;
-    final free = tester.getTopLeft(_button('Free workout')).dy;
-    expect(routine, lessThan(second));
-    expect(second, lessThan(sync));
-    expect(sync, lessThan(free));
-    expect(find.text(WatchStartScreen.diagnosticsLabel), findsNothing);
-    expect(find.text(SearchOnPhoneHint.label), findsNothing);
-  });
+      // The grid pushed the second routine below the 192 dp viewport: scroll
+      // the whole order into view before measuring.
+      await _reveal(tester, _button(WatchStartScreen.syncLabel));
+
+      final grid = tester.getTopLeft(find.text('Cardio')).dy;
+      final routine = tester.getTopLeft(_button('Routine 0')).dy;
+      final second = tester.getTopLeft(_button('Routine 1')).dy;
+      final sync = tester.getTopLeft(_button(WatchStartScreen.syncLabel)).dy;
+      expect(grid, lessThan(routine));
+      expect(routine, lessThan(second));
+      expect(second, lessThan(sync));
+      expect(find.text('Free workout'), findsNothing);
+      expect(find.text(WatchStartScreen.diagnosticsLabel), findsNothing);
+      expect(find.text(SearchOnPhoneHint.label), findsNothing);
+    },
+  );
 
   testWidgets(
     'S-29605 192dp compact buttons are exactly 40 dp and inset 8 dp',
     (tester) async {
       await _open(tester, 192, routines: 1, everything: false);
+
+      // The grid pushed the Sync button below the 192 dp viewport.
+      await _reveal(tester, _button(WatchStartScreen.syncLabel));
 
       final sync = tester.getRect(_button(WatchStartScreen.syncLabel));
       expect(sync.height, 40, reason: 'not padded up to the 48 dp tap area');
@@ -189,7 +217,6 @@ void main() {
 
     for (final label in const [
       WatchStartScreen.syncLabel,
-      'Free workout',
       WatchStartScreen.logFoodLabel,
       WatchStartScreen.diagnosticsLabel,
     ]) {
@@ -204,7 +231,11 @@ void main() {
     await _open(tester, 300, routines: 0);
 
     expect(tester.takeException(), isNull);
+    // D-31408: the grid is first in the list; at 300 dp the pinned buttons
+    // leave the list a small viewport and the sentence is built lazily.
+    await _reveal(tester, find.text(WatchStartScreen.nothingSyncedLabel));
     expect(find.text(WatchStartScreen.nothingSyncedLabel), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('S-29606 300dp the roomy layout is unchanged', (tester) async {
@@ -218,9 +249,12 @@ void main() {
       ),
       findsOneWidget,
     );
+    // D-31408: the grid fills the small viewport; scroll to the routine first.
+    await _reveal(tester, _button('Routine 0'));
     expect(tester.getSize(_button(WatchStartScreen.syncLabel)).height, 56);
     expect(tester.getSize(_button('Routine 0')).height, 56);
     expect(find.text(SearchOnPhoneHint.label), findsOneWidget);
     expect(find.text(WatchStartScreen.diagnosticsLabel), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

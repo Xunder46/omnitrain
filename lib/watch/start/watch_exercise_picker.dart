@@ -1,6 +1,6 @@
-/// The exercise picker for a free workout and for the menu's Add Exercise: the
-/// phone's whole list, A to Z (plan 312b), with the exercises of the synced
-/// routines and the ones used recently in it.
+/// The exercise picker for a modality start, a free plan's first exercise and
+/// the menu's Add Exercise: the phone's whole list, A to Z (plan 312b), with
+/// the exercises of the synced routines and the ones used recently in it.
 ///
 /// Plan: `docs/plans/2026-07-13-08-b-watch-session-start-paths-plan.md`,
 /// S-002 and S-005. When the phone is reachable, the screen says where a search
@@ -23,6 +23,7 @@ class WatchExercisePickerScreen extends StatefulWidget {
     required this.paths,
     this.onExerciseAdded,
     this.keepPosition = false,
+    this.startModality,
   });
 
   final WatchSessionStartPaths paths;
@@ -36,6 +37,10 @@ class WatchExercisePickerScreen extends StatefulWidget {
   /// Exercise). The default keeps the start screen's behaviour: the session
   /// follows the pick.
   final bool keepPosition;
+
+  /// Plan 314 D-31409: the modality a grid tap remembered. A pick with it set
+  /// STARTS the session, carrying that modality, instead of adding to one.
+  final String? startModality;
 
   @override
   State<WatchExercisePickerScreen> createState() =>
@@ -51,29 +56,35 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
   Widget build(BuildContext context) {
     final exercises = widget.paths.addableExercises;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WatchStartScreen.surfaceInset,
-            vertical: WatchStartScreen.surfaceInsetCompact,
-          ),
-          child: WatchLayout.isCompact(context) && exercises.isNotEmpty
-              ? _compactList(context, exercises)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: exercises.isEmpty
-                          ? _nothingToOffer(context)
-                          : _exerciseList(context, exercises),
-                    ),
-                    if (widget.paths.phoneReachable) ...[
-                      const SizedBox(height: WatchStartScreen.rowGap),
-                      const SearchOnPhoneHint(),
+    // A back gesture while a pick is being stored would race the Start
+    // screen's cancel of an empty session and leave a pick that nobody was told
+    // about (plan 314 review): the list stays until the pick has landed.
+    return PopScope(
+      canPop: !_adding,
+      child: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: WatchStartScreen.surfaceInset,
+              vertical: WatchStartScreen.surfaceInsetCompact,
+            ),
+            child: WatchLayout.isCompact(context) && exercises.isNotEmpty
+                ? _compactList(context, exercises)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: exercises.isEmpty
+                            ? _nothingToOffer(context)
+                            : _exerciseList(context, exercises),
+                      ),
+                      if (widget.paths.phoneReachable) ...[
+                        const SizedBox(height: WatchStartScreen.rowGap),
+                        const SearchOnPhoneHint(),
+                      ],
                     ],
-                  ],
-                ),
+                  ),
+          ),
         ),
       ),
     );
@@ -142,14 +153,19 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
   /// half-finished form.
   Future<void> _add(BuildContext context, WatchCatalogExercise exercise) async {
     if (_adding) return;
-    _adding = true;
+    setState(() => _adding = true);
     final WatchSessionRecord session;
     try {
-      session = widget.keepPosition
+      session = widget.startModality != null
+          ? await widget.paths.startModalityWorkout(
+              widget.startModality!,
+              exercise,
+            )
+          : widget.keepPosition
           ? await widget.paths.addExerciseToEnd(exercise)
           : await widget.paths.addExerciseToSession(exercise);
     } on Object {
-      _adding = false;
+      if (mounted) setState(() => _adding = false);
       rethrow;
     }
     if (!context.mounted) return;

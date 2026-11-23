@@ -15,7 +15,8 @@
   and the one rule shared with the change event.
 - `test/wear_start_screen_compact_test.dart` — the Start screen at 192, 227 and 300 dp: no
   overflow, the first routine on screen, the order, exact button heights and
-  insets, every button reachable by scrolling, and the roomy layout unchanged.
+  insets, every button reachable by scrolling, and the roomy layout holding
+  with the grid, the plan's button and the routines one scrolling list.
 - `test/wear_planned_down_test.dart` — the stored plans under the Mock and Hive
   groups: the newest row wins and a relaunch holds the plans, the unchanged
   list stored once, the wrist's own day and its date-then-name-then-id
@@ -23,10 +24,21 @@
   refused and fill-in arms, the router's `planned_down` case, the emitter,
   the stored keys, and a refused report does not stop a start.
 - `test/wear_planned_start_screen_test.dart` — the Start screen: the planned
-  button above the routines at 800x600 and 192 dp, the `Planned` picker and
-  its order, no button for an unstartable plan, a free plan reaching the
+  button below the modality grid at 800x600 and 192 dp, the `Planned` picker
+  and its order, no button for an unstartable plan, a free plan reaching the
   exercise picker, the exact heights, the missing-routine sentence, the
   picker's compact rule, and the three sentences.
+- `test/wear_modality_start_test.dart` — the modality start's data layer over
+  the Mock and Hive groups: the cells held to the contract file, the
+  modality's effort kinds, a tap creating nothing, the pick starting a
+  session that carries the modality, the live and ended session arms, the
+  cancel rule's four arms, and the kind an added exercise gets.
+- `test/wear_modality_start_screen_test.dart` — the Start screen's grid: the
+  labels, colours and spoken names at 800x600, 192 and 227 dp, the exact cell
+  sizes and gaps, the start mode and the pick, backing out of the picker, the
+  free plan's picker cancel arms, back refused while a pick is stored (a
+  gated pick, both arms), no Free workout button, and the 300 dp layout with
+  every button.
 - `test/wear_sensor_source_test.dart` — the sensor source's channel contract: the
   three permission answers, every failure reading as unavailable, numbers only on
   the streams, and the channel names.
@@ -53,7 +65,9 @@
   and the counter, no overflow on every effort kind with `Log` where it was, and
   the roomy layout unchanged.
 - `test/wear_app_test.dart` — the shell's choice of surface and the two ways it
-  handles an arriving frame, over an in-memory store.
+  handles an arriving frame, over an in-memory store, and the picker's cancel
+  returning the shell to the Start screen (S-31416 backing out of a picker
+  that left an empty session returns the shell to the Start screen).
 - `test/watch_session_menu_engine_test.dart` — the jump, the append-at-end add
   and the slot ids.
 - `test/watch_menu_state_test.dart` — the menu's rows and counts, the

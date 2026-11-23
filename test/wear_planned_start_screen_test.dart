@@ -224,6 +224,18 @@ Finder _button(String label) => find.ancestor(
   ),
 );
 
+/// Scrolls [target] into the list's viewport and then fully on screen: the
+/// grid sits first (plan 314), so the routines and the notice sit below the
+/// 192 dp fold until they are scrolled to.
+Future<void> _reveal(WidgetTester tester, Finder target) async {
+  for (var i = 0; i < 30 && target.evaluate().isEmpty; i++) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -60));
+    await tester.pump();
+  }
+  await tester.ensureVisible(target);
+  await tester.pump();
+}
+
 /// Taps and then lets the FakeAsync clock flush the awaits the tap started
 /// (a store append, a route push or pop).
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -248,6 +260,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Runners'), findsOneWidget);
+    // The grid is first now (plan 314): the planned button sits below it,
+    // above the first routine.
+    expect(
+      tester.getTopLeft(find.text('Cardio')).dy,
+      lessThan(tester.getTopLeft(find.text('Push today')).dy),
+    );
     expect(
       tester.getTopLeft(find.text('Push today')).dy,
       lessThan(tester.getTopLeft(find.text('Runners')).dy),
@@ -442,7 +460,7 @@ void main() {
   });
 
   testWidgets('S-31314 192x192 one plan among 12 routines: the planned '
-      'button is the first list item at 40 dp', (tester) async {
+      'button is the first item after the grid at 40 dp', (tester) async {
     final h = _Harness();
     await h.applyRoutines(_routinesDown(count: 12));
     await h.applyPlans([
@@ -459,9 +477,28 @@ void main() {
     final rect = tester.getRect(_button('Push today'));
     expect(rect.height, 40);
     expect(rect.top, greaterThanOrEqualTo(WatchStartScreen.compactEdgeInset));
-    expect(tester.getTopLeft(_button('Runners')).dy, greaterThan(rect.top));
+    final gridCell = tester.getRect(
+      find
+          .ancestor(of: find.text('Isometric'), matching: find.byType(InkWell))
+          .first,
+    );
     expect(
-      tester.getTopLeft(_button('Runners')).dy - rect.bottom,
+      rect.top - gridCell.bottom,
+      WatchStartScreen.rowGap,
+      reason: 'the 4 dp gap below the grid',
+    );
+    // Bring the planned button's top to the viewport's top edge so the first
+    // routine is built in the same frame: the two are then measured together.
+    Scrollable.ensureVisible(
+      tester.element(_button('Push today')),
+      alignment: 0.0,
+    );
+    await tester.pumpAndSettle();
+    final planned = tester.getRect(_button('Push today'));
+    final routine = tester.getRect(_button('Runners'));
+    expect(routine.top, greaterThan(planned.top));
+    expect(
+      routine.top - planned.bottom,
       WatchStartScreen.rowGap,
       reason: 'the 4 dp gap to the first routine',
     );
@@ -527,6 +564,9 @@ void main() {
 
     await _tap(tester, _button('Runners'));
 
+    // The notice sits in the list below the routines, so the grid pushes it
+    // below the 192 dp fold: scroll it into view before reading it.
+    await _reveal(tester, find.text(WatchStartScreen.routineMissingLabel));
     expect(find.text(WatchStartScreen.routineMissingLabel), findsOneWidget);
     expect(h.started, isEmpty);
     expect(_startedFrames(h.frames), isEmpty);
