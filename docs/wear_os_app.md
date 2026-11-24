@@ -336,6 +336,21 @@ The Menu button under the logging surface
 and the rest surface opens the exercise menu, the Apple wrist's menu without a remove control (D-28102).
 A swipe on the logging surface moves between the exercises (the pager, below).
 
+The logging header counts the sets the phone planned for a set exercise it
+planned the rows of (`Set 2 of 3` — k the set about to be logged, N the
+planned count, or k itself once past the plan), and it shares one status
+line with the sensor readings (`Set 2 of 3  ·  130 bpm`). Each set's reps
+and weight start from that set's planned row, not from what the last set
+logged: the weight 0 when the row has none, a dialled value winning until
+the set is logged, the load read as the row's kilograms
+(`test/wear_planned_set_values_test.dart`
+`S-31801 the caption counts the sets the slot holds`,
+`S-31803 a planned set starts from its row, not from the last logged`,
+`S-31804 a row with no loadKg is a planned load of 0`,
+`S-31807 a dialled value wins and does not persist onto the next set`; the
+header by `test/wear_set_caption_screen_test.dart`
+`S-31808 192 the caption joins the reading`).
+
 The rest surface names what you just did and what comes next, top to
 bottom: the exercise just done (`Alpha Press · Set 3 done` after a set, the
 name alone for a hold), the rest clock with the calories line under it, and
@@ -626,6 +641,14 @@ checks, run on real hardware:
    on the second exercise; a hold exercise reads `Next set: Hold 2 of 3`; on
    a 192 dp round watch nothing is clipped by the bezel and Next is still easy
    to tap
+35. (owner) on a real Wear watch paired with a phone: start from the phone a
+   routine whose first exercise has 3 planned sets (different reps and
+   weights per set); the header reads `Set 1 of 3` and the tiles show set
+   1's planned reps and weight; log it and the header reads `Set 2 of 3`
+   with set 2's planned values; a dialled value stays until you log; a
+   fourth set reads `Set 4 of 4` and starts from the last set logged; a
+   hold shows no set caption; on a 192 dp round watch the status line is
+   not clipped
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with

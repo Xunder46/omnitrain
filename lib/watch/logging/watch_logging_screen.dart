@@ -239,7 +239,15 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     // Compact (D-28204): the countdown and the sensor line share one line.
     final countdown = _countdown();
     final sensors = _sensorLine();
+    final caption = widget.state.setCaption;
+    // The set caption joins the readings on ONE status line, as the Apple
+    // wrist's does: two short captions cost a whole row on a small screen (plan
+    // 318, D-31805). A set effort has no countdown of its own; a round countdown
+    // still running from another exercise would sit between the caption and the
+    // readings, which the ellipsis then cuts from the end (readings first).
+    final status = [?caption, ?sensors].join('  ·  ');
     final merged = [
+      ?caption,
       if (countdown != null) '${OmniDateUtils.formatClock(countdown)} left',
       ?sensors,
     ].join('  ·  ');
@@ -298,9 +306,9 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
               '${OmniDateUtils.formatClock(countdown)} left',
               style: styles.bodySmall,
             ),
-          if (sensors != null)
+          if (status.isNotEmpty)
             Text(
-              sensors,
+              status,
               style: styles.bodySmall,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

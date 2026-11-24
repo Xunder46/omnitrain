@@ -111,6 +111,22 @@
   opening the exercise the line names (with sets left it stays and a refused
   jump still ends the rest), the Next button carrying the next line as its
   hint, and the shell passing the menu's jump (S-31613, S-31614, S-31616).
+- `test/wear_planned_set_values_test.dart` — the Wear logging state reads the
+  phone's planned sets, under the Mock and Hive groups: the caption's
+  `Set k of N` (the planned count, or the set's own number once past the
+  plan), no caption for a slot with no plan or a hold, timed or round
+  effort, each set's reps and weight starting from that set's planned row
+  (a row without `loadKg` a planned 0, a row without `reps` keeping the
+  kind default, past the rows the old chain stands), a dialled value
+  winning until the set is logged, the values derived on read, the plan
+  surviving a restore, the planned values reaching the wire, per-slot
+  plans and dials, and a bodyweight set with a caption and reps but no
+  weight row (S-31801..S-31813).
+- `test/wear_set_caption_screen_test.dart` — the logging header at 800x600,
+  227 and 192 dp: `Set 2 of 3  ·  130 bpm` joined into one status line, the
+  caption alone with no reading, a hold showing the reading alone, a round
+  showing the countdown and the reading with no caption, no empty status
+  line when neither is there, and the line inside the view.
 - `test/watch_bests_store_test.dart` — the stored bests frame, the prune that
   keeps the newest, and a reopen, under the in-memory store and Hive.
 - `test/watch_personal_bests_test.dart` — the judge: strict greater-than on both

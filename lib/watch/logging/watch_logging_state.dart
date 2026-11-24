@@ -478,6 +478,39 @@ class WatchLoggingState {
     );
   }
 
+  /// The set rows the phone planned for the current slot, in set order — null
+  /// unless the effort is a set and the slot carries at least one row (plan 318,
+  /// D-31801). The kind gate sits before every read of the key: a slot that
+  /// declares another kind, or a hold, interval or round, keeps it unread, so a
+  /// routine's timed effort never starts from a numbered set's values.
+  List<Map<String, Object?>>? get _plannedSets {
+    if (effortKind != WatchEffortKind.set) return null;
+    final planned = _slot?['plannedSets'];
+    if (planned is! List || planned.isEmpty) return null;
+    return [
+      for (final row in planned)
+        row is Map ? row.cast<String, Object?>() : const <String, Object?>{},
+    ];
+  }
+
+  /// How many `set` entries the current slot holds: the phone's and the wrist's
+  /// own unconfirmed ones alike, which is what makes the next set the one whose
+  /// index equals this count (D-31802).
+  int get _setsHeld => _observations
+      .where((observation) => observation.payload['kind'] == WatchObservationKind.set)
+      .length;
+
+  /// The header's `Set k of N` line, for an effort the phone planned the sets
+  /// of, or null for every other effort (plan 318, D-31802). k is the set about
+  /// to be logged and N the sets the slot holds: the planned rows, or k itself
+  /// once the user is past them, so an extra set reads as its own last number.
+  String? get setCaption {
+    final planned = _plannedSets;
+    if (planned == null) return null;
+    final next = _setsHeld + 1;
+    return 'Set $next of ${planned.length > next ? planned.length : next}';
+  }
+
   Map<String, Object?>? get _slot => _engine.currentExercise;
 
   /// The slot the dialled values belong to; `""` when there is no exercise.
@@ -593,6 +626,25 @@ class WatchLoggingState {
         if (effortKind == WatchEffortKind.timed) return 0;
         return _lastLogged(metricKey) ?? _targetFor(metricKey);
       default:
+        // A set the phone planned the rows of starts from the row that set number
+        // holds, not from what the last set logged: the prescription is the
+        // phone's, and the wrist dials from it (plan 318, D-31803). Past the planned
+        // rows, or for a row with no `reps`, the old chain stands; a row with no
+        // `loadKg` is a planned load of 0 — never the last logged load.
+        final planned = _plannedSets;
+        if (planned != null) {
+          final held = _setsHeld;
+          if (held < planned.length) {
+            final row = planned[held];
+            if (metricKey == WatchMetricKey.reps) {
+              final reps = row['reps'];
+              if (reps is num) return reps.toDouble();
+            } else if (metricKey == WatchMetricKey.weight) {
+              final load = row['loadKg'];
+              return load is num ? load.toDouble() : 0;
+            }
+          }
+        }
         return _lastLogged(metricKey) ?? _targetFor(metricKey);
     }
   }
