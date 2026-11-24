@@ -515,7 +515,7 @@ correction carries no distance
   event whose `eventId` or `entryId` has already been seen MUST NOT create a
   second entry and MUST NOT raise an error.
 - On connect and on reconnect, the devices exchange `session_snapshot`. A
-  snapshot MUST replace structure, status, position, revision, and timer state.
+  snapshot MUST replace structure, status, revision, and timer state, and its position unless the position echo rule below holds it back.
   When it names the session the receiver holds, its entries MUST be merged by
   `entryId` rather than replacing the local set, so observations the
   snapshot's sender has not seen are not lost; an `entryId` the receiver already
@@ -533,6 +533,40 @@ correction carries no distance
   they are real observations, and staging is idempotent. Known limit: a sender
   whose clock is set backwards by hand is ignored until its clock passes the
   old instant — the same limit reference data has.
+- The position echo rule:
+  A wrist that moves its own position (the pager, the menu, an advance, the
+  rest screen's Next where the wrist has one) remembers, in memory only and for the session it holds, the
+  last 8 slots it moved away from and the instant (its own clock) it left each.
+  When it applies a `session_snapshot` for that session it keeps its own
+  current slot as the position, and applies everything else the snapshot
+  carries, when ALL of these hold: the snapshot's `currentExerciseIndex` names,
+  in the snapshot's own `exercises`, a slot the wrist left; the snapshot's
+  envelope `sentAt` is earlier than the most recent instant the wrist left
+  that slot plus 10 000 ms; and the wrist's current slot is still in the
+  snapshot's `exercises`. A snapshot that already names the wrist's current
+  slot changes nothing. A snapshot naming a third slot, a snapshot sent
+  10 000 ms or more after the wrist left the slot, a `session_lifecycle`, a
+  `structure_change` and the phone's running-timer adoption are never held.
+  A relaunch forgets the moves (a snapshot arriving after one applies its
+  position as before).
+
+  Why: a phone answers a request with a snapshot built before it has applied
+  the wrist's `session_lifecycle` for a move made a moment earlier; without
+  this rule the snapshot moves the wrist back to the slot it just left and the
+  next work clock or logged effort is named after that slot (the 2026-11-23
+  holds workout).
+
+  It is the ONE rule in the snapshot protocol that compares the sender's
+  `sentAt` with the receiver's own clock, which the stale-snapshot rule above
+  deliberately avoids: the window (10 000 ms) is far above the drift between
+  two paired devices, and the rule only ever decides whether an echo of a slot
+  the wrist just left is held, so a skew can never block a real phone move.
+  Pinned by `watch/contract/watch_position_echo_contract.json` (read by both
+  wrists), `test/wear_position_echo_test.dart` and
+  `watch/watchos/Tests/WatchSessionEngineTests/WatchPositionEchoTests.swift`.
+
+  The wrist notes a held position in its diagnostics log as
+  `position_kept kept=<slot> echo=<slot>` (opaque slot ids, never a name).
 - Each device handles incoming messages one at a time, in the order its radio
   delivered them. The phone does it in `WatchConnectivityTransport._dispatch`
   (a handler that does not finish within 30 s is reported and given up on, so
@@ -950,3 +984,4 @@ one pull request — never edit a fixture to match an implementation.
 | 1 (amended) | 2026-11-14 | The Health kind follows the exercise's discipline: `healthActivity` widens from the five distance kinds to the closed enum of 32 kinds the phone derives from the exercise's discipline (`swimming`, `yoga`, `soccer`, `traditionalStrengthTraining`, `boxing`, `climbing` and the rest), and it is present whenever the phone can name the discipline's kind — the `distance` capability gate is gone, so a yoga hold or a conditioning round may name one. A discipline with no honest kind (`discipline-padel`) and an exercise with no discipline send none, and a receiver that does not know a name treats it as absent, falling through to its capability and modality defaults; a non-distance exercise never falls through to Running. All three objects stay closed and the enum stays closed. Supersedes the 2026-10-24 row. No version change — only what is accepted widens, and nothing a v1 client sends correctly becomes invalid. `fixtures/valid/exercises_down_health_activity_kinds.json` is the added shape; `fixtures/invalid/exercises_down_unknown_health_activity.json` is edited in place (`"swimming"` → `"unreal-kind"`, now that the former is valid) and its manifest row follows. Walked by `test/sync_protocol_fixtures_test.dart` (`S-001 fixtures`) and by `watch/watchos/Tests/WatchSessionEngineTests/SyncProtocolFixturesTests.swift` (`testEveryValidFixtureConforms`, `testEveryInvalidFixtureIsRejectedAsStated`), which walk the same register. Plan `docs/plans/2026-11-14-170-health-type-from-discipline-plan/` |
 | 1 (amended) | 2026-11-15 | The exercise list names the modalities an exercise suits: a `catalogExercise` MAY carry `recommendedFor` — an array of 1 to 4 of `cardio_endurance`, `resistance_lifting`, `isometric_stretching`, `sports`, the primary modalities for which the phone's own exercise picker lists the exercise as Recommended (`ModalityConfig.isRecommended`) — omitted when there are none. It rides `exercises_down` batches, `routines_down.fallbackExercises` and any other `catalogExercise`; the routine `effort` and the `sessionExercise` slot do not carry it. The object is closed, so the field is refused until the schema declares it; a value outside the enum is `invalid_enum_value` and an empty array is `constraint_violation` (`minItems`). The phone sends each key once; a receiver treats a key it does not know as matching nothing. Additive: no new message family, no version change — only what is accepted widens, and nothing a v1 client sends correctly becomes invalid. The phone's exercise-list version (`catalogVersion`) now also covers `healthActivity` and `recommendedFor`, so a wrist that synced before this change receives the list once more. `fixtures/valid/exercises_down_recommended_for.json` is the shape and `fixtures/invalid/exercises_down_unknown_recommended_for.json` (`"curling"`) and `fixtures/invalid/exercises_down_recommended_for_empty.json` (`[]`) the refusals, walked by `test/sync_protocol_fixtures_test.dart` (`S-001 fixtures`) and by `watch/watchos/Tests/WatchSessionEngineTests/SyncProtocolFixturesTests.swift` (`testEveryValidFixtureConforms`, `testEveryInvalidFixtureIsRejectedAsStated`), which walk the same register. Plan `docs/plans/2026-11-15-199-watch-exercise-list-modality-first-plan/` |
 | 1 (amended) | 2026-11-15 | The watch names its session's modality: a `session_snapshot` the wrist sends MAY carry `modality`, the key its own session row holds (a modality button's, a routine's Focus, or the one the phone told it), under the rules the phone's own snapshot already follows (omitted when none, never null, never empty). The phone applies it only when it first adopts the wrist's session, a routine's own Focus does not override it, and a key the phone does not know is ignored. No shape change: the key was already declared on `session_snapshot`; only its documented direction widens, and nothing a v1 client sends correctly becomes invalid. `fixtures/valid/session_snapshot_modality_from_wrist.json` is the shape, walked by `test/sync_protocol_fixtures_test.dart` (`S-001 fixtures`) and by `watch/watchos/Tests/WatchSessionEngineTests/SyncProtocolFixturesTests.swift` (`testEveryValidFixtureConforms`). Plans `docs/plans/2026-11-15-203-wrist-modality-reaches-phone-plan/` and `docs/plans/2026-11-15-204-wrist-names-its-modality-plan/` |
+| 1 (amended) | 2026-11-23 | The position echo rule: a receiver-side rule with no schema or version change. A wrist keeps its own current slot against a `session_snapshot` whose position names a slot the wrist itself left within the last 10 000 ms of that snapshot's `sentAt` (see the rule in "Idempotency and reconciliation (normative)"); a phone MAY keep sending snapshots as before. Pinned by `watch/contract/watch_position_echo_contract.json`, `test/wear_position_echo_test.dart` and `WatchPositionEchoTests.swift` (`S-31701`..`S-31719`) |

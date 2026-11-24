@@ -137,6 +137,15 @@ void main() {
   /// The phone moving the session to [index], which is how the wrist learns a
   /// position the user picked on the phone (a snapshot carries it verbatim).
   Future<void> selectExercise(int index) async {
+    // The user picks on the phone after the wrist's own move, not in the same
+    // instant: a snapshot naming the slot the wrist has just left, sent inside
+    // the echo window of that move, is held back (plan 317), so the pick comes
+    // a full window later.
+    clock.advance(
+      const Duration(
+        milliseconds: WatchSessionEngine.kPositionEchoWindowMs + 1000,
+      ),
+    );
     final session = engine.session!;
     final applied = await engine.applyMessage({
       'protocolVersion': 1,

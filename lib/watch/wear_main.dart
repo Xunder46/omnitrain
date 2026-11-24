@@ -53,7 +53,11 @@ Future<void> main() async {
     },
     diagnostics: diagnostics,
   );
-  final engine = WatchSessionEngine(store, onEmit: transport.send);
+  final engine = WatchSessionEngine(
+    store,
+    onEmit: transport.send,
+    diagnostics: diagnostics,
+  );
   final paths = WatchSessionStartPaths(engine: engine, store: store);
   final nutrition = WatchNutritionState(engine: engine, store: store);
   final preferences = WatchPhonePreferences(store: store);

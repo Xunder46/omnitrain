@@ -130,6 +130,28 @@ goes out live withdraws the older copies still waiting
 (`test/wear_queue_newest_test.dart`). Its durability table and its
 newest-copy rule are the same ones the Swift `WatchConnectivityBridge` uses.
 
+A late phone snapshot cannot pull the wrist back to the exercise it just left
+(plan 317). When the wrist has moved itself — a pager jump or the menu —
+a snapshot that names the exercise it left and was sent less than
+10 seconds after the move keeps the wrist where it is; the rest of the
+snapshot still applies. A snapshot naming a third exercise, one sent 10 s or
+more later, and a phone lifecycle or structure change still move the wrist.
+The wrist remembers its last 8 moves in memory only, so a relaunch forgets
+them, and a held position is noted once in the diagnostics log as
+`position_kept kept=<slot> echo=<slot>`. Pinned in
+`test/wear_position_echo_test.dart`: contract cases `S-31701 an echo of the
+slot just left, sent after the move, is held`, `S-31703a just inside the
+window the echo is held` and `S-31703b exactly at the window the snapshot is
+the phone's own decision and applies`, `S-31716 the most recent time the slot
+was left is the one that counts` (groups `S-31701..S-31709, S-31715 the
+contract table`, Mock and Hive), `S-31703 the 9th move evicts the first, so
+an echo of the slot it left applies`, `S-31713 after restore the echo of a
+applies and moves the wrist to a`, `S-31714 the held echo of S-31701 writes
+exactly one position_kept with the slot ids and no exercise name`, and
+`S-31711 a hold logged on a, the move to b, the echo, then the next hold
+logged names sx-b` in the group `S-31711 the owner's chain, from the hold log
+to the hold start`.
+
 The wrist stores everything in its own Hive directory (`omnitrain_watch`), so a
 watch never shares a box with anything else on the device.
 
@@ -572,6 +594,11 @@ checks, run on real hardware:
    under the group the phone gave it; on a small round watch the headers
    are not clipped by the bezel and the first header is a short way below
    the top edge
+33. (owner) on a real Wear watch paired with a phone: do an exercise on the
+   watch with the phone app open and moving between several exercises
+   quickly (holds routine); start a hold or log an effort right after each
+   jump, and each effort lands on the exercise the watch showed; then copy
+   the watch diagnostics: a `position_kept` line may appear and is harmless
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with

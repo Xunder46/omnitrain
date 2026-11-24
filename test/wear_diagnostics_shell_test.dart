@@ -269,8 +269,9 @@ void main() {
     expect('diagnostics.noteLaunch();'.allMatches(source), hasLength(1));
     expect(
       'diagnostics: diagnostics,'.allMatches(source),
-      hasLength(2),
-      reason: 'the transport and the shell',
+      hasLength(3),
+      reason: 'the engine (plan 317: it notes a held position), the transport '
+          'and the shell',
     );
   });
 }

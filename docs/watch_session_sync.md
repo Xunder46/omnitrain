@@ -531,6 +531,19 @@ in place, resending the structure as a snapshot and no new started lifecycle
 `…testS178ARoutineFillsAnActiveEmptySessionInPlace`, in
 `watch/watchos/Tests/WatchSessionEngineTests/WatchSessionStartPathsTests.swift`).
 
+Plan 317 adds one more limit to the answer:
+**a late phone snapshot cannot pull the watch back to the exercise it just left.**
+When the watch has moved itself — a pager jump, the menu or the rest Next — a
+snapshot that names the slot it left and was sent less than 10 seconds after
+the move keeps the watch where it is; the rest of the snapshot (structure,
+timers, entries) still applies. A snapshot naming a third slot, one sent 10 s
+or more later, and a phone lifecycle or structure change still move the watch;
+the move memory is the last 8 moves, in memory only. Pinned by
+`WatchPositionEchoTests.swift` and by `WatchHoldSlotAfterJumpTests.swift`
+`testV3bStalePhoneSnapshotAfterTheJumpThenStart` in
+`watch/watchos/Tests/WatchSessionEngineTests/`; the wire wording is
+`The position echo rule:` in `watch/sync_protocol/PROTOCOL.md`.
+
 ## Invariants
 
 - **A snapshot names a phone timer only with its current state, and an older

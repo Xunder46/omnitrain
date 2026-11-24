@@ -79,6 +79,14 @@
   that left an empty session returns the shell to the Start screen).
 - `test/watch_session_menu_engine_test.dart` — the jump, the append-at-end add
   and the slot ids.
+- `test/wear_position_echo_test.dart` — the position echo: the shared contract
+  table `watch/contract/watch_position_echo_contract.json` run on a real engine
+  under the Mock and Hive groups (cases S-31701..S-31709, S-31715 and S-31716),
+  the owner's chain ending in the next logged hold naming the right exercise
+  (S-31711), a phone lifecycle never held (S-31712), the relaunch limit
+  (S-31713), the diagnostics note (S-31714), the 8-move memory and its edges
+  (S-31703, S-31717), a no-op pick (S-31718) and moves bound to their session
+  (S-31719a/S-31719b).
 - `test/watch_menu_state_test.dart` — the menu's rows and counts, the
   work-clock lock, and what End has to save.
 - `test/wear_menu_screen_test.dart` — the menu over the shell: the ladder rows,

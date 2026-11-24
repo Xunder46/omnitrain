@@ -193,7 +193,11 @@ final class WatchEngineSerialisationTests: XCTestCase {
             3,
             "S-6502 the snapshot applied after the pick, from the pick's row"
         )
-        XCTAssertEqual(session.currentExerciseIndex, 0, "S-6502 the snapshot's own position")
+        // Plan 317: the snapshot's position 0 is the slot the wrist had just left
+        // and its `sentAt` is inside the echo window of that pick, so the wrist
+        // keeps the pick (sx-b, index 1); the snapshot's ladder and revision
+        // still land (above), which is what this test pins.
+        XCTAssertEqual(session.currentExerciseIndex, 1, "S-6502 the pick is held against an echo of the slot it left (plan 317)")
     }
 
     // MARK: - S-6503 a structure change first

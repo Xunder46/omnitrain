@@ -21,6 +21,7 @@ library;
 
 import 'package:uuid/uuid.dart';
 
+import '../../core/services/diagnostics_log.dart';
 import '../../core/sync_protocol/end_skew.dart';
 import '../../core/sync_protocol/message_validator.dart';
 import '../sensors/watch_platform_workout.dart';
@@ -57,6 +58,7 @@ class WatchSessionEngine {
   WatchSessionEngine(
     this._store, {
     this.onEmit,
+    this.diagnostics,
     SyncProtocolValidator? validator,
     DateTime Function()? clock,
     String Function()? idFactory,
@@ -86,6 +88,9 @@ class WatchSessionEngine {
   /// Called once per message the engine emits, after the recording row is
   /// already stored.
   final WatchMessageSink? onEmit;
+
+  /// The wrist's diagnostics log; notes a held position (D-31704).
+  final DiagnosticsLog? diagnostics;
 
   final SyncProtocolValidator? _validator;
   final DateTime Function() _clock;
@@ -122,6 +127,18 @@ class WatchSessionEngine {
   /// arriving later is refused whole, like the watch (Swift, plans 63 D-1 and
   /// 127 D-8). Equal applies.
   DateTime? _newestSnapshotAt;
+
+  /// The window after the wrist's own move of position during which a phone
+  /// snapshot naming the slot it left is taken as an echo of an older state
+  /// (plan 317, D-31701). The one comparison in the snapshot rules that spans
+  /// the two devices' clocks; 10 s is far above their drift (D-31702).
+  static const int kPositionEchoWindowMs = 10000;
+  static const int _positionMovesKept = 8;
+
+  /// Slots the wrist moved away from, newest last, for [_positionMovesSession]
+  /// only (D-31703): in memory, forgotten on relaunch.
+  final List<({String leftSlotId, DateTime at})> _positionMoves = [];
+  String? _positionMovesSession;
 
   /// The ids whose held row the phone **replaced** rather than corrected: its
   /// snapshot re-stated the id with a different `loggedAt`, which is a
@@ -683,9 +700,12 @@ class WatchSessionEngine {
       modality: existing?.modality ?? snapshotFocus,
       source: existing?.source ?? 'phone',
       status: terminalHeld && !replacing ? existing.status : messageStatus,
-      currentExerciseIndex: _clampIndex(
-        payload['currentExerciseIndex']! as int,
-        exercises.length,
+      currentExerciseIndex: _positionAfterEcho(
+        held: existing,
+        ladder: exercises,
+        snapshotIndex: payload['currentExerciseIndex']! as int,
+        sentAt: sentAt,
+        sessionId: sessionId,
       ),
       exercises: exercises,
       revision: payload['revision']! as int,
@@ -720,6 +740,44 @@ class WatchSessionEngine {
       authoritative: true,
     );
     return true;
+  }
+
+  /// The position a snapshot is applied with: its own, unless it echoes the
+  /// slot the wrist just left (D-31701). Notes a held position once (D-31704).
+  int _positionAfterEcho({
+    required WatchSessionRecord? held,
+    required List<Map<String, Object?>> ladder,
+    required int snapshotIndex,
+    required DateTime sentAt,
+    required String sessionId,
+  }) {
+    final own = _clampIndex(snapshotIndex, ladder.length);
+    if (held == null ||
+        _positionMovesSession != sessionId ||
+        _positionMoves.isEmpty) {
+      return own;
+    }
+    final echoed = _slotIdAt(ladder, own);
+    final mine = _slotIdAt(held.exercises, held.currentExerciseIndex);
+    if (echoed == null || mine == null || echoed == mine) return own;
+    DateTime? leftAt;
+    for (final move in _positionMoves.reversed) {
+      if (move.leftSlotId == echoed) {
+        leftAt = move.at;
+        break;
+      }
+    }
+    if (leftAt == null) return own;
+    final until = leftAt.add(const Duration(milliseconds: kPositionEchoWindowMs));
+    if (!sentAt.isBefore(until)) return own;
+    final kept = ladder.indexWhere((slot) => slot['sessionExerciseId'] == mine);
+    if (kept < 0) return own;
+    diagnostics?.note(
+      'position_kept',
+      session: sessionId,
+      detail: 'kept=$mine echo=$echoed',
+    );
+    return kept;
   }
 
   /// Merges the entries of a snapshot whose session the wrist does not hold but
@@ -1664,7 +1722,7 @@ class WatchSessionEngine {
         endedAt: now,
       );
     }
-    return _appendSessionRow(
+    final live = await _appendSessionRow(
       WatchSessionRecord(
         recordId: _newId(),
         sessionId: session.sessionId,
@@ -1680,6 +1738,27 @@ class WatchSessionEngine {
       ),
       lifecycle: lifecycle,
     );
+    _noteWristMove(before: session, after: live, at: now);
+    return live;
+  }
+
+  /// Remembers that the wrist left a slot (D-31703). Called for every change
+  /// of position the wrist itself makes through `_transitionTo`; never for a
+  /// snapshot, a phone lifecycle or a phone structure change.
+  void _noteWristMove({
+    required WatchSessionRecord before,
+    required WatchSessionRecord after,
+    required DateTime at,
+  }) {
+    if (_positionMovesSession != before.sessionId) {
+      _positionMoves.clear();
+      _positionMovesSession = before.sessionId;
+    }
+    final left = _slotIdAt(before.exercises, before.currentExerciseIndex);
+    final now = _slotIdAt(after.exercises, after.currentExerciseIndex);
+    if (left == null || now == null || left == now) return;
+    _positionMoves.add((leftSlotId: left, at: at));
+    if (_positionMoves.length > _positionMovesKept) _positionMoves.removeAt(0);
   }
 
   /// Appends [row], and announces the lifecycle change through the message sink.
