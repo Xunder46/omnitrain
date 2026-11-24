@@ -471,6 +471,17 @@ void main() {
         value: 140,
         recordedAt: _t0.add(const Duration(minutes: 9, seconds: 30)),
       );
+      // Readings outside the hold's 1-minute window never count.
+      await rig.engine.appendSensorSample(
+        kind: WatchSensorKind.heartRate,
+        value: 200,
+        recordedAt: _t0.add(const Duration(minutes: 8)),
+      );
+      await rig.engine.appendSensorSample(
+        kind: WatchSensorKind.heartRate,
+        value: 200,
+        recordedAt: _t0.add(const Duration(minutes: 15)),
+      );
 
       rig.clock.advance(const Duration(minutes: 10));
       surface.adjust(WatchMetricKey.duration, 12); // a 1-minute hold
@@ -575,6 +586,43 @@ void main() {
         expect(stored.payload.containsKey('avgHeartRateBpm'), isFalse);
         expect(stored.payload.containsKey('maxHeartRateBpm'), isFalse);
         expect(stored.payload['pausedMs'], 60000);
+      },
+    );
+    test(
+      'a round logged with no countdown running sends no pausedMs and a pair over its fallback window',
+      () async {
+        final rig = _Rig();
+        final surface = await rig.surface('sports', [
+          _slot('sx-period', ['time', 'rounds']),
+        ]);
+        expect(rig.engine.timerFor(WatchTimerKind.round), isNull);
+        await rig.engine.appendSensorSample(
+          kind: WatchSensorKind.heartRate,
+          value: 200,
+          recordedAt: _t0.add(const Duration(minutes: 1)),
+        );
+        await rig.engine.appendSensorSample(
+          kind: WatchSensorKind.heartRate,
+          value: 100,
+          recordedAt: _t0.add(const Duration(minutes: 8)),
+        );
+        await rig.engine.appendSensorSample(
+          kind: WatchSensorKind.heartRate,
+          value: 140,
+          recordedAt: _t0.add(const Duration(minutes: 9)),
+        );
+
+        rig.clock.advance(const Duration(minutes: 10));
+        final stored = await surface.log();
+
+        expect(stored.kind, WatchObservationKind.round);
+        // The fallback window is the round's default length (3 minutes) back
+        // from the log; the 200 bpm reading before it must not count.
+        expect(stored.payload['startedAt'], '2026-01-05T10:07:00.000Z');
+        expect(stored.payload['endedAt'], '2026-01-05T10:10:00.000Z');
+        expect(stored.payload['avgHeartRateBpm'], 120);
+        expect(stored.payload['maxHeartRateBpm'], 140);
+        expect(stored.payload.containsKey('pausedMs'), isFalse);
       },
     );
   });

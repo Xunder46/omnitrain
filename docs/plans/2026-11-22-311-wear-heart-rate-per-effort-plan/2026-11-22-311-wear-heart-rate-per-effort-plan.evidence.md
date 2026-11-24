@@ -26,3 +26,6 @@
   plan 311 has not been reviewed.
 - Not proven here: owner check 26 (needs a real watch).
 - Standards seen, not fixed: none.
+- Review follow-up 2026-11-23: independent review (APPROVE WITH FIXES) found
+  the no-countdown round arm untested; added that test and a stronger hold
+  fixture; 26 tests pass; 3 new mutants killed. See the review file.
