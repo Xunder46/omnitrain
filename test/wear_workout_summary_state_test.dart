@@ -10,12 +10,15 @@
 //   S-29207  a new workout replaces a pending summary
 //   S-29208  Done takes it away for good
 //   S-29209  the engine's endedByPhone helper
+//   S-31909  the missing-heart-rate line
+//   S-31910  the state's pendingNote
 //
 // Plain `test()` throughout: the state layer, the in-memory store, a clock the
 // test moves.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnitrain/watch/logging/watch_workout_summary.dart';
+import 'package:omnitrain/watch/sensors/watch_sensor_notice_copy.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_engine.dart';
@@ -345,5 +348,112 @@ void main() {
       _lifecycle(phone.engine.session!.sessionId, 'completed'),
     );
     expect(phone.engine.endedByPhone(phone.engine.session!), isTrue);
+  });
+
+  test('S-31909 the missing-heart-rate line', () {
+    final start = DateTime.utc(2026, 11, 22, 9);
+    final end = start.add(const Duration(seconds: 754));
+    WatchWorkoutSummary build({int? bpm}) => WatchWorkoutSummary(
+      sessionId: 's',
+      startedAt: start,
+      endedAt: end,
+      effortCount: 3,
+      allSets: true,
+      averageBpm: bpm,
+    );
+
+    expect(
+      build().heartRateNote(accessOff: true),
+      WatchSensorNoticeCopy.noHeartRate,
+    );
+    expect(build(bpm: 128).heartRateNote(accessOff: true), isNull);
+    expect(
+      build().heartRateNote(accessOff: false, workoutFailed: true),
+      WatchSensorNoticeCopy.noHeartRateNoWorkout,
+    );
+    expect(
+      build(bpm: 128).heartRateNote(accessOff: false, workoutFailed: true),
+      isNull,
+    );
+    expect(
+      build().heartRateNote(accessOff: true, workoutFailed: true),
+      WatchSensorNoticeCopy.noHeartRate,
+      reason: 'the permission wins',
+    );
+    expect(build().heartRateNote(accessOff: false, workoutFailed: false), isNull);
+    // The literal words, once.
+    expect(
+      build().heartRateNote(accessOff: true),
+      'No heart rate, sensor permission is off',
+    );
+    expect(
+      build().heartRateNote(accessOff: false, workoutFailed: true),
+      'No heart rate, the workout did not start',
+    );
+  });
+
+  test("S-31910 the state's pendingNote", () async {
+    bool off = true;
+    bool failed = false;
+    final rig = _Rig();
+    final summary = WatchWorkoutSummaryState(
+      engine: rig.engine,
+      heartRateOff: () => off,
+      workoutFailed: () => failed,
+    );
+    expect(summary.pendingNote, isNull, reason: 'nothing pending');
+
+    await rig.start();
+    summary.note(rig.engine.session);
+    await rig.engine.appendObservation(_set('e1', rig.clock));
+    rig.clock.advance(const Duration(minutes: 12));
+    await rig.engine.finishSession();
+    summary.note(rig.engine.session);
+    expect(summary.pending, isNotNull, reason: 'the premise');
+    expect(summary.pendingNote, WatchSensorNoticeCopy.noHeartRate);
+
+    // The closures are read at display time (plan 319, D-31907): flip the
+    // permission after the summary is pending and the next read follows.
+    off = false;
+    expect(summary.pendingNote, isNull);
+    failed = true;
+    expect(summary.pendingNote, WatchSensorNoticeCopy.noHeartRateNoWorkout);
+    failed = false;
+    summary.dismissPending();
+    expect(summary.pendingNote, isNull);
+
+    // A recorded average says nothing: the line stays away even with the
+    // permission refused (the sample sits in the window, as in S-29204).
+    off = true;
+    final beats = _Rig();
+    final withAverage = WatchWorkoutSummaryState(
+      engine: beats.engine,
+      heartRateOff: () => off,
+    );
+    await beats.start();
+    withAverage.note(beats.engine.session);
+    final startedAt = beats.engine.session!.startedAt;
+    await beats.engine.appendSensorSample(
+      kind: WatchSensorKind.heartRate,
+      value: 140.0,
+      recordedAt: startedAt.add(const Duration(seconds: 15)),
+    );
+    await beats.engine.appendObservation(_set('e1', beats.clock));
+    beats.clock.advance(const Duration(minutes: 1));
+    await beats.engine.finishSession();
+    withAverage.note(beats.engine.session);
+    expect(withAverage.pending!.averageBpm, 140, reason: 'the premise');
+    expect(withAverage.pendingNote, isNull, reason: 'a recorded average');
+    withAverage.dismissPending();
+    expect(withAverage.pendingNote, isNull);
+
+    // A state built with no closures defaults both to false: no line.
+    final plain = _Rig();
+    await plain.start();
+    await plain.engine.appendObservation(_set('e1', plain.clock));
+    await plain.engine.finishSession();
+    plain.summary.note(plain.engine.session);
+    expect(plain.summary.pending, isNotNull, reason: 'the premise');
+    expect(plain.summary.pendingNote, isNull);
   });
 }

@@ -4,11 +4,75 @@
 
 ## The sensors
 
-The wrist wires the session's sensors in the shell (plan 297, the Dart half of plan 280 item 9), and the platform side is built for the heart rate (plan 298), the distance (plan 299) and the workout itself (plan 300). `WearApp` takes the session's `WatchSessionSensors`; the shell starts them once when a session becomes active and stops them when none is, on every path that starts or ends a session, because each of those paths already passes through the shell's once-per-change `_syncTicker`: a session started from the Start screen or a routine, one the phone started, one restored at launch, an End or a Discard from the menu, and a session the phone ended. Starting and stopping run one at a time on one lane and each step gives up after 5 seconds, so a native call that never answers cannot keep a later session's sensors from starting. The heart-rate readings go through the recorder that already existed, into the session's own store, and the logging surface's sensor line shows the newest one (`91 bpm`). Logging never depends on a sensor: a refused, absent or failing source changes nothing the user sees (`test/wear_sensors_shell_test.dart`).
+The wrist wires the session's sensors in the shell (plan 297, the Dart half of plan 280 item 9), and the platform side is built for the heart rate (plan 298), the distance (plan 299) and the workout itself (plan 300). `WearApp` takes the session's `WatchSessionSensors`; the shell starts them once when a session becomes active and stops them when none is, on every path that starts or ends a session, because each of those paths already passes through the shell's once-per-change `_syncTicker`: a session started from the Start screen or a routine, one the phone started, one restored at launch, an End or a Discard from the menu, and a session the phone ended. Starting and stopping run one at a time on one lane and each step gives up after 5 seconds, so a native call that never answers cannot keep a later session's sensors from starting. The heart-rate readings go through the recorder that already existed, into the session's own store, and the logging surface's sensor line shows the newest one (`91 bpm`). Logging never depends on a sensor (`test/wear_sensors_shell_test.dart`): a refused permission or a workout that did not start says so on the logging header and the summary (plan 319; the exact rule is `A silent sensor says why` below).
 
 `WearSensorSource` (`lib/watch/sensors/wear_sensor_source.dart`) is the contract the native half will answer: a method channel `omnitrain/wear_sensors/methods` with `heartRatePermission` and `locationPermission`, each answering `granted`, `denied` or `unavailable` (a call asks the user first when the state is undetermined), and two event channels, `omnitrain/wear_sensors/heart_rate` (beats per minute) and `omnitrain/wear_sensors/location` (cumulative metres). Any failure, including no native half at all, reads as `unavailable` (`test/wear_sensor_source_test.dart`).
 
-The heart rate comes from Health Services' `MeasureClient` (`WearSensors` in `android/app/src/wear/kotlin/`, plan 298): a watch with no heart-rate sensor answers `unavailable`; otherwise the first question asks the system for the body-sensor permission (`BODY_SENSORS`, or `READ_HEART_RATE` from Wear OS 6) unless it is already held, and answers `granted` or `denied`; with it, each reading is sent to Dart and the platform subscription ends with the workout. The phone build carries none of this. The Kotlin side has no test harness, so its guards are source checks (`test/wear_heart_rate_native_test.dart`), and on the emulator the prompt, the grant, the denial and live synthetic readings were seen. The distance comes from the fused location provider (`WearSensors` and `DistanceTracker` in `android/app/src/wear/kotlin/`, plan 299): a watch with no GPS answers `unavailable`; otherwise the first question asks the system for the location permission (fine and coarse together) unless it is held; with it, the stream asks for high-accuracy fixes every 2 seconds with a 3 metre minimum step and sends the running total in metres, which the existing sensor line shows in kilometres or miles. A fix with no accuracy or worse than 50 metres is ignored, so is one more than 10 seconds old (a cached fix from earlier), and a step that would need more than 15 metres a second is a new starting point rather than distance (the emulator's first fix once made the probe read 222 km). The Dart side subscribes only for an exercise with the `distance` capability, so a lift never wakes the radio. On the emulator the prompt, the grant, and a simulated walk (about 5.5 metres every 2 seconds adding up to the metres walked) were seen; the guards are source checks (`test/wear_distance_native_test.dart`). The platform workout is a Health Services exercise (`WearWorkout` and `WorkoutService` in `android/app/src/wear/kotlin/`, plan 300): when the session's sensors start the wrist asks the body-sensor permission (the heart-rate question, once) and, only if it is held, starts an exercise of the type the workout calls for (running for distance work, strength training for lifts, stretching for holds, otherwise a generic workout; the shared type table's watchOS name is translated to the Health Connect name by `WatchActivityTypes.wearFor`) with heart rate as its data type, then a foreground service of type `health` whose ongoing notification says `Workout in progress` and opens the app, so the system keeps the process while the wrist is down. Ending the workout, discarding it or the phone ending it ends the exercise and then stops the service; at launch the wrist first asks whether an exercise of its own is still running and ends it, before the restored session registers a fresh one. A refused permission or a Health Services failure registers nothing and changes nothing the user sees. On the emulator the exercise started, the foreground service ran as a health service with its notification channel, the exercise reported in progress, and both ended with `end`; the real app's restored session started the service; the emulator ended the exercise itself when the app was force-stopped, so a stranded exercise was not seen (`test/wear_platform_workout_store_test.dart`, `test/wear_workout_native_test.dart`).
+The heart rate comes from Health Services' `MeasureClient` (`WearSensors` in `android/app/src/wear/kotlin/`, plan 298): a watch with no heart-rate sensor answers `unavailable`; otherwise the first question asks the system for the body-sensor permission (`BODY_SENSORS`, or `READ_HEART_RATE` from Wear OS 6) unless it is already held, and answers `granted` or `denied`; with it, each reading is sent to Dart and the platform subscription ends with the workout. The phone build carries none of this. The Kotlin side has no test harness, so its guards are source checks (`test/wear_heart_rate_native_test.dart`), and on the emulator the prompt, the grant, the denial and live synthetic readings were seen. The distance comes from the fused location provider (`WearSensors` and `DistanceTracker` in `android/app/src/wear/kotlin/`, plan 299): a watch with no GPS answers `unavailable`; otherwise the first question asks the system for the location permission (fine and coarse together) unless it is held; with it, the stream asks for high-accuracy fixes every 2 seconds with a 3 metre minimum step and sends the running total in metres, which the existing sensor line shows in kilometres or miles. A fix with no accuracy or worse than 50 metres is ignored, so is one more than 10 seconds old (a cached fix from earlier), and a step that would need more than 15 metres a second is a new starting point rather than distance (the emulator's first fix once made the probe read 222 km). The Dart side subscribes for an exercise with the `distance` capability, and a session that began on a lift subscribes when the user reaches an exercise with the `distance` capability (plan 319d; `test/wear_location_reask_test.dart`, `test/wear_location_reask_shell_test.dart`), so a lift alone never wakes the radio. On the emulator the prompt, the grant, and a simulated walk (about 5.5 metres every 2 seconds adding up to the metres walked) were seen; the guards are source checks (`test/wear_distance_native_test.dart`). The platform workout is a Health Services exercise (`WearWorkout` and `WorkoutService` in `android/app/src/wear/kotlin/`, plan 300): when the session's sensors start the wrist asks the body-sensor permission (the heart-rate question, once) and, only if it is held, starts an exercise of the type the workout calls for (running for distance work, strength training for lifts, stretching for holds, otherwise a generic workout; the shared type table's watchOS name is translated to the Health Connect name by `WatchActivityTypes.wearFor`) with heart rate as its data type, then a foreground service of type `health` whose ongoing notification says `Workout in progress` and opens the app, so the system keeps the process while the wrist is down. Ending the workout, discarding it or the phone ending it ends the exercise and then stops the service; at launch the wrist first asks whether an exercise of its own is still running and ends it, before the restored session registers a fresh one. A refused permission still registers nothing; `WearWorkout.begin` answers whether the exercise started (plan 319: `true` started, `false` failed, `null` nothing asked because the body-sensor permission is not held; the exact rule is `A silent sensor says why` below). On the emulator the exercise started, the foreground service ran as a health service with its notification channel, the exercise reported in progress, and both ended with `end`; the real app's restored session started the service; the emulator ended the exercise itself when the app was force-stopped, so a stranded exercise was not seen (`test/wear_platform_workout_store_test.dart`, `test/wear_workout_native_test.dart`).
+
+**A silent sensor says why (plan 319).** The recorder remembers what each
+permission question answered: `heartRateAccess` is asked at every session start
+and kept after the stop until the next start, because the workout summary is
+built after the session ends, and `locationAccess` is asked only for an
+exercise with the `distance` capability and is cleared at stop
+(`test/wear_sensor_access_test.dart`, groups `S-31901 the recorder keeps the
+permission answers` and `S-31902 stop clears location, keeps heart rate`). The
+platform workout remembers whether it started: the Kotlin `WearWorkout.begin`
+answers `true` when the exercise started, `false` when starting it threw or its
+future failed, and `null` when nothing was asked because the body-sensor
+permission is not held (`test/wear_workout_native_test.dart`, source guard
+`S-31905 the native begin answers tell the Dart half what happened`); the Dart
+store's `lastBeginFailed` is true only for the `false` answer, so a `null`, a
+`true`, an exception and a missing native half are not failures
+(`test/wear_platform_workout_store_test.dart`, `S-31903 lastBeginFailed
+remembers only a real failure`), and `WatchPlatformWorkout.openFailed` keeps
+the store's answer after the workout ends, so the summary built right after End
+can still read it (`test/wear_sensor_access_test.dart`, group `S-31904 the
+platform workout remembers a failed start`). The logging header draws the lines
+the state derives: `Workout didn't start` first, then `No distance, location
+permission is off` while the location permission was refused and the exercise
+on screen can cover distance; the roomy layout draws every line and a round
+layout under 260 dp draws only the first (`test/wear_sensor_notices_state_test.dart`,
+the `S-31906` group; `test/wear_sensor_notices_screen_test.dart`, the `S-31911`
+screens). The workout summary draws one line under its rows when no heart rate
+was recorded: `No heart rate, sensor permission is off` when the permission was
+refused, `No heart rate, the workout did not start` when the workout failed to
+start — the permission wins, and a recorded average says nothing
+(`test/wear_workout_summary_state_test.dart`, `S-31909 the missing-heart-rate
+line`; `test/wear_sensor_notices_summary_test.dart`, the `S-31912` screens); a
+refused heart rate is never a header line
+(`test/wear_sensor_notices_state_test.dart`, `S-31906 a refused heart rate
+alone says nothing here`). A granted answer, an `unavailable` one and one never
+asked say nothing (`test/wear_sensor_notices_state_test.dart`, `S-31906 a
+granted or unavailable location answer says nothing`). The words are the four
+constants of `lib/watch/sensors/watch_sensor_notice_copy.dart`
+(`test/wear_sensor_access_test.dart`, `S-31908 the notice words`).
+
+**Location when the user reaches a run (plan 319d).** A session that started on
+a lift asks for location the first time the exercise on screen has the
+`distance` capability: the shell's `_syncSensors` hands the engine's session to
+`WatchSessionSensors.sessionChanged` on the sensor lane, and the recorder's
+`sessionChanged` runs the same private ask `start` does
+(`test/wear_location_reask_test.dart`, `S-31914 starting on a lift asks
+nothing; reaching the run asks once and a fix is stored`;
+`test/wear_location_reask_shell_test.dart`, `S-31916 a jump from the lift to
+the run asks location once and shows the refusal`). A refusal is asked once per
+session, a session already measuring never asks again, and `start` and `stop`
+clear the latch, so the next session can ask again
+(`test/wear_location_reask_test.dart`, the `S-31915` arms (a) to (d);
+`test/wear_location_reask_shell_test.dart`, `S-31916 a session that starts on
+the run asks at start, not again on a poke`).
+
+Verified by `test/wear_sensor_access_test.dart` (S-31901, S-31902, S-31904,
+S-31908), `test/wear_platform_workout_store_test.dart` (S-31903),
+`test/wear_workout_native_test.dart` (S-31905) — the Kotlin side has no test
+harness, so the Kotlin answer is proven only by source guards and owner check
+36 in [The Wear OS App](wear_os_app.md) — `test/wear_sensor_notices_state_test.dart`
+(S-31906, S-31907), `test/wear_sensor_notices_screen_test.dart` (S-31911),
+`test/wear_sensor_notices_summary_test.dart` (S-31912, S-31913),
+`test/wear_workout_summary_state_test.dart` (S-31909, S-31910),
+`test/wear_location_reask_test.dart` (S-31914, S-31915) and
+`test/wear_location_reask_shell_test.dart` (S-31916).
 
 The calorie count (plans 305 and 306) is on its own page: [The Wear OS App: calories](wear_os_app_calories.md).
 

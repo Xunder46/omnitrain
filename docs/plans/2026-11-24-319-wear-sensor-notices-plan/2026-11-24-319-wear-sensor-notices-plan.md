@@ -1,6 +1,6 @@
 # Plan 319 — The Wear wrist says why a sensor is silent: the logging header and the workout summary (series 310-314 follow-up, audit item 5, part 3)
 
-Status: seeded 2026-11-24, planned as four units: 319a (what the recorder and the platform workout remember, with the Kotlin answer; no screen), 319b (the logging header notice lines), 319c (the summary's "no heart rate" note and the shell wiring) and 319d (the gap found while seeding: a session that began on a lift asks for location when the user reaches a distance exercise). Owner 2026-11-24: add d, build a to d in order, approve each unit before the next, report only when 319 is fully built. Base commit: `a9931e2e`. Analyze baseline: 174 issues, 0 errors (re-measure before building). Owner default taken 2026-11-24 ("Yes, plan 319"): copy the Apple rule (what is said, where, and who wins), with Wear's own words for the permission (D-31904). The words are the one thing the owner may want to change.
+Status: built, reviewed (APPROVE) and committed 2026-11-24; owner check 36 open. Seeded 2026-11-24, planned as four units: 319a (what the recorder and the platform workout remember, with the Kotlin answer; no screen), 319b (the logging header notice lines), 319c (the summary's "no heart rate" note and the shell wiring) and 319d (the gap found while seeding: a session that began on a lift asks for location when the user reaches a distance exercise). Owner 2026-11-24: add d, build a to d in order, approve each unit before the next, report only when 319 is fully built. Base commit: `a9931e2e`. Analyze baseline: 174 issues, 0 errors (re-measure before building). Owner default taken 2026-11-24 ("Yes, plan 319"): copy the Apple rule (what is said, where, and who wins), with Wear's own words for the permission (D-31904). The words are the one thing the owner may want to change.
 
 ## What the audit found
 
@@ -84,7 +84,7 @@ Stale-term sweep (`grep -rIn "changes nothing the user sees\|Wear has no such st
 |---|---|---|---|---|
 | `docs/wear_os_app.md` | MODIFIED | The Apple wrist's note that explains a missing heart rate (Health access off) is not built: Wear has no such state. | A heart-rate permission that was refused, or a workout that did not start, adds one line under the summary's rows | S-31909, S-31913 |
 | `docs/wear_os_app.md` | ADDED | - | 36. (owner) on a real Wear watch paired with a phone | S-31911, S-31913 (owner check) |
-| `docs/wear_os_app_sensors.md` | MODIFIED | a refused, absent or failing source changes nothing the user sees | a refused or absent source says so on the logging header and the summary | S-31906, S-31911 |
+| `docs/wear_os_app_sensors.md` | MODIFIED | a refused, absent or failing source changes nothing the user sees | a refused permission or a workout that did not start says so on the logging header and the summary | S-31906, S-31911 |
 | `docs/wear_os_app_sensors.md` | MODIFIED | A refused permission or a Health Services failure registers nothing and changes nothing the user sees. | `WearWorkout.begin` answers whether the exercise started | S-31905, S-31903 |
 | `docs/wear_os_app_sensors.md` | MODIFIED | The Dart side subscribes only for an exercise with the `distance` capability, so a lift never wakes the radio. | a session that began on a lift subscribes when the user reaches an exercise with the `distance` capability | S-31914, S-31916 |
 | `docs/wear_os_app_verification.md` | ADDED | - | `test/wear_sensor_access_test.dart` | S-31901 |
@@ -96,18 +96,18 @@ Stale-term sweep (`grep -rIn "changes nothing the user sees\|Wear has no such st
 
 ## Progress
 
-- [ ] P1 recorder, platform workout, Kotlin answer, copy (319a)
-- [ ] Lead verification, mutation pass (319a)
-- [ ] P2 state and header (319b)
-- [ ] P3 header screen test (319b)
-- [ ] P4 summary note and shell wiring (319c)
-- [ ] P5 summary and shell tests (319c)
-- [ ] P6 location re-ask (319d)
-- [ ] P7 shell test (319d)
-- [ ] Lead verification, mutation pass (319b, 319c)
-- [ ] P8 docs
-- [ ] Review and commit
-- [ ] Owner check 36 (real Wear watch + phone; needs the Wear APK reinstalled)
+- [x] P1 recorder, platform workout, Kotlin answer, copy (319a)
+- [x] Lead verification, mutation pass (319a)
+- [x] P2 state and header (319b)
+- [x] P3 header screen test (319b)
+- [x] P4 summary note and shell wiring (319c)
+- [x] P5 summary and shell tests (319c)
+- [x] P6 location re-ask (319d)
+- [x] P7 shell test (319d)
+- [x] Lead verification, mutation pass (319b, 319c)
+- [x] P8 docs
+- [x] Review and commit
+- [OWNER] Owner check 36 (real Wear watch + phone; needs the Wear APK reinstalled)
 
 ## Assumption Log
 

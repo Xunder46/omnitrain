@@ -19,12 +19,18 @@ class WatchWorkoutSummaryScreen extends StatelessWidget {
     super.key,
     required this.summary,
     required this.onDone,
+    this.note,
   });
 
   final WatchWorkoutSummary summary;
   final VoidCallback onDone;
 
+  /// The line under the rows that says why there is no heart rate, or null (plan
+  /// 319, D-31907).
+  final String? note;
+
   static const Key doneKey = Key('watch_workout_summary_done');
+  static const Key noteKey = Key('watch_workout_summary_note');
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +80,17 @@ class WatchWorkoutSummaryScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            if (note != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                note!,
+                key: noteKey,
+                style: styles.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
             const SizedBox(height: 6),
             FilledButton(
               key: doneKey,

@@ -1,5 +1,5 @@
 // The Wear wrist's platform workout store and the type translation (plan 300,
-// D-30001, D-30002, D-30005).
+// D-30001, D-30002, D-30005; plan 319, D-31902).
 //   S-30001 begin names the Health Connect type of what it was given
 //   S-30002 a lift, a hold and an unknown type register as themselves / generic
 //   S-30003 a refused or unavailable permission starts nothing
@@ -7,6 +7,8 @@
 //   S-30005 the in-progress list is read, and anything else is empty
 //   S-30006 end reaches the platform once
 //   S-30007 the translation helper
+//   S-31903 lastBeginFailed remembers only a real failure
+//     S-31903 a begin that ends early clears the last failure
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,5 +158,61 @@ void main() {
         reason: type.watchOs,
       );
     }
+  });
+
+  test('S-31903 lastBeginFailed remembers only a real failure', () async {
+    final store = _store();
+    expect(store.lastBeginFailed, isFalse);
+
+    _answer((_) async => false);
+    await store.begin('running');
+    expect(store.lastBeginFailed, isTrue);
+
+    _answer((_) async => true);
+    await store.begin('running');
+    expect(store.lastBeginFailed, isFalse);
+
+    _answer((_) async => null);
+    await store.begin('running');
+    expect(store.lastBeginFailed, isFalse);
+
+    _answer((_) async => throw PlatformException(code: 'boom'));
+    await store.begin('running');
+    expect(store.lastBeginFailed, isFalse);
+
+    _messenger.setMockMethodCallHandler(_methods, null);
+    await store.begin('running');
+    expect(
+      store.lastBeginFailed,
+      isFalse,
+      reason: 'no native half at all (MissingPluginException)',
+    );
+
+    _calls.clear();
+    final refused = _store(WatchSensorPermission.denied);
+    await refused.begin('running');
+    expect(refused.lastBeginFailed, isFalse);
+    expect(_calls, isEmpty, reason: 'a refusal stops the call');
+
+    final unavailable = _store(WatchSensorPermission.unavailable);
+    await unavailable.begin('running');
+    expect(unavailable.lastBeginFailed, isFalse);
+    expect(_calls, isEmpty);
+  });
+
+  test('S-31903 a begin that ends early clears the last failure', () async {
+    final store = _store();
+
+    _answer((_) async => false);
+    await store.begin('running');
+    expect(store.lastBeginFailed, isTrue);
+
+    _answer((_) async => throw PlatformException(code: 'boom'));
+    await store.begin('running');
+    expect(
+      store.lastBeginFailed,
+      isFalse,
+      reason: 'the early exit through the catch clears the flag first',
+    );
   });
 }

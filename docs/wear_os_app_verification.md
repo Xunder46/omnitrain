@@ -66,9 +66,30 @@
   client and the service: the permission gate, the type table and its generic
   default, the config, the service only after a successful start and stopped
   after the end, and the manifests.
+- `test/wear_sensor_access_test.dart` — the recorder keeping the two permission
+  answers across start and stop (S-31901, S-31902), the platform workout's
+  failed start and its reporting (S-31904), and the four notice words (S-31908).
 - `test/wear_sensors_shell_test.dart` — the shell's sensor wiring: start, stop, a
   restored session, an abandoned one, denial, a throwing source, two sessions in
   a row, a stop that never answers, and the entry point.
+- `test/wear_sensor_notices_state_test.dart` — the logging state's notice lines:
+  the refused location naming the distance line on a distance exercise and
+  nothing on a lift, the workout failure first even with no recorder, a refused
+  heart rate saying nothing in the header, and the jump removing and restoring
+  the line (S-31906, S-31907).
+- `test/wear_sensor_notices_screen_test.dart` — the logging header at 800x600,
+  227 and 192 dp: the distance line found once inside the view under the name,
+  both causes in the roomy layout in workout-then-distance order with the
+  compact layouts keeping only the first, no cause drawing no notice, and no
+  overflow (S-31911).
+- `test/wear_location_reask_test.dart` — the recorder's `sessionChanged`: a
+  lift-first session asking nothing until the run is reached and then asking
+  once, measuring or a refusal never asking again, lift-only changes asking
+  never, and the latch cleared by `start` and `stop` (S-31914, S-31915).
+- `test/wear_location_reask_shell_test.dart` — the shell handing the engine's
+  session to the recorder on a jump: one ask and the refusal line shown, a
+  granted answer starting to measure, a start on the run asked at start and not
+  again on a poke, and finished or replaced sessions asking nothing (S-31916).
 - `test/wear_logging_bezel_test.dart` — the logging header at 192, 227 and 300 dp:
   every corner of the name and of the sensor line inside the circle, a long name
   and the counter, no overflow on every effort kind with `Log` where it was, and
@@ -164,6 +185,11 @@
   rows and Done, Finish then summary then start screen, the effort question
   first, the fit at 192 and 227 dp, an empty or phone-ended workout, and a new
   workout over a summary.
+- `test/wear_sensor_notices_summary_test.dart` — the summary screen's note under
+  the rows and above Done at 800x600, 227 and 192 dp and none without one
+  (S-31912), and the shell's closures through the real surfaces: the refused
+  heart rate's note, `Avg HR` with a stored beat, the failed workout's note, and
+  the header line of a running workout with a failing store (S-31913).
 - `test/wear_diagnostics_summary_test.dart` — the screen's sentences and lines:
   the first run, what was last seen, the phrases, a restart, the newest 40 and
   the line format.

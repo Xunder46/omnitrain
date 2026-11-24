@@ -135,9 +135,34 @@ class WatchSensorRecorder {
 
   bool _measuringDistance = false;
 
+  /// True once the location permission has been asked for this session (plan
+  /// 319, D-31909): a refusal is asked once, and measuring never asks again.
+  /// Set before the question is put, so two overlapping calls ask once.
+  bool _locationAnswered = false;
+
   /// Whether a location subscription is live. False for work that has no
   /// distance, and false when the user refused permission.
   bool get isMeasuringDistance => _measuringDistance;
+
+  WatchSensorPermission? _heartRateAccess;
+  WatchSensorPermission? _locationAccess;
+
+  /// What the platform answered when this session asked for heart rate: null
+  /// until it was asked (plan 319, D-31901). Kept after [stop] until the next
+  /// [start], because the workout summary is built after the session ends.
+  WatchSensorPermission? get heartRateAccess => _heartRateAccess;
+
+  /// The same for location, asked only for a session whose exercise can cover
+  /// distance, so a lift leaves it null. Cleared by [stop].
+  WatchSensorPermission? get locationAccess => _locationAccess;
+
+  /// Whether the location permission was refused AND the exercise with these
+  /// capabilities can cover distance: the one fact the logging header's distance
+  /// notice rests on (plan 319, D-31905). A permission never asked about, one the
+  /// hardware cannot give, and an exercise with no distance all read false.
+  bool locationRefusedFor(Iterable<String> capabilities) =>
+      _locationAccess == WatchSensorPermission.denied &&
+      WatchGpsPolicy.coversDistance(capabilities);
 
   /// What the sensors are reading, as one resolution of stored rows.
   WatchSensorReadings get readings {
@@ -156,20 +181,38 @@ class WatchSensorRecorder {
   /// Heart rate is recorded for every session that has a sensor to record it
   /// with. Location is recorded only when the exercise the session is on
   /// carries `distance`, so a lift or a jump rope does not drain the battery
-  /// warming up a radio it will never use (S-001, S-002; plan 205).
+  /// warming up a radio it will never use (S-001, S-002; plan 205). Location
+  /// is asked later too, when the user reaches an exercise that calls for it
+  /// ([sessionChanged]).
   Future<void> start(WatchSessionRecord session) async {
+    _heartRateAccess = null;
+    _locationAccess = null;
+    _locationAnswered = false;
     await _startHeartRate();
     await _startActiveEnergy();
+    await _startLocationIfNeeded(session);
+  }
 
+  /// Called when the session changes under the sensors: the user reached
+  /// another exercise, which may be the first one that calls for distance (plan
+  /// 319, D-31909). A latch, as on the Apple wrist: once distance is being
+  /// measured a later exercise that cannot cover it changes nothing, and a
+  /// permission that was answered is not asked again this session.
+  Future<void> sessionChanged(WatchSessionRecord session) =>
+      _startLocationIfNeeded(session);
+
+  Future<void> _startLocationIfNeeded(WatchSessionRecord session) async {
+    if (_measuringDistance || _locationAnswered) return;
     final capabilities = <String>[
       for (final capability
           in (session.currentExercise?['capabilities'] as List?) ?? const [])
         if (capability is String) capability,
     ];
     if (!WatchGpsPolicy.coversDistance(capabilities)) return;
-    if (await _source.locationPermission() != WatchSensorPermission.granted) {
-      return;
-    }
+    _locationAnswered = true;
+    final answer = await _source.locationPermission();
+    _locationAccess = answer;
+    if (answer != WatchSensorPermission.granted) return;
 
     _measuringDistance = true;
     _fixes = _source.location().listen(_onFix);
@@ -188,6 +231,8 @@ class WatchSensorRecorder {
     _beats = null;
     _fixes = null;
     _energy = null;
+    _locationAccess = null;
+    _locationAnswered = false;
 
     if (!_measuringDistance) return;
     _measuringDistance = false;
@@ -202,9 +247,9 @@ class WatchSensorRecorder {
   }
 
   Future<void> _startHeartRate() async {
-    if (await _source.heartRatePermission() != WatchSensorPermission.granted) {
-      return;
-    }
+    final answer = await _source.heartRatePermission();
+    _heartRateAccess = answer;
+    if (answer != WatchSensorPermission.granted) return;
     _beats = _source.heartRate().listen(_onBeat);
   }
 
@@ -283,11 +328,20 @@ class WatchSessionSensors {
   /// [stop] settles the distance through.
   WatchSensorRecorder get recorder => _recorder;
 
+  /// Whether the platform workout failed to start for the session now or last
+  /// running (plan 319, D-31903).
+  bool get workoutOpenFailed => _platform.openFailed;
+
   /// Registers the session with the platform and starts its sensors.
   Future<void> start(WatchSessionRecord session) async {
     await _platform.start(session);
     await _recorder.start(session);
   }
+
+  /// The session changed under the sensors (the user reached another exercise):
+  /// lets the recorder start what the new exercise calls for (plan 319, D-31909).
+  Future<void> sessionChanged(WatchSessionRecord session) =>
+      _recorder.sessionChanged(session);
 
   /// Stops the sensors and closes the platform workout.
   Future<void> stop() async {

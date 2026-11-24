@@ -1,10 +1,12 @@
-// The Wear wrist's native platform workout (plan 300, D-30003, D-30004).
+// The Wear wrist's native platform workout (plan 300, D-30003, D-30004;
+// plan 319, D-31902).
 //
 // No Kotlin test harness exists, so these are source guards on the Kotlin and
 // manifest text; the behaviour on a platform is the emulator proof (S-30011)
 // and owner check 20.
 //   S-30009 the exercise client: permission, type table, config, service order
 //   S-30010 the service, the manifests and the registrar
+//   S-31905 the native begin answers tell the Dart half what happened
 
 import 'dart:io';
 
@@ -39,6 +41,21 @@ String _body(String source, String signature) {
     start,
     next == null ? source.length : start + signature.length + next.start,
   );
+}
+
+/// The matching `}` of the block whose `{` sits at [openBrace]; the end of
+/// [source] when the block is never closed.
+int _matchingBrace(String source, int openBrace) {
+  var depth = 0;
+  for (var i = openBrace; i < source.length; i++) {
+    final char = source[i];
+    if (char == '{') depth++;
+    if (char == '}') {
+      depth--;
+      if (depth == 0) return i;
+    }
+  }
+  return source.length;
 }
 
 void main() {
@@ -181,5 +198,37 @@ void main() {
 
     final sensors = _read('${_dir}WearSensors.kt');
     expect(sensors, contains('    fun heartRateGranted(): Boolean ='));
+  });
+
+  test('S-31905 the native begin answers tell the Dart half what happened', () {
+    // The early return stays a `null` answer: a refusal is the permission's
+    // to say, not a failure (plan 319, D-31902).
+    final begin = _body(_workout, 'private fun begin(');
+    const guard = 'if (name == null || !holdsBodySensors()) {';
+    expect(begin, contains(guard));
+    final guardStart = begin.indexOf(guard);
+    expect(
+      begin.substring(
+        guardStart,
+        _matchingBrace(begin, guardStart + guard.length - 1),
+      ),
+      contains('result.success(null)'),
+    );
+
+    // Both `start` failure paths answer `false`; nothing else in `start` does.
+    final start = _body(_workout, 'private fun start(');
+    expect(start, contains('result.success(false)'));
+    expect(
+      start.indexOf('result.success(false)'),
+      lessThan(start.indexOf('future.addListener(')),
+    );
+    expect(start, contains('result.success(started)'));
+    expect(
+      start.indexOf('result.success(started)'),
+      greaterThan(
+        start.indexOf('if (started) startService() else clearUpdates()'),
+      ),
+    );
+    expect(start, isNot(contains('result.success(null)')));
   });
 }

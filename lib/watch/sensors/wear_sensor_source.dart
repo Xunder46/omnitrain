@@ -126,7 +126,8 @@ class WearSensorSource
 /// heart-rate permission is held (the exercise needs the body-sensor permission,
 /// and the shell starts the workout before the recorder asks), and every
 /// platform failure reads as "nothing happened".
-class WearPlatformWorkoutStore implements WatchPlatformWorkoutStore {
+class WearPlatformWorkoutStore
+    implements WatchPlatformWorkoutStore, WatchWorkoutOutcomeSource {
   WearPlatformWorkoutStore({
     required WatchSensorSource source,
     MethodChannel? methods,
@@ -138,8 +139,17 @@ class WearPlatformWorkoutStore implements WatchPlatformWorkoutStore {
   final WatchSensorSource _source;
   final MethodChannel _methods;
 
+  bool _lastBeginFailed = false;
+
+  /// True only when the native half answered `false`: the exercise did not
+  /// start (plan 319, D-31902). A `null` answer, a permission that stopped the
+  /// call, a platform error and a missing native half are not failures.
+  @override
+  bool get lastBeginFailed => _lastBeginFailed;
+
   @override
   Future<void> begin(String activityType) async {
+    _lastBeginFailed = false;
     try {
       if (await _source.heartRatePermission() !=
           WatchSensorPermission.granted) {
@@ -147,10 +157,11 @@ class WearPlatformWorkoutStore implements WatchPlatformWorkoutStore {
       }
       await _askEnergy();
       await _askNotifications();
-      await _methods.invokeMethod<void>(
+      final started = await _methods.invokeMethod<bool>(
         'begin',
         WatchActivityTypes.wearFor(activityType),
       );
+      _lastBeginFailed = started == false;
     } on Object {
       return;
     }

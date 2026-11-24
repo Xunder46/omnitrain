@@ -143,6 +143,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
         : () => widget.preferences!.units,
     bests: widget.bests,
     sensors: widget.sensors?.recorder,
+    workoutNotice: () => widget.sensors?.workoutOpenFailed ?? false,
   );
 
   late final WatchMenuState _menu = WatchMenuState(
@@ -155,6 +156,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// surface build, shown after the effort question.
   late final WatchWorkoutSummaryState _summary = WatchWorkoutSummaryState(
     engine: widget.engine,
+    heartRateOff: () =>
+        widget.sensors?.recorder.heartRateAccess ==
+        WatchSensorPermission.denied,
+    workoutFailed: () => widget.sensors?.workoutOpenFailed ?? false,
   );
 
   /// The shell's own navigator: the shell is above the `MaterialApp` it builds,
@@ -292,7 +297,21 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     if (sensors == null) return;
     final session = widget.engine.session;
     if (session != null && session.status == WatchSessionStatus.active) {
-      if (_sensedSession == session.sessionId) return;
+      if (_sensedSession == session.sessionId) {
+        // Already running: the user may have reached an exercise that calls for
+        // location (plan 319, D-31909). The step reads the engine's session when
+        // it runs, so a lane that was waiting sees where the user is NOW; the
+        // recorder's latch makes the repeated calls cost two field reads.
+        _inSensorLane(() async {
+          final current = widget.engine.session;
+          if (current != null &&
+              current.status == WatchSessionStatus.active &&
+              current.sessionId == _sensedSession) {
+            await sensors.sessionChanged(current);
+          }
+        });
+        return;
+      }
       _sensedSession = session.sessionId;
       _inSensorLane(() => sensors.start(session));
     } else if (_sensedSession != null) {
@@ -462,6 +481,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       return WatchWorkoutSummaryScreen(
         summary: summary,
         onDone: _dismissSummary,
+        note: _summary.pendingNote,
       );
     }
 

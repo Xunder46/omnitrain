@@ -22,6 +22,7 @@ import '../../core/constants/modality_config.dart';
 import '../../core/constants/modality_display.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/unit_formatter.dart';
+import '../sensors/watch_sensor_notice_copy.dart';
 import '../sensors/watch_sensor_recording.dart';
 import '../session/watch_records.dart';
 import '../session/watch_sensor_summaries.dart';
@@ -181,13 +182,15 @@ class WatchLoggingState {
     WatchUnitPreferences Function()? unitsProvider,
     WatchSensorRecorder? sensors,
     WatchPersonalBests? bests,
+    bool Function()? workoutNotice,
   }) : _engine = engine,
        _clock = clock ?? _utcNow,
        _newId = idFactory ?? _uuid,
        _fixedUnits = units,
        _unitsProvider = unitsProvider,
        _sensors = sensors,
-       _bests = bests;
+       _bests = bests,
+       _workoutNotice = workoutNotice ?? _never;
 
   static const Uuid _uuidV4 = Uuid();
 
@@ -216,6 +219,13 @@ class WatchLoggingState {
   /// The phone's standing bests, when the shell holds them (plan 288). With none
   /// no log is ever a record.
   final WatchPersonalBests? _bests;
+
+  /// Whether the platform workout failed to start for this session (plan 319,
+  /// D-31905): the shell hands in the question, so a surface with no workout
+  /// behind it never reports one.
+  final bool Function() _workoutNotice;
+
+  static bool _never() => false;
 
   /// How long the "New PR" banner stays up (plan 289, D-28901); the banner's
   /// copy class reads the same number.
@@ -397,6 +407,20 @@ class WatchLoggingState {
   /// The heart rate as the wrist prints it, without a unit: the label beside it
   /// says what the number is.
   String? get heartRateLabel => sensorLabels.heartRate;
+
+  /// The lines that say why a sensor is silent (plan 319, D-31905): the
+  /// workout-start failure first, so it shows even while no recorder is
+  /// attached, then the refused location permission, only while the exercise
+  /// on screen can cover distance. A refused heart-rate permission is said on
+  /// the workout summary, not here. A permission the platform never asked
+  /// about, or one the hardware cannot give, says nothing. Derived on every
+  /// read, so a jump to a lift removes the distance line and a jump back
+  /// restores it.
+  List<String> get sensorNotices => [
+    if (_workoutNotice()) WatchSensorNoticeCopy.noWorkout,
+    if (_sensors?.locationRefusedFor(_capabilities) ?? false)
+      WatchSensorNoticeCopy.noDistance,
+  ];
 
   /// The measured distance in the saved unit, or null when nothing has been
   /// measured.

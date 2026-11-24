@@ -10,6 +10,7 @@ library;
 
 import 'dart:math' as math;
 
+import '../sensors/watch_sensor_notice_copy.dart';
 import '../session/watch_records.dart';
 import '../session/watch_session_engine.dart';
 
@@ -76,6 +77,16 @@ class WatchWorkoutSummary {
       ),
   ];
 
+  /// The one line that says why there is no heart rate (plan 319, D-31907): the
+  /// permission was refused and none was recorded, or the workout never started
+  /// and none could be. The permission wins; a recorded average says nothing.
+  String? heartRateNote({required bool accessOff, bool workoutFailed = false}) {
+    if (averageBpm != null) return null;
+    if (accessOff) return WatchSensorNoticeCopy.noHeartRate;
+    if (workoutFailed) return WatchSensorNoticeCopy.noHeartRateNoWorkout;
+    return null;
+  }
+
   /// `m:ss` under an hour, `h:mm:ss` from an hour; a negative length reads 0:00.
   static String durationText(int seconds) {
     final total = math.max(0, seconds);
@@ -93,15 +104,31 @@ class WatchWorkoutSummary {
 /// the engine's session on every build; a workout makes one summary, and only
 /// when this process saw it active (a relaunch after the end shows nothing).
 class WatchWorkoutSummaryState {
-  WatchWorkoutSummaryState({required WatchSessionEngine engine})
-    : _engine = engine;
+  WatchWorkoutSummaryState({
+    required WatchSessionEngine engine,
+    bool Function()? heartRateOff,
+    bool Function()? workoutFailed,
+  }) : _engine = engine,
+       _heartRateOff = heartRateOff ?? _never,
+       _workoutFailed = workoutFailed ?? _never;
+
+  static bool _never() => false;
 
   final WatchSessionEngine _engine;
+  final bool Function() _heartRateOff;
+  final bool Function() _workoutFailed;
   String? _activeSeenId;
   WatchWorkoutSummary? _pending;
 
   /// The summary waiting to be shown, or null.
   WatchWorkoutSummary? get pending => _pending;
+
+  /// The pending summary's missing-heart-rate line, read NOW (plan 319, D-31907),
+  /// or null when nothing is pending or there is nothing to explain.
+  String? get pendingNote => _pending?.heartRateNote(
+    accessOff: _heartRateOff(),
+    workoutFailed: _workoutFailed(),
+  );
 
   void note(WatchSessionRecord? session) {
     if (session == null) return;

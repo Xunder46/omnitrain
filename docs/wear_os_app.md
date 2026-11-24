@@ -313,7 +313,7 @@ The wrist can log one tap of the water bar (`logWaterGlass` on the engine): a gl
 
 ## The workout summary
 
-When the wrist ends a workout that holds at least one logged effort, and the app saw that workout running, a screen titled `Workout done` follows the effort question (when the phone asks for one; Skip leads to it too): `Time 12:34` (`h:mm:ss` from an hour), `Sets 12` (`Efforts 2` when the workout holds a timed effort, a round or a hold), `Avg HR 128 bpm` only when the wrist holds heart-rate readings stamped inside the workout, and a `Done` button that returns to the start screen (`lib/watch/logging/watch_workout_summary.dart`, plan 292; the rule is the Apple wrist's, plan 66a). A workout ended with nothing logged, an abandoned or discarded one, one the phone ended, and one that ended while the app was closed show nothing; a workout that starts while the summary is up replaces it. The wrist reads the heart rate from Health Services (plan 298), so the heart-rate row shows once a reading has been stored. The Apple wrist's note that explains a missing heart rate (Health access off) is not built: Wear has no such state. The summary is local: nothing is sent or stored, and it does not survive a relaunch.
+When the wrist ends a workout that holds at least one logged effort, and the app saw that workout running, a screen titled `Workout done` follows the effort question (when the phone asks for one; Skip leads to it too): `Time 12:34` (`h:mm:ss` from an hour), `Sets 12` (`Efforts 2` when the workout holds a timed effort, a round or a hold), `Avg HR 128 bpm` only when the wrist holds heart-rate readings stamped inside the workout, and a `Done` button that returns to the start screen (`lib/watch/logging/watch_workout_summary.dart`, plan 292; the rule is the Apple wrist's, plan 66a). A workout ended with nothing logged, an abandoned or discarded one, one the phone ended, and one that ended while the app was closed show nothing; a workout that starts while the summary is up replaces it. The wrist reads the heart rate from Health Services (plan 298), so the heart-rate row shows once a reading has been stored. A heart-rate permission that was refused, or a workout that did not start, adds one line under the summary's rows — `No heart rate, sensor permission is off` or `No heart rate, the workout did not start` (plan 319; [The Wear OS App: sensors](wear_os_app_sensors.md)). The summary is local: nothing is sent or stored, and it does not survive a relaunch.
 
 ## The logging screen on a round watch
 
@@ -649,6 +649,14 @@ checks, run on real hardware:
    fourth set reads `Set 4 of 4` and starts from the last set logged; a
    hold shows no set caption; on a 192 dp round watch the status line is
    not clipped
+
+36. (owner) on a real Wear watch paired with a phone: allow the body-sensor
+   question and the workout runs (`Workout in progress` appears); deny it and
+   logging works with no heart-rate header line, and the `Workout done` screen
+   shows `No heart rate, sensor permission is off` under its rows; deny the
+   location question on a run and the header shows `No distance, location
+   permission is off` while the run is on screen, gone on a lift and back on
+   the run; on a 192 dp round watch only the first notice line shows
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with

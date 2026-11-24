@@ -387,6 +387,14 @@ abstract interface class WatchPlatformWorkoutStore {
   Future<List<String>> inProgressActivityTypes();
 }
 
+/// Whether the last `begin` failed at the platform (plan 319, D-31902): an
+/// optional addition to a [WatchPlatformWorkoutStore], so a store that cannot
+/// tell stays as it is and reads as "did not fail". A refused permission is not
+/// a failure here: the permission's own answer says that.
+abstract interface class WatchWorkoutOutcomeSource {
+  bool get lastBeginFailed;
+}
+
 /// The watch's platform workout, over whatever store the platform provides.
 class WatchPlatformWorkout {
   WatchPlatformWorkout({required WatchPlatformWorkoutStore store})
@@ -399,6 +407,13 @@ class WatchPlatformWorkout {
   /// The workout currently registered, or null when the watch has none open.
   WatchActivityType? get running => _running;
 
+  bool _openFailed = false;
+
+  /// Whether the last [start]'s registration failed at the store (plan 319,
+  /// D-31903). Left set by [end], so the summary can still read it after the
+  /// session ends; the next [start] resets it first.
+  bool get openFailed => _openFailed;
+
   /// Registers [session]'s modality as a platform workout and returns what it
   /// was registered as.
   ///
@@ -406,11 +421,15 @@ class WatchPlatformWorkout {
   /// the platform grants one at a time, and a dangling one is exactly the stuck
   /// state recovery exists to clear.
   Future<WatchActivityType> start(WatchSessionRecord session) async {
+    _openFailed = false;
     if (_running != null) await end();
 
     final activityType =
         WatchActivityTypes.forSession(session) ?? WatchActivityTypes.generic;
     await _store.begin(activityType.watchOs);
+    // Tested as an Object: the two interfaces are unrelated.
+    final Object store = _store;
+    _openFailed = store is WatchWorkoutOutcomeSource && store.lastBeginFailed;
     _running = activityType;
     return activityType;
   }

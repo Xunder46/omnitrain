@@ -106,7 +106,9 @@ class WearWorkout(
             client().startExerciseAsync(config)
         } catch (error: Exception) {
             clearUpdates()
-            result.success(null)
+            // The answer to `begin` (plan 319): `false` is "the exercise did not start",
+            // so the wrist can say so; `null` stays "nothing was asked" (no permission).
+            result.success(false)
             return
         }
         future.addListener(
@@ -118,7 +120,7 @@ class WearWorkout(
                     false
                 }
                 if (started) startService() else clearUpdates()
-                result.success(null)
+                result.success(started)
             },
             activity.mainExecutor,
         )

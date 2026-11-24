@@ -240,6 +240,7 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     final countdown = _countdown();
     final sensors = _sensorLine();
     final caption = widget.state.setCaption;
+    final notices = widget.state.sensorNotices;
     // The set caption joins the readings on ONE status line, as the Apple
     // wrist's does: two short captions cost a whole row on a small screen (plan
     // 318, D-31805). A set effort has no countdown of its own; a round countdown
@@ -300,6 +301,21 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+          // At most the first notice on a round screen (plan 319, D-31906): each
+          // extra line takes a row from the scaled-down value rows.
+          if (notices.isNotEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: WatchLoggingScreen.compactSensorMaxWidth,
+              ),
+              child: Text(
+                notices.first,
+                style: styles.bodySmall,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
         ] else ...[
           if (countdown != null)
             Text(
@@ -309,6 +325,13 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
           if (status.isNotEmpty)
             Text(
               status,
+              style: styles.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          for (final notice in notices)
+            Text(
+              notice,
               style: styles.bodySmall,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
