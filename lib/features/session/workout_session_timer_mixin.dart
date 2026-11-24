@@ -256,7 +256,29 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
         'timed' || 'drill' => _getTimedInstance(effortId, entryIndex)?.state == TimedState.finished,
         _ => false,
       };
-      if (finished) _resetTimerState(effortId, entryIndex);
+      if (finished) {
+        _resetTimerState(effortId, entryIndex);
+        continue;
+      }
+      // An interval the phone gave back to the wrist's stop (plan 244) is "not
+      // started" again, but the ticker, the frozen digits and the in-progress
+      // lock this screen built for it would stay. A start the phone's own tap
+      // is still writing is "not started" for a moment too: it is left alone.
+      final pending = kind == 'round'
+          ? _pendingRoundTransitions.contains(key)
+          : _pendingTimedTransitions.contains(key);
+      final handedBack = !pending &&
+          switch (kind) {
+            'round' => _getRoundInstance(effortId, entryIndex)?.state == RoundState.notStarted,
+            'timed' || 'drill' => _getTimedInstance(effortId, entryIndex)?.state == TimedState.notStarted,
+            _ => false,
+          };
+      if (handedBack &&
+          (_inProgressKeys.contains(key) ||
+              _effortRunning[key] == true ||
+              _effortTimers[key]?.isActive == true)) {
+        _resetTimerState(effortId, entryIndex);
+      }
     }
   }
 
