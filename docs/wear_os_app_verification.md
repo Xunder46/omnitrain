@@ -99,6 +99,18 @@
   directions, the ends, the short and vertical drags, the locked notice, `Log`
   after a swipe, the held landing, the slide side and its absence, reduced
   motion, the counter at 192 and 227 dp, and the shell wiring.
+- `test/wear_rest_labels_test.dart` — the rest screen's two lines as a pure
+  rule and through the engine, under the Mock and Hive groups: a set under its
+  plan stays on the slot, a met plan moves Next to the following exercise, the
+  wrap, the hold, interval and round words, the plan keys of the two effort
+  kinds never mixing, `leaveRest` moving first and ending the rest after, and
+  the plan keys surviving the store after a restore (S-31601..S-31612,
+  S-31615).
+- `test/wear_rest_labels_screen_test.dart` — the rest screen as a widget: the
+  two lines and their order around the clock at 800x600, 227 and 192 dp, Next
+  opening the exercise the line names (with sets left it stays and a refused
+  jump still ends the rest), the Next button carrying the next line as its
+  hint, and the shell passing the menu's jump (S-31613, S-31614, S-31616).
 - `test/watch_bests_store_test.dart` — the stored bests frame, the prune that
   keeps the newest, and a reopen, under the in-memory store and Hive.
 - `test/watch_personal_bests_test.dart` — the judge: strict greater-than on both

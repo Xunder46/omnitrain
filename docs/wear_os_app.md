@@ -331,10 +331,29 @@ The wrist keeps a diagnostics log, the same one the phone keeps (`DiagnosticsLog
 
 The start surface (synced routines, free training, the quick-log entry, a manual
 sync), the logging surface (one effort, its values, one Log), the rest surface
-(the elapsed rest and one Next), and the nutrition quick-log.
+(what you just did, the elapsed rest, what comes next and one Next), and the nutrition quick-log.
 The Menu button under the logging surface
 and the rest surface opens the exercise menu, the Apple wrist's menu without a remove control (D-28102).
 A swipe on the logging surface moves between the exercises (the pager, below).
+
+The rest surface names what you just did and what comes next, top to
+bottom: the exercise just done (`Alpha Press · Set 3 done` after a set, the
+name alone for a hold), the rest clock with the calories line under it, and
+above the Next button one line saying what Next does, its numbers from the
+phone's plan (`plannedSets`, `plannedEfforts`): `Next set: Set 2 of 3` while
+sets are left, `Next exercise: Bravo Row · Set 1 of 2` once the plan is met.
+Next opens the exercise the line names and ends the rest, the session moving
+first; with sets left, or when the jump is refused, Next only ends the rest.
+On a small round watch Next keeps the 40 dp compact height of `Log` and the
+clock block scales down a little to make room
+(`S-31601 a set under its plan stays on the slot`,
+`S-31602 a met plan moves Next to the following exercise`,
+`S-31606 a hold counts holds and reads its own word`, and
+`S-31612 leaveRest moves first and ends the rest after`, in
+`test/wear_rest_labels_test.dart`; `with the plan met it moves and ends the
+rest`, under the group `S-31614 Next opens the exercise the line names`, and
+`S-31613 the rest screen draws the two lines at 192 dp`, in
+`test/wear_rest_labels_screen_test.dart`).
 
 The exercise picker (`Add Exercise` in the menu, and the list a modality button opens)
 lists the phone's whole exercise list
@@ -599,6 +618,14 @@ checks, run on real hardware:
    quickly (holds routine); start a hold or log an effort right after each
    jump, and each effort lands on the exercise the watch showed; then copy
    the watch diagnostics: a `position_kept` line may appear and is harmless
+34. (owner) on a real Wear watch paired with a phone: start a routine with
+   two exercises (3 planned sets on the first) from the phone or the watch,
+   log a set and see the rest screen read `<name> · Set 1 done` and
+   `Next set: Set 2 of 3`; log the third set and see
+   `Next exercise: <second exercise> · Set 1 of 2`, tap Next and the watch is
+   on the second exercise; a hold exercise reads `Next set: Hold 2 of 3`; on
+   a 192 dp round watch nothing is clipped by the bezel and Next is still easy
+   to tap
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with

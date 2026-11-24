@@ -468,7 +468,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     final session = widget.engine.session;
     if (session != null && session.status == WatchSessionStatus.active) {
       final surface = _logging.isResting
-          ? WatchRestScreen(state: _logging, onNext: _endRest)
+          ? WatchRestScreen(state: _logging, advance: _menu.jump, onNext: _endRest)
           : WatchLoggingPager(
               menu: _menu,
               logging: _logging,

@@ -29,6 +29,7 @@ import '../session/watch_session_engine.dart';
 import '../session/watch_timer_math.dart';
 import 'watch_metric_stepping.dart';
 import 'watch_personal_bests.dart';
+import 'watch_rest_labels.dart';
 
 /// The effort kinds a value screen can be, in the protocol's vocabulary. A hold
 /// is a `drill` to the data layer and a `hold` on the wire, which is why both
@@ -58,6 +59,37 @@ abstract final class WatchEffortKind {
     'sports' => round,
     _ => null,
   };
+
+  /// The capability order that decides a slot's kind when it declares none: the
+  /// phone's own precedence (moved here from `WatchLoggingState`, plan 316).
+  static const List<String> kindPrecedence = [
+    ExerciseCapability.hold,
+    ExerciseCapability.rounds,
+    ExerciseCapability.reps,
+    ExerciseCapability.sets,
+    ExerciseCapability.load,
+    ExerciseCapability.time,
+    ExerciseCapability.distance,
+  ];
+
+  /// The kind a slot is: the kind it declares when that is a valid one, else the
+  /// kind its capabilities resolve to, else a set. One resolver for the logging
+  /// surface and the rest labels, so the two cannot drift (plan 316, D-31602).
+  static String ofSlot(Map<String, Object?>? slot) {
+    final declared = slot?['effortKind'];
+    if (declared is String && WatchEffortKind.declared.contains(declared)) {
+      return declared;
+    }
+    final capabilities = ((slot?['capabilities'] as List?) ?? const [])
+        .whereType<String>()
+        .toList();
+    for (final capability in kindPrecedence) {
+      if (capabilities.contains(capability)) {
+        return ModalityConfig.effortKindFromMetric(capability);
+      }
+    }
+    return set;
+  }
 }
 
 /// One adjustable value on a logging surface. [value] is canonical — the unit
@@ -163,18 +195,6 @@ class WatchLoggingState {
 
   static String _uuid() => _uuidV4.v4();
 
-  /// Which capability decides the effort kind, in the order that matters: an
-  /// isometric exercise usually carries `time` as well, and it is still a hold.
-  static const List<String> _kindPrecedence = [
-    ExerciseCapability.hold,
-    ExerciseCapability.rounds,
-    ExerciseCapability.reps,
-    ExerciseCapability.sets,
-    ExerciseCapability.load,
-    ExerciseCapability.time,
-    ExerciseCapability.distance,
-  ];
-
   /// Values the user has dialled in but not confirmed, by exercise slot and
   /// then metric key. Cleared on confirm, at which point the values come back
   /// from the logged observation (for a set) or start fresh (for measured
@@ -264,6 +284,59 @@ class WatchLoggingState {
   /// it is about to send reports (D-223) — and defaults to this state's clock.
   Future<void> endRest({DateTime? at}) async {
     await _engine.stopTimer(kind: WatchTimerKind.rest, at: at);
+  }
+
+  /// What the rest screen says besides the clock: the effort just done and what
+  /// is next (plan 316, D-31603). Derived on every read from the ladder and the
+  /// entries, so a set the phone logged during the rest is counted.
+  WatchRestLabels get restLabels {
+    final session = _engine.session;
+    if (session == null) {
+      return WatchRestLabels(
+        now: exerciseName ?? WatchRestLabelCopy.noExercise,
+        next: WatchRestLabelCopy.nothingNext,
+      );
+    }
+    final kind = effortKind;
+    final singular = roundsLabel.endsWith('s')
+        ? roundsLabel.substring(0, roundsLabel.length - 1)
+        : roundsLabel;
+    return deriveRestLabels(
+      sessionExercises: session.exercises,
+      entries: _engine.entries,
+      currentIndex: session.currentExerciseIndex,
+      effortKind: kind,
+      // An unplanned round stays; a planned round is counted by the pure rule
+      // and moves on when its plan is met.
+      nextRound: kind == WatchEffortKind.round && !_slotPlansEfforts
+          ? '$singular $nextRoundNumber'
+          : null,
+      roundNoun: singular,
+    );
+  }
+
+  /// Whether the current slot plans efforts of its own kind (a non-set slot with
+  /// a whole `plannedEfforts` of one or more).
+  bool get _slotPlansEfforts {
+    if (effortKind == WatchEffortKind.set) return false;
+    final planned = _slot?['plannedEfforts'];
+    return planned is num && planned == planned.truncate() && planned >= 1;
+  }
+
+  /// The rest screen's Next (D-31604): ends the rest and, when the next line
+  /// names an exercise, moves the session there through [advance] (the menu's
+  /// jump). The session moves FIRST and the rest ends after it: the shell swaps
+  /// the rest screen for the logger the instant the rest is over, and a logger
+  /// built between the two would be built on the exercise the user just left.
+  /// Returns the slot id the session was moved to, or null when it stayed.
+  Future<String?> leaveRest({
+    required Future<bool> Function(String slotId) advance,
+  }) async {
+    final target = restLabels.nextSlotId;
+    String? moved;
+    if (target != null && await advance(target)) moved = target;
+    await endRest();
+    return moved;
   }
 
   /// The running rest's elapsed time in whole seconds as of now, or null when
@@ -371,20 +444,7 @@ class WatchLoggingState {
   /// never asked for. Only a slot with no declared kind — a free workout, or one
   /// the phone pushed — is resolved from its capabilities, the same way the
   /// phone decides, so the two agree without being told.
-  String get effortKind {
-    final declared = _slot?['effortKind'];
-    if (declared is String && WatchEffortKind.declared.contains(declared)) {
-      return declared;
-    }
-
-    final capabilities = _capabilities;
-    for (final capability in _kindPrecedence) {
-      if (capabilities.contains(capability)) {
-        return ModalityConfig.effortKindFromMetric(capability);
-      }
-    }
-    return WatchEffortKind.set;
-  }
+  String get effortKind => WatchEffortKind.ofSlot(_slot);
 
   /// The word this modality uses for a round, exactly as the phone says it
   /// (S-008).

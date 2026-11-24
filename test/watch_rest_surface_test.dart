@@ -283,7 +283,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('sx-bench'), findsOneWidget);
+      expect(find.text('sx-bench · Set 1 done'), findsOneWidget);
       expect(find.text('0:00'), findsOneWidget);
       expect(find.text('Next'), findsOneWidget);
       expect(find.byType(FilledButton), findsOneWidget);

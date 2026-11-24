@@ -1,15 +1,17 @@
-/// The Wear OS rest surface: the exercise, the elapsed rest, one Next.
+/// The Wear OS rest surface: what was just done and what comes next around the
+/// elapsed rest, one Next.
 ///
 /// Plan: `docs/plans/2026-10-08-18b-watch-rest-count-up-plan.md`, D-160 and
-/// D-161.
+/// D-161, and plan 316, D-31605 and D-31606.
 ///
 /// Rest is a count-up from the moment a set is logged; there is no preset
 /// length. The elapsed is derived from the persisted timer row on every tick,
 /// so a screen that was off comes back showing the truth. The same tick asks the
 /// ping rule how far through the phone's Rest Ping interval the rest is, and
 /// taps through the injected haptics when one is owed. One control, Next: it
-/// ends the rest and returns to logging (D-161). No End, no picker, no dial,
-/// no pause.
+/// ends the rest — moving the session on when the next line names an exercise
+/// (D-31605) — and returns to logging (D-161). No End, no picker, no dial, no
+/// pause.
 library;
 
 import 'dart:async';
@@ -19,6 +21,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/omni_theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../session/watch_records.dart';
+import '../widgets/watch_controls.dart';
 import '../widgets/watch_personal_record_banner.dart';
 import 'watch_logging_screen.dart';
 import 'watch_logging_state.dart';
@@ -29,11 +32,17 @@ class WatchRestScreen extends StatefulWidget {
     super.key,
     required this.state,
     required this.onNext,
+    this.advance = _stay,
     this.haptics = const SystemWatchHaptics(),
   });
 
   final WatchLoggingState state;
   final VoidCallback onNext;
+
+  /// Moves the session to the exercise the next line names (the menu's jump,
+  /// plan 316 D-31605). The default never moves, so a screen built without a
+  /// shell still ends its rest.
+  final Future<bool> Function(String slotId) advance;
 
   /// Where the rest's ping goes. The default is the platform channel, as the
   /// logging surface defaults it.
@@ -42,6 +51,8 @@ class WatchRestScreen extends StatefulWidget {
   /// Wrist-scale layout, as the logging surface carries it.
   static const double surfaceInset = 8;
   static const double surfaceInsetCompact = 4;
+
+  static Future<bool> _stay(String slotId) async => false;
 
   @override
   State<WatchRestScreen> createState() => _WatchRestScreenState();
@@ -85,7 +96,7 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
   }
 
   Future<void> _next() async {
-    await widget.state.endRest();
+    await widget.state.leaveRest(advance: widget.advance);
     if (mounted) setState(() {});
     widget.onNext();
   }
@@ -94,6 +105,8 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final styles = Theme.of(context).textTheme;
+    final labels = widget.state.restLabels;
+    final compact = WatchLayout.isCompact(context);
 
     return Scaffold(
       backgroundColor: scheme.surface,
@@ -110,29 +123,45 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    widget.state.exerciseName ?? 'No exercise',
-                    style: styles.labelLarge,
-                    maxLines: 1,
+                    labels.now,
+                    style: styles.labelMedium,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Expanded(
                     child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _elapsed(),
-                            style: styles.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _elapsed(),
+                              style: styles.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                              ),
                             ),
-                          ),
-                          ..._burned(styles, scheme),
-                        ],
+                            ..._burned(styles, scheme),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  _nextButton(context),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      labels.next,
+                      style: styles.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  _nextButton(context, labels.next, compact),
                 ],
               ),
             ),
@@ -183,21 +212,30 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
       OmniDateUtils.formatClock((widget.state.restElapsedSeconds() ?? 0) * 1000);
 
   /// The surface's one control: ending the rest and returning to logging. The
-  /// shape is set explicitly, as the design system requires of every button.
-  Widget _nextButton(BuildContext context) {
-    return FilledButton(
-      style: ButtonStyle(
-        shape: WidgetStateProperty.all(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(OmniTheme.buttonBorderRadius),
+  /// shape is set explicitly, as the design system requires of every button;
+  /// the next line rides along as the hint (D-31606).
+  Widget _nextButton(BuildContext context, String hint, bool compact) {
+    return Semantics(
+      hint: hint,
+      child: FilledButton(
+        style: ButtonStyle(
+          shape: WidgetStateProperty.all(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(OmniTheme.buttonBorderRadius),
+            ),
           ),
+          minimumSize: WidgetStateProperty.all(
+            Size.fromHeight(
+              compact
+                  ? WatchLayout.compactButtonHeight
+                  : OmniTheme.buttonPrimaryHeight,
+            ),
+          ),
+          tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
         ),
-        minimumSize: WidgetStateProperty.all(
-          const Size.fromHeight(OmniTheme.buttonPrimaryHeight),
-        ),
+        onPressed: _next,
+        child: const Text('Next'),
       ),
-      onPressed: _next,
-      child: const Text('Next'),
     );
   }
 }

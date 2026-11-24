@@ -947,7 +947,7 @@ void main() {
         reason: 'S-226 the timer haptics owe a rest nothing',
       );
 
-      expect(find.text('sx-bench'), findsOneWidget);
+      expect(find.text('sx-bench · Set 1 done'), findsOneWidget);
       expect(find.text('1:30'), findsOneWidget);
       expect(find.text('Next'), findsOneWidget);
 
