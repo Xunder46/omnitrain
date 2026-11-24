@@ -677,7 +677,9 @@ in place, resending the structure as a snapshot and no new started lifecycle
   additions to the phone's log, all observation only, kinds and ids and never
   text (D-14307): a `timer_state` line names what it carries per timer
   (`rest:clear hold:run`, `clear` meaning a null or a stopped timer, which is how
-  a clear travels), so a start and a clear are no longer the same line; a
+  a clear travels; a running or paused timer also names the opaque slot id it is
+  for, `hold:run@effort-1-2`, on a sent and on a received frame alike, so a timer
+  adopted on the wrong exercise can be seen: `S-27615`, `S-27616`), so a start and a clear are no longer the same line; a
   `phone_timer` line is written when the phone's own timer starts, pauses,
   resumes, stops or restarts, with the exercise id (written by `WatchTimerPush`);
   and a `phone_state` line when the exercise the phone is on or its count of

@@ -357,15 +357,75 @@ void main() {
             if (event.kind == 'frame_sent') event.detail,
         ],
         [
-          'timer_state rest:clear hold:run delivered',
+          'timer_state rest:clear hold:run@sx-secret-id delivered',
           'timer_state hold:pause rest:clear delivered',
           'timer_state rest:clear failed: StateError',
           'timer_state failed: StateError',
         ],
         reason: 'S-27615 a clear is told from a start; a frame with no timers '
-            'keeps the old line',
+            'keeps the old line; a running timer names its slot id',
       );
-      expect(log.shareText(), isNot(contains('sx-secret-id')));
+      // The slot id is an opaque app id, the one thing the line may add; a
+      // stopped timer and a clear never carry one.
+      expect(log.shareText(), contains('hold:run@sx-secret-id'));
+      expect(log.shareText(), isNot(contains('hold:clear@')));
+    });
+
+    test('S-27616 a received timer frame names the slot the watch runs, and '
+        'a clear names none', () async {
+      final log = DiagnosticsLog(
+        storage: InMemoryDiagnosticsStorage(),
+        clock: () => _start,
+      );
+      final link = _Link();
+      final transport = WatchConnectivityTransport(
+        channel: link.phone,
+        diagnostics: log,
+      );
+      addTearDown(transport.close);
+      addTearDown(link.close);
+      transport.onIncoming((frame) async {});
+
+      await link.watch.send({
+        'type': 'timer_state',
+        'messageId': 'm-31601a',
+        'sessionId': 's-1',
+        'payload': {
+          'timers': {
+            'hold': {
+              'kind': 'hold',
+              'state': 'running',
+              'startedAt': '2026-11-23T23:39:06Z',
+              'sessionExerciseId': 'effort-7-1',
+            },
+          },
+        },
+      });
+      await _settle();
+      await link.watch.send({
+        'type': 'timer_state',
+        'messageId': 'm-31601b',
+        'sessionId': 's-1',
+        'payload': {
+          'timers': {
+            'hold': {
+              'kind': 'hold',
+              'state': 'stopped',
+              'startedAt': '2026-11-23T23:39:06Z',
+              'sessionExerciseId': 'effort-7-1',
+            },
+          },
+        },
+      });
+      await _settle();
+
+      expect(
+        [
+          for (final event in log.events())
+            if (event.kind == 'frame_received') event.detail,
+        ],
+        ['timer_state hold:run@effort-7-1', 'timer_state hold:clear'],
+      );
     });
 
     test('S-14310 a failed energy_live send is never coalesced', () async {

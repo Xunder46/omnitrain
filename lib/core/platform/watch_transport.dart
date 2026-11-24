@@ -430,7 +430,9 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
   /// `rest:clear hold:run` for a `timer_state` frame: per kind, `clear` for a
   /// null (or a stopped timer, which is how a clear travels), else `run` or
   /// `pause`. Empty for any other frame and for a timers map it cannot read.
-  /// Kinds and states only (D-14307): no ids, no times, no message text.
+  /// Kinds, states and the slot id a running timer names (`hold:run@effort-1-2`,
+  /// an opaque app id: added after a timer was adopted on the wrong
+  /// exercise); never an exercise name, a time or message text (D-14307).
   static String _timerSummary(Map<String, Object?> frame) {
     if (frame['type'] != 'timer_state') return '';
     final payload = frame['payload'];
@@ -451,7 +453,11 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
       } else {
         continue;
       }
-      parts.add('${entry.key}:$state');
+      final slot = value is Map ? value['sessionExerciseId'] : null;
+      final named = state != 'clear' && slot is String && slot.isNotEmpty
+          ? '@$slot'
+          : '';
+      parts.add('${entry.key}:$state$named');
     }
     return parts.join(' ');
   }
@@ -461,10 +467,13 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
     if (diagnostics == null) return;
     final name = _logName(frame);
     final session = frame['sessionId'];
+    // A received timer frame names what the watch says it runs, per timer, the
+    // way a sent one does.
+    final what = _timerSummary(frame);
     diagnostics.note(
       'frame_received',
       session: session is String ? session : null,
-      detail: name,
+      detail: what.isEmpty ? name : '$name $what',
       coalesce: _chatty.contains(name) ? 'frame_received/$name' : null,
     );
   }
