@@ -24,6 +24,7 @@ import '../session/watch_records.dart';
 import '../session/watch_timer_math.dart';
 import '../widgets/watch_controls.dart';
 import '../widgets/watch_personal_record_banner.dart';
+import '../widgets/watch_spoken_text.dart';
 import 'watch_logging_state.dart';
 import 'watch_timer_haptics.dart';
 
@@ -267,7 +268,11 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
         ),
         if (widget.pageLabel case final label?) ...[
           const SizedBox(width: WatchLoggingScreen.surfaceInsetCompact),
-          Text(label, style: styles.labelSmall),
+          Semantics(
+            label: WatchSpokenText.page(label) ?? label,
+            excludeSemantics: true,
+            child: Text(label, style: styles.labelSmall),
+          ),
         ],
       ],
     );
@@ -415,28 +420,34 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
                   : null,
             ),
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    compact && field.unitLabel.isNotEmpty
-                        ? '${field.label} · ${field.unitLabel}'
-                        : field.label,
-                    style: styles.labelSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    field.displayValue,
-                    style: (compact ? styles.titleLarge : styles.headlineMedium)
-                        ?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                  ),
-                  if (!compact && field.unitLabel.isNotEmpty)
-                    Text(field.unitLabel, style: styles.labelSmall),
-                ],
+              child: Semantics(
+                label: '${field.label} ${field.displayValue} ${field.unitLabel}'
+                    .trim(),
+                excludeSemantics: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      compact && field.unitLabel.isNotEmpty
+                          ? '${field.label} · ${field.unitLabel}'
+                          : field.label,
+                      style: styles.labelSmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      field.displayValue,
+                      style:
+                          (compact ? styles.titleLarge : styles.headlineMedium)
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                              ),
+                    ),
+                    if (!compact && field.unitLabel.isNotEmpty)
+                      Text(field.unitLabel, style: styles.labelSmall),
+                  ],
+                ),
               ),
             ),
             WatchStepButton(

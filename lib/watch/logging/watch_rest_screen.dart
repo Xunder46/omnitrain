@@ -23,6 +23,7 @@ import '../../core/utils/date_utils.dart';
 import '../session/watch_records.dart';
 import '../widgets/watch_controls.dart';
 import '../widgets/watch_personal_record_banner.dart';
+import '../widgets/watch_spoken_text.dart';
 import 'watch_logging_screen.dart';
 import 'watch_logging_state.dart';
 import 'watch_rest_ping.dart';
@@ -147,11 +148,19 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              _elapsed(),
-                              style: styles.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: scheme.onSurface,
+                            Semantics(
+                              label: 'Rest time',
+                              value: WatchSpokenText.duration(
+                                seconds:
+                                    widget.state.restElapsedSeconds() ?? 0,
+                              ),
+                              excludeSemantics: true,
+                              child: Text(
+                                _elapsed(),
+                                style: styles.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.onSurface,
+                                ),
                               ),
                             ),
                             ..._burned(styles, scheme),

@@ -14,7 +14,7 @@
 /// wears the phone's accent colour
 /// (plan 286) and swipes between exercises on the logging surface (plan 287);
 /// a set that beats the phone's best shows a `New PR` banner (plan 289), and
-/// the Log food screen shows the day's water bar (plan 291); a workout the
+/// the Nutrition screen shows the day's water bar (plan 291); a workout the
 /// wrist ends shows a short summary (plan 292); the Start screen offers a
 /// Diagnostics screen in debug and profile builds (plan 293).
 library;

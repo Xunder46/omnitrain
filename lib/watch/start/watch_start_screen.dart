@@ -98,7 +98,7 @@ class WatchStartScreen extends StatefulWidget {
 
   /// The home surface's way into the quick-log, which is reachable with no
   /// workout running.
-  static const String logFoodLabel = 'Log food';
+  static const String logFoodLabel = 'Nutrition';
 
   /// The user's explicit action — recovering a device that was out of reach
   /// and refreshing the routine list.

@@ -235,36 +235,44 @@ class _FoodRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return OutlinedButton(
-      style: ButtonStyle(
-        shape: WidgetStateProperty.all(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius),
-            side: BorderSide(
-              color: isSelected
-                  ? theme.colorScheme.primary
-                  : OmniTheme.colors.divider,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label:
+          '$label, $calories ${calories == 1 ? 'kilocalorie' : 'kilocalories'}',
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: OutlinedButton(
+        style: ButtonStyle(
+          shape: WidgetStateProperty.all(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius),
+              side: BorderSide(
+                color: isSelected
+                    ? theme.colorScheme.primary
+                    : OmniTheme.colors.divider,
+              ),
             ),
           ),
-        ),
-        minimumSize: WidgetStateProperty.all(
-          const Size.fromHeight(OmniTheme.buttonPrimaryHeight),
-        ),
-      ),
-      onPressed: onPressed,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelLarge,
-            ),
+          minimumSize: WidgetStateProperty.all(
+            const Size.fromHeight(OmniTheme.buttonPrimaryHeight),
           ),
-          Text('$calories', style: theme.textTheme.labelSmall),
-        ],
+        ),
+        onPressed: onPressed,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            Text('$calories', style: theme.textTheme.labelSmall),
+          ],
+        ),
       ),
     );
   }

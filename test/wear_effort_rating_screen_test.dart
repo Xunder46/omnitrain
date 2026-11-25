@@ -908,14 +908,20 @@ void main() {
     await _endFromMenu(tester);
     final semantics = tester.ensureSemantics();
 
-    for (final value in const ['1 of 5', '2 of 5', '3 of 5', '4 of 5', '5 of 5']) {
+    for (final value in const [
+      'Rating 1 of 5',
+      'Rating 2 of 5',
+      'Rating 3 of 5',
+      'Rating 4 of 5',
+      'Rating 5 of 5',
+    ]) {
       expect(find.bySemanticsLabel(value), findsOneWidget, reason: value);
     }
 
     await tester.tap(find.text('4'));
     await tester.pump();
-    final picked = tester.getSemantics(find.bySemanticsLabel('4 of 5'));
-    final unpicked = tester.getSemantics(find.bySemanticsLabel('5 of 5'));
+    final picked = tester.getSemantics(find.bySemanticsLabel('Rating 4 of 5'));
+    final unpicked = tester.getSemantics(find.bySemanticsLabel('Rating 5 of 5'));
     expect(
       picked.getSemanticsData().flagsCollection.isSelected,
       equals(Tristate.isTrue),

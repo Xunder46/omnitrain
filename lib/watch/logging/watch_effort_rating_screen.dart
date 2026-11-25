@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
 import '../widgets/watch_controls.dart';
+import '../widgets/watch_spoken_text.dart';
 import 'watch_effort_rating_state.dart';
 
 class WatchEffortRatingScreen extends StatefulWidget {
@@ -115,26 +116,29 @@ class _WatchEffortRatingScreenState extends State<WatchEffortRatingScreen> {
           ],
         ),
         const SizedBox(height: 6),
-        FilledButton(
-          style: ButtonStyle(
-            shape: WidgetStateProperty.all(
-              RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(
-                  OmniTheme.buttonBorderRadius,
+        Semantics(
+          hint: 'Saves your rating',
+          child: FilledButton(
+            style: ButtonStyle(
+              shape: WidgetStateProperty.all(
+                RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    OmniTheme.buttonBorderRadius,
+                  ),
                 ),
               ),
-            ),
-            minimumSize: WidgetStateProperty.all(
-              Size.fromHeight(
-                compact
-                    ? WatchLayout.compactButtonHeight
-                    : OmniTheme.buttonPrimaryHeight,
+              minimumSize: WidgetStateProperty.all(
+                Size.fromHeight(
+                  compact
+                      ? WatchLayout.compactButtonHeight
+                      : OmniTheme.buttonPrimaryHeight,
+                ),
               ),
+              tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
             ),
-            tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
+            onPressed: state.canConfirm ? () => state.confirm() : null,
+            child: const Text('Confirm'),
           ),
-          onPressed: state.canConfirm ? () => state.confirm() : null,
-          child: const Text('Confirm'),
         ),
         TextButton(
           style: ButtonStyle(
@@ -178,7 +182,10 @@ class _WatchEffortRatingScreenState extends State<WatchEffortRatingScreen> {
       width: 32,
       height: 36,
       child: Semantics(
-        label: '$value of ${WatchEffortRatingCopy.highest}',
+        label: WatchSpokenText.rating(
+          value,
+          highest: WatchEffortRatingCopy.highest,
+        ),
         selected: picked,
         button: true,
         excludeSemantics: true,

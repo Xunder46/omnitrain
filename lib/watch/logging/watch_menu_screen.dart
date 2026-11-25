@@ -297,10 +297,13 @@ class _ConfirmScreen extends StatelessWidget {
               vertical: 4,
             ),
             children: [
-              Text(
-                title,
-                style: theme.textTheme.titleMedium,
-                textAlign: TextAlign.center,
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium,
+                  textAlign: TextAlign.center,
+                ),
               ),
               const SizedBox(height: WatchMenuScreen.rowGap),
               Text(
