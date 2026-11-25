@@ -18,6 +18,7 @@ import '../widgets/watch_controls.dart';
 import 'watch_exercise_picker.dart';
 import 'watch_modality_grid.dart';
 import 'watch_modality_start.dart';
+import 'watch_phone_status.dart';
 import 'watch_planned_catalog.dart';
 import 'watch_planned_picker.dart';
 import 'watch_session_start_paths.dart';
@@ -31,6 +32,7 @@ class WatchStartScreen extends StatefulWidget {
     this.onOpenNutrition,
     this.onRequestSync,
     this.onOpenDiagnostics,
+    this.phoneStatus,
   });
 
   final WatchSessionStartPaths paths;
@@ -58,6 +60,13 @@ class WatchStartScreen extends StatefulWidget {
   /// Opens the Diagnostics screen (plan 293, D-29306). Left null, the button is
   /// not offered: the shell passes it only in debug and profile builds.
   final VoidCallback? onOpenDiagnostics;
+
+  /// What the wrist has observed about the phone, for the one status line (plan
+  /// 322, D-32204). Left null, or unknown, no line is shown.
+  final WatchPhoneStatus? phoneStatus;
+
+  /// The key of the status line, for tests.
+  static const Key phoneStatusKey = Key('wear-start-phone-status');
 
   /// Wrist-scale layout: the phone's spacing tokens are sized for a full-width
   /// screen, so the watch carries its own two values rather than scaling a
@@ -106,6 +115,19 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
 
   WatchSessionStartPaths get _paths => widget.paths;
 
+  /// The status line, or nothing: one centred secondary line at the end of the
+  /// scrolling list (plan 322, D-32204).
+  Widget? _statusLine(BuildContext context) {
+    final sentence = widget.phoneStatus?.sentence;
+    if (sentence == null) return null;
+    return Text(
+      sentence,
+      key: WatchStartScreen.phoneStatusKey,
+      style: Theme.of(context).textTheme.bodySmall,
+      textAlign: TextAlign.center,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -147,6 +169,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
             label: routine.name,
             onPressed: () => _startFromRoutine(context, routine.routineId),
           ),
+      ?_statusLine(context),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,6 +262,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
           compact: true,
           onPressed: widget.onOpenDiagnostics!,
         ),
+      ?_statusLine(context),
       if (_paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(

@@ -47,6 +47,7 @@ import '../session/watch_session_engine.dart';
 import '../session/watch_records.dart';
 import '../start/watch_session_start_paths.dart';
 import '../start/watch_phone_preferences.dart';
+import '../start/watch_phone_status.dart';
 import '../start/watch_start_screen.dart';
 import '../start/watch_sync_orchestrator.dart';
 import '../widgets/watch_accent.dart';
@@ -195,6 +196,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     widget.rating?.addListener(_ratingChanged);
     widget.transport.onIncoming(_onFrame);
+    widget.transport.onReachabilityChanged = _reachabilityChanged;
     unawaited(_boot());
   }
 
@@ -207,6 +209,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       _inSensorLane(sensors.stop);
     }
     WidgetsBinding.instance.removeObserver(this);
+    widget.transport.onReachabilityChanged = null;
     unawaited(widget.transport.close());
     widget.rating?.removeListener(_ratingChanged);
     super.dispose();
@@ -329,6 +332,13 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
         .catchError((Object error, StackTrace stack) {
           debugPrint('OmniTrain wrist sensors: $error');
         });
+  }
+
+  /// The platform's answer about the phone changed: redraw (an idle Start
+  /// surface has no ticker). `_refresh` also writes the `reachability` log line
+  /// and keeps `paths.phoneReachable` in step.
+  void _reachabilityChanged() {
+    if (mounted) setState(_refresh);
   }
 
   void _refresh() {
@@ -532,6 +542,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       onSessionCancelled: _sessionCancelled,
       onOpenNutrition: _openNutrition,
       onRequestSync: _requestSync,
+      phoneStatus: WatchPhoneStatus(widget.transport.reachability),
       onOpenDiagnostics: widget.diagnostics != null && kDiagnosticsEntryVisible
           ? _openDiagnostics
           : null,
