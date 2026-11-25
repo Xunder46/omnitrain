@@ -49,6 +49,7 @@ import '../start/watch_session_start_paths.dart';
 import '../start/watch_phone_preferences.dart';
 import '../start/watch_phone_status.dart';
 import '../start/watch_start_screen.dart';
+import '../start/watch_sync_notice.dart';
 import '../start/watch_sync_orchestrator.dart';
 import '../start/watch_sync_progress.dart';
 import '../widgets/watch_accent.dart';
@@ -71,6 +72,7 @@ class WearApp extends StatefulWidget {
     this.water,
     this.diagnostics,
     this.sensors,
+    this.clock,
   });
 
   final WatchSessionEngine engine;
@@ -117,6 +119,11 @@ class WearApp extends StatefulWidget {
   /// shell starts them when a session becomes active and stops them when none
   /// is; left null the wrist has no sensors, as before.
   final WatchSessionSensors? sensors;
+
+  /// The clock the Start screen's entries-waiting line reads (plan 322,
+  /// D-32207); left null it is the real UTC time. A test hands the clock its
+  /// engine uses.
+  final DateTime Function()? clock;
 
   /// The copy the wrist shows while it restores what it holds.
   static const String loadingLabel = 'OmniTrain';
@@ -195,6 +202,39 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   bool _syncNoAnswer = false;
   static const Duration _syncWatchTick = Duration(milliseconds: 500);
 
+  /// The one-shot timer for the instant the entries-waiting line starts to show
+  /// (plan 322, D-32207): never periodic, so an idle Start surface runs no
+  /// ticker.
+  Timer? _noticeTimer;
+
+  DateTime _now() => (widget.clock ?? () => DateTime.now().toUtc())();
+
+  /// The entries-waiting line for this build, or null.
+  String? get _syncNotice => deriveSyncNotice(
+    pending: widget.engine.unconfirmedObservations,
+    reachability: widget.transport.reachability,
+    now: _now(),
+  );
+
+  /// Sets (or clears) the one-shot timer for the next instant the line changes
+  /// on its own: when the oldest waiting entry reaches the grace. Called where
+  /// the pending set or the reachability can change.
+  void _scheduleNoticeCheck() {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    final deadline = syncNoticeDeadline(
+      pending: widget.engine.unconfirmedObservations,
+      reachability: widget.transport.reachability,
+    );
+    if (deadline == null) return;
+    final wait = deadline.difference(_now());
+    if (wait <= Duration.zero) return;
+    _noticeTimer = Timer(wait, () {
+      _noticeTimer = null;
+      if (mounted) setState(() {});
+    });
+  }
+
   /// Whether the shell's once-a-second rebuild is running: true while a session
   /// is active, false on an idle start surface (plan 281: a test reads it).
   @visibleForTesting
@@ -220,6 +260,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   void dispose() {
     _ticker?.cancel();
     _syncWatch?.cancel();
+    _noticeTimer?.cancel();
     final sensors = widget.sensors;
     if (sensors != null && _sensedSession != null) {
       _sensedSession = null;
@@ -298,6 +339,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// session runs, one rebuild a second keeps the countdown and the rest screen
   /// honest. With nothing running there is nothing to tick.
   void _syncTicker() {
+    _scheduleNoticeCheck();
     _syncSensors();
     final active = widget.engine.session?.status == WatchSessionStatus.active;
     if (active && _ticker == null) {
@@ -353,7 +395,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// surface has no ticker). `_refresh` also writes the `reachability` log line
   /// and keeps `paths.phoneReachable` in step.
   void _reachabilityChanged() {
-    if (mounted) setState(_refresh);
+    if (mounted) {
+      setState(_refresh);
+      _scheduleNoticeCheck();
+    }
   }
 
   void _refresh() {
@@ -605,6 +650,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       phoneProblem: _syncNoAnswer
           ? WatchStartConnectionCopy.syncNoAnswerLabel
           : null,
+      syncNotice: _syncNotice,
       onOpenDiagnostics: widget.diagnostics != null && kDiagnosticsEntryVisible
           ? _openDiagnostics
           : null,

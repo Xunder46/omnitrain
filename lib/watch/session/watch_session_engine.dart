@@ -2095,6 +2095,16 @@ class WatchSessionEngine {
     _emit(envelope);
   }
 
+  /// The observations the phone has not acknowledged, in storage order, every
+  /// session's (plan 322, D-32207): what the Start screen counts for its
+  /// "entries waiting for your phone" line. Rest windows are in the list; the
+  /// notice rule ignores them.
+  List<WatchObservationRecord> get unconfirmedObservations =>
+      List.unmodifiable([
+        for (final observation in _observations)
+          if (observation.confirmedAt == null) observation,
+      ]);
+
   /// The messages the phone still owes a receipt for, rebuilt from storage.
   ///
   /// Emission is not a hand-off of state: it is a projection of the stored

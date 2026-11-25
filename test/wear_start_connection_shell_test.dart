@@ -6,6 +6,11 @@
 //   S-32202  the first answer shows its line
 //   S-32202  a change redraws the idle Start screen (no ticker, plan 281)
 //   S-32202  the reachability log line is still one per change
+//   S-32208  the phone out of reach, the line is there at once
+//   S-32208  the receipt for the set clears the line
+//   S-32208  a reachable phone waits out the grace first
+//   S-32208  two sets waiting say two entries
+//   S-32209  after each of these the shell is idle: no ticker, no sync tick
 //
 // Mock-first: an in-memory store, mock channels and never a real
 // `Future.delayed` inside `testWidgets` (FakeAsync would hang on it). The
@@ -21,10 +26,13 @@ import 'package:omnitrain_watch_link/omnitrain_watch_link.dart';
 
 import 'package:omnitrain/core/services/diagnostics_log.dart';
 import 'package:omnitrain/core/services/diagnostics_storage.dart';
+import 'package:omnitrain/core/sync_protocol/message_validator.dart';
 import 'package:omnitrain/watch/app/wear_app.dart';
 import 'package:omnitrain/watch/app/wear_watch_transport.dart';
+import 'package:omnitrain/watch/logging/watch_logging_state.dart';
 import 'package:omnitrain/watch/nutrition/watch_nutrition_state.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
+import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_engine.dart';
 import 'package:omnitrain/watch/start/watch_phone_status.dart';
 import 'package:omnitrain/watch/start/watch_session_start_paths.dart';
@@ -102,6 +110,7 @@ class _Harness {
     orchestrator: orchestrator,
     transport: transport,
     diagnostics: log,
+    clock: clock?.call,
   );
 }
 
@@ -189,6 +198,57 @@ Map<String, Object?> _preferencesDown() => <String, Object?>{
   'origin': 'phone',
   'sentAt': '2026-01-05T09:00:00Z',
   'payload': <String, Object?>{'units': <String, Object?>{}},
+};
+
+/// One finished session with [sets] logged sets: 30 s between the acts so a
+/// rest window is stored beside each set, the session ended 30 s after the
+/// last set. The phone's earlier sync has already receipted the session's own
+/// end row, so what is still waiting is the sets (and the rest windows beside
+/// them, which the notice does not count). With `letRestsRun: false` nothing
+/// advances: the rest is empty, so only the sets are pending and the oldest
+/// `recordedAt` is the clock's first value — the grace cases start at age 0.
+Future<List<String>> _populateFinishedSession(
+  _Harness harness,
+  _Clock clock, {
+  required int sets,
+  bool letRestsRun = true,
+}) async {
+  await harness.engine.createSession(
+    modality: 'resistance_lifting',
+    exercises: [
+      {
+        'sessionExerciseId': 'sx-press-322c-p2',
+        'exerciseId': 'ex-press-322c-p2',
+        'name': 'Overhead Press',
+        'capabilities': ['reps', 'sets', 'load'],
+      },
+    ],
+  );
+  final logging = WatchLoggingState(engine: harness.engine, clock: clock.call);
+  final entryIds = <String>[];
+  for (var i = 0; i < sets; i++) {
+    if (i > 0 && letRestsRun) clock.advance(const Duration(seconds: 30));
+    final effort = await logging.log();
+    entryIds.add(effort.entryId);
+  }
+  if (letRestsRun) clock.advance(const Duration(seconds: 30));
+  await harness.engine.finishSession();
+  final end = harness.engine.observations.lastWhere(
+    (record) => record.kind == WatchObservationKind.sessionEnd,
+  );
+  await harness.engine.confirmObservations([end.entryId]);
+  return entryIds;
+}
+
+/// One `receipt` frame, the shape the phone's own bridge writes
+/// (`lib/state/watch/watch_nutrition_log_bridge.dart`).
+Map<String, Object?> _receipt(List<String> entryIds) => <String, Object?>{
+  'protocolVersion': SyncProtocolValidator.protocolVersion,
+  'messageId': 'msg-receipt-322c-p2',
+  'type': 'receipt',
+  'origin': 'phone',
+  'sentAt': '2026-09-02T09:18:30Z',
+  'payload': <String, Object?>{'entryIds': entryIds},
 };
 
 /// True when [target] is built and fully inside the test's window (the list
@@ -515,6 +575,237 @@ void main() {
       clock.advance(const Duration(seconds: 21));
       await tester.pump(const Duration(milliseconds: 500));
       expect(shell().isFollowingSync, isFalse, reason: 'the window ended');
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('S-32208 the waiting line (plan 322c)', () {
+    testWidgets('S-32208 the phone out of reach, the line is there at once', (
+      tester,
+    ) async {
+      _reachable = false;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      await _populateFinishedSession(harness, clock, sets: 1);
+      await _open(tester, harness);
+
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isTicking,
+        isFalse,
+        reason: 'a finished session runs no ticker (plan 281)',
+      );
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isFollowingSync,
+        isFalse,
+        reason: 'no catch-up window opens without a phone',
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('S-32208 the receipt for the set clears the line', (
+      tester,
+    ) async {
+      _reachable = false;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      final sets = await _populateFinishedSession(harness, clock, sets: 1);
+      await _open(tester, harness);
+
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
+
+      await harness.transport.deliver(_receipt([sets.single]));
+      await tester.pump();
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsNothing);
+      expect(
+        harness.engine.unconfirmedObservations.map((record) => record.kind),
+        [WatchObservationKind.rest],
+        reason: 'nothing but the rest window is still owed',
+      );
+
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isTicking,
+        isFalse,
+        reason: 'a finished session runs no ticker (plan 281)',
+      );
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isFollowingSync,
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('S-32208 a reachable phone waits out the grace first', (
+      tester,
+    ) async {
+      _reachable = true;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      await _populateFinishedSession(
+        harness,
+        clock,
+        sets: 1,
+        letRestsRun: false,
+      );
+      await _open(tester, harness);
+
+      // One step ends the launch catch-up's window on its own cap (the ticks
+      // read this same moved clock) and stops one second short of the 90 s
+      // grace, so no line yet.
+      clock.advance(const Duration(seconds: 89));
+      await tester.pump(const Duration(seconds: 89));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsNothing);
+
+      clock.advance(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
+
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isTicking,
+        isFalse,
+        reason: 'a finished session runs no ticker (plan 281)',
+      );
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isFollowingSync,
+        isFalse,
+        reason: 'the launch window ended with the cap',
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('S-32208 two sets waiting say two entries', (tester) async {
+      _reachable = false;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      await _populateFinishedSession(harness, clock, sets: 2);
+      await _open(tester, harness);
+
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.waiting(2)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isTicking,
+        isFalse,
+        reason: 'a finished session runs no ticker (plan 281)',
+      );
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isFollowingSync,
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('S-32208 a reachability change re-arms the grace timer', (
+      tester,
+    ) async {
+      _reachable = false;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      await _populateFinishedSession(
+        harness,
+        clock,
+        sets: 1,
+        letRestsRun: false,
+      );
+      await _open(tester, harness);
+
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isTicking,
+        isFalse,
+        reason: 'out of reach the deadline is null: no timer is owed',
+      );
+      expect(
+        tester.state<WearAppState>(find.byType(WearApp)).isFollowingSync,
+        isFalse,
+      );
+
+      // A frame arrives while the phone is out of reach: the shell re-reads the
+      // pending set and, with the deadline null, holds no timer. Only the
+      // reachability change below can arm one.
+      await harness.transport.deliver(_routinesDown());
+      await tester.pump();
+
+      // The entry is about 10 s old: reachable now, still inside the grace.
+      clock.advance(const Duration(seconds: 10));
+      _reachable = true;
+      await harness.transport.refreshReachability();
+      await tester.pump();
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsNothing);
+
+      // The one-shot timer the reachability change set draws the line alone:
+      // no frame is delivered in between.
+      clock.advance(const Duration(seconds: 85));
+      await tester.pump(const Duration(seconds: 85));
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('S-32208 the radio silent, boot itself arms the grace timer', (
+      tester,
+    ) async {
+      _statusThrows = true;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      await _populateFinishedSession(
+        harness,
+        clock,
+        sets: 1,
+        letRestsRun: false,
+      );
+      await _open(tester, harness);
+
+      // Unknown and young: silent, and no reachability answer ever fires a
+      // callback that could arm the timer.
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsNothing);
+
+      clock.advance(const Duration(seconds: 91));
+      await tester.pump(const Duration(seconds: 91));
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('S-32208 a frame arrival re-arms the grace timer', (
+      tester,
+    ) async {
+      _statusThrows = true;
+      final clock = _Clock(DateTime.utc(2026, 9, 2, 9, 17, 33));
+      final harness = _Harness(clock: clock);
+      await _open(tester, harness);
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsNothing);
+
+      // Entries become pending without the shell being told: the engine emits
+      // outwards, the shell reads nothing until a frame arrives.
+      await _populateFinishedSession(
+        harness,
+        clock,
+        sets: 1,
+        letRestsRun: false,
+      );
+
+      // One valid reply makes the shell re-read the pending set.
+      await harness.transport.deliver(_routinesDown());
+      await tester.pump();
+
+      clock.advance(const Duration(seconds: 91));
+      await tester.pump(const Duration(seconds: 91));
+      await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.waiting(1)), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });

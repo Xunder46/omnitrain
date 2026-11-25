@@ -35,6 +35,7 @@ class WatchStartScreen extends StatefulWidget {
     this.phoneStatus,
     this.isSyncing = false,
     this.phoneProblem,
+    this.syncNotice,
   });
 
   final WatchSessionStartPaths paths;
@@ -74,8 +75,12 @@ class WatchStartScreen extends StatefulWidget {
   /// The one phone-link problem to show, or null (the no-answer sentence).
   final String? phoneProblem;
 
+  /// The "N entries waiting for your phone" line, or null (plan 322, D-32207).
+  final String? syncNotice;
+
   static const Key syncingKey = Key('wear-start-syncing');
   static const Key phoneProblemKey = Key('wear-start-phone-problem');
+  static const Key syncNoticeKey = Key('wear-start-sync-notice');
 
   /// The key of the status line, for tests.
   static const Key phoneStatusKey = Key('wear-start-phone-status');
@@ -191,6 +196,19 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
     );
   }
 
+  /// The entries-waiting line, one centred secondary line at the end of the
+  /// list after the problem line, or nothing.
+  Widget? _syncNoticeLine(BuildContext context) {
+    final notice = widget.syncNotice;
+    if (notice == null) return null;
+    return Text(
+      notice,
+      key: WatchStartScreen.syncNoticeKey,
+      style: Theme.of(context).textTheme.bodySmall,
+      textAlign: TextAlign.center,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -234,6 +252,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
           ),
       ?_statusLine(context),
       ?_problemLine(context),
+      ?_syncNoticeLine(context),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -320,6 +339,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
         ),
       ?_statusLine(context),
       ?_problemLine(context),
+      ?_syncNoticeLine(context),
       if (_paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(

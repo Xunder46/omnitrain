@@ -5,6 +5,9 @@
 //   S-32202 300 dp, reachable: `Phone connected` (and the mirror)
 //   S-32202 192 dp: the line fits, sits above the phone hint, Sync still taps
 //   S-32202 300 dp: the status line is the last list item of the roomy layout
+//   S-32208 300 dp: the waiting line reads the count and sits after the
+//            problem line; without a waiting entry there is no line
+//   S-32208 192 dp: the waiting line fits with everything at once
 //
 // Mock-first: a plain screen build, no channels, no real `Future.delayed`
 // inside `testWidgets` (FakeAsync would hang on it). Explicit pumps only.
@@ -49,6 +52,7 @@ Future<_Taps> _open(
   WatchPhoneStatus? phoneStatus,
   bool isSyncing = false,
   String? phoneProblem,
+  String? syncNotice,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = Size(side, side);
@@ -72,6 +76,7 @@ Future<_Taps> _open(
         phoneStatus: phoneStatus,
         isSyncing: isSyncing,
         phoneProblem: phoneProblem,
+        syncNotice: syncNotice,
       ),
     ),
   );
@@ -343,6 +348,86 @@ void main() {
         reason: 'the spinner carries no separate reading',
       );
       semantics.dispose();
+    });
+  });
+
+  group('S-32208 the waiting line (plan 322c)', () {
+    testWidgets(
+      'S-32208 300dp the line reads the count and sits after the problem '
+      'line',
+      (tester) async {
+        await _open(
+          tester,
+          300,
+          routines: 2,
+          phoneStatus: const WatchPhoneStatus(WatchPhoneReachability.reachable),
+          phoneProblem: WatchStartConnectionCopy.syncNoAnswerLabel,
+          syncNotice: WatchStartConnectionCopy.waiting(2),
+        );
+
+        await _reveal(tester, find.byKey(WatchStartScreen.syncNoticeKey));
+        expect(find.byKey(WatchStartScreen.syncNoticeKey), findsOneWidget);
+        expect(
+          find.text(WatchStartConnectionCopy.waiting(2)),
+          findsOneWidget,
+          reason: 'two logged sets are two entries waiting',
+        );
+        expect(
+          tester.getTopLeft(find.byKey(WatchStartScreen.phoneProblemKey)).dy,
+          lessThan(
+            tester.getTopLeft(find.byKey(WatchStartScreen.syncNoticeKey)).dy,
+          ),
+          reason: 'the notice line comes after the problem line in the list',
+        );
+        await _reveal(tester, find.byKey(WatchStartScreen.phoneStatusKey));
+        expect(
+          tester.getTopLeft(find.byKey(WatchStartScreen.phoneStatusKey)).dy,
+          lessThan(
+            tester.getTopLeft(find.byKey(WatchStartScreen.phoneProblemKey)).dy,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('S-32208 300dp nothing waiting says nothing', (tester) async {
+      await _open(tester, 300, routines: 1);
+      expect(find.byKey(WatchStartScreen.syncNoticeKey), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('S-32208 192dp the line fits with everything at once', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        192,
+        everything: true,
+        phoneStatus: const WatchPhoneStatus(WatchPhoneReachability.reachable),
+        phoneProblem: WatchStartConnectionCopy.syncNoAnswerLabel,
+        isSyncing: true,
+        syncNotice: WatchStartConnectionCopy.waiting(2),
+      );
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+
+      for (final line in [
+        find.byKey(WatchStartScreen.phoneStatusKey),
+        find.byKey(WatchStartScreen.phoneProblemKey),
+        find.byKey(WatchStartScreen.syncNoticeKey),
+        find.byKey(WatchStartScreen.syncingKey),
+        find.text(WatchStartScreen.logFoodLabel),
+        find.text(WatchStartScreen.diagnosticsLabel),
+        find.text(SearchOnPhoneHint.label),
+      ]) {
+        await _reveal(tester, line);
+        expect(line, findsOneWidget, reason: 'it can be scrolled into view');
+      }
+      expect(
+        tester.getTopLeft(find.byKey(WatchStartScreen.syncNoticeKey)).dy,
+        lessThan(tester.getTopLeft(find.text(SearchOnPhoneHint.label)).dy),
+        reason: 'the notice line sits before the hint in the list',
+      );
+      expect(tester.takeException(), isNull, reason: 'no overflow');
     });
   });
 }
