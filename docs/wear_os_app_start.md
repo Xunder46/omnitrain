@@ -4,7 +4,7 @@
 
 ## The Start screen on a small watch
 
-On a screen shorter than 260 dp the Start screen is one scrolling list: the four modality buttons first, then the planned-workout button when there is one, then the routines, then `Sync`, `Log food`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each row after the grid 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192) and the cells are 86 x 61.4 dp at 192 dp, 72 dp tall from 227 dp up (S-31411). On a taller screen the grid, a plan's button and the routines are one scrolling list there too, the grid cells 72 dp and the plan's button 56 dp, with the other buttons pinned under it (S-31411 800x600 the roomy cell and the list order, S-31411 300x300 the roomy layout with every button holds, `test/wear_modality_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
+On a screen shorter than 260 dp the Start screen is one scrolling list: the four modality buttons first, then the planned-workout button when there is one, then the routines, then `Sync`, `Nutrition`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each row after the grid 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192) and the cells are 86 x 61.4 dp at 192 dp, 72 dp tall from 227 dp up (S-31411). On a taller screen the grid, a plan's button and the routines are one scrolling list there too, the grid cells 72 dp and the plan's button 56 dp, with the other buttons pinned under it (S-31411 800x600 the roomy cell and the list order, S-31411 300x300 the roomy layout with every button holds, `test/wear_modality_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
 
 The same rule holds for
 the exercise picker on a screen shorter than 260 dp: one scrolling
@@ -160,7 +160,7 @@ The three lines — status, problem, waiting — are ordinary text items at the
 END of the scrolling list in both the roomy and the compact layouts, so the
 pinned buttons of the roomy layout do not grow (screen S-32202: `300dp the
 status line is the last list item of the roomy layout`, `192dp status line
-plus Sync, Log food, Diagnostics and the phone hint; the line is above the
+plus Sync, Nutrition, Diagnostics and the phone hint; the line is above the
 hint and Sync still taps`; S-32205: `everything at once, 192dp, no overflow`;
 S-32208: `300dp the line reads the count and sits after the problem line`,
 `192dp the line fits with everything at once`,
@@ -174,5 +174,38 @@ What is NOT built here: the same notice on the exercise menu, the
 whether a real Wear watch reports the phone going away within seconds is
 [check 39](wear_os_app.md).
 
-> **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-23. If a claim here disagrees with
+## What a screen reader says
+
+A screen reader on the wrist hears the Start screen's food button as
+`Nutrition` in both layouts (the constant `WatchStartScreen.logFoodLabel`;
+group `S-32301 the Start screen's food button reads Nutrition`, test
+`test/wear_screen_reader_labels_test.dart`). In a workout each logging value
+is one phrase — `Load 60.0 kg`, `Reps 8` — beside its unchanged `Less Load` /
+`More Load` buttons (group `S-32304 the logging rows speak one phrase`, also
+in pounds: `S-32304 the rows speak the phone's pounds unit`). The rest clock
+reads `Rest time` with the elapsed time in words — hours, minutes, seconds,
+singular for 1, `0 seconds` at 0 — built by `WatchSpokenText.duration`
+(group `WatchSpokenText.duration (S-32302)`, `test/wear_spoken_text_test.dart`;
+on screen, group `S-32306 the rest clock speaks`); the burned calories are a
+separate node and the clock is not a live region, so it does not announce
+every second (tests `S-32306 the calories node is separate and not a live
+region` and the source guard `S-32306 guard: the rest screen carries no
+liveRegion`; the food and rest-burned sentences are built beside their
+widgets). The logging header's page count reads `Exercise 2 of 3`
+(`WatchSpokenText.page`, group `WatchSpokenText.rating and .page (S-32303)`;
+on screen, test `S-32305 the page count reads Exercise 2 of 3`). Each rating
+number reads `Rating 3 of 5` with the picked one selected and Confirm's hint
+is `Saves your rating` (group `S-32307 the rating speaks`;
+`test/wear_effort_rating_screen_test.dart` `S-28509 the numbers are named for
+a screen reader` reads the new words). The Finish and Discard question titles
+are headings (group `S-32308 the question titles are headings`). Each food row
+is one button — `Oatmeal, 285 kilocalories`, `1 kilocalorie` for one —
+selected when chosen (group `S-32309 the food rows speak`). The words Apple's
+wrist has, Wear says the same: `Rest time`, `Rating n of 5`, `Saves your
+rating`, the question headings and `Nutrition`; the page-count sentence and
+the food-row sentences are ours. How to hear all of it on a real watch is
+[check 40](wear_os_app.md). Not built: screen-reader actions to step a value,
+an accessible swipe between exercises; the menu reaches every exercise.
+
+> **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.

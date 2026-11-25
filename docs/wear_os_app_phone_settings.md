@@ -163,7 +163,7 @@ phone in exactly one `observations_up` frame and shows the start screen
 Skip shows the start screen and sends nothing
 (`test/wear_effort_rating_screen_test.dart`
 `S-28504 Skip shows the start surface and records nothing`). The numbers are
-named "N of 5" for a screen reader
+named "Rating N of 5" for a screen reader
 (`test/wear_effort_rating_screen_test.dart`
 `S-28509 the numbers are named for a screen reader`).
 

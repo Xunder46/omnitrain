@@ -262,6 +262,13 @@
   lines and the Syncing row at 300 and 192 dp: no overflow, the
   lines reachable by scrolling, the order status → problem → waiting, and
   the row replacing the Sync button (S-32202, S-32205, S-32208 screen).
+- `test/wear_screen_reader_labels_test.dart` — the screen-reader sentences:
+  the Start button, the logging rows (at 390x844 and 192x192 and in pounds),
+  the page count, the rest clock and its separate calories node, the rating
+  numbers and Confirm's hint, the question headings, the food rows, and the
+  source guard that the rest screen carries no live region.
+- `test/wear_spoken_text_test.dart` — the three spoken-text helpers: the rest
+  duration in words, `Rating n of 5`, and the page count.
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

@@ -509,7 +509,7 @@ checks, run on real hardware:
    under the capsule; tapping `Next` inside the window shows it again on the
    logging screen
 11. (owner) on a Wear watch with a paired phone that has water logged today: open
-   Log food; the bar sits at the bottom, also before any food has synced, and
+   Nutrition; the bar sits at the bottom, also before any food has synced, and
    shows the phone's count after a sync; `+` and `-` change it at once with a
    click, the minus is greyed at 0; a glass tapped on the phone shows after the
    next sync; the bar fits above the bezel with a food selected
@@ -536,8 +536,8 @@ checks, run on real hardware:
    open its app; the workout is in its history
 16. (owner) on a real small round watch: the Start screen scrolls as one list;
    the four modality buttons are on screen first; the first routine starts; `Sync` and
-   `Log food` can be scrolled to and pressed; no word of the first line is
-   line is clipped by the bezel; no overflow banner in a debug build
+   `Nutrition` can be scrolled to and pressed; no word of the first line is
+   clipped by the bezel; no overflow banner in a debug build
 17. (owner) on a real Wear watch (Wear OS 5 and, if you have one, Wear OS 6): start
    a workout; the system asks to allow access to vital-sign sensor data; allow
    it and the logging screen shows a heart rate that follows your pulse; end the
@@ -702,6 +702,19 @@ checks, run on real hardware:
    routines arriving and the sentence is gone; log a set and finish the
    workout with the phone away: Start shows `N entries waiting for your
    phone` at once; bring the phone back and let it sync: the line goes away.
+
+40. (owner) on a real Wear watch paired with a phone, with TalkBack turned on
+   (Settings, Accessibility) and the APK reinstalled: open the Start screen:
+   the button reads `Nutrition`; start a Resistance workout, pick an exercise:
+   swiping through the logging screen reads each value as one phrase (`Load
+   0.0 kg`, `Reps 10`) next to its two step buttons, and a second exercise
+   gives `Exercise 1 of 2`; log a set: the rest clock reads `Rest time` and
+   the elapsed time in words (write down whether TalkBack reads it sensibly
+   while it counts); end the workout with the rating setting on: the numbers
+   read `Rating 1 of 5` and so on, the picked one selected, Confirm says
+   `Saves your rating`; open the Menu then End: the question's title is read
+   as a heading; open Nutrition and choose a food: its row reads the name and
+   the kilocalories and says selected.
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with
