@@ -16,7 +16,7 @@
 //   S-31810 the plan keys survive the store (Mock and Hive)
 //   S-31811 the planned values reach the wire: stored and emitted
 //   S-31812 per slot: a dial stays with its slot; each slot reads its own plan
-//   S-31813 a bodyweight set: a caption and reps, no weight row at all
+//   S-31813 a bodyweight set: a caption, reps and a weight row from its plan
 //
 // Plain `test()` throughout; the fixture clock is moved by hand (no real-clock
 // thresholds, never a real `Future.delayed`). Every engine-backed test runs
@@ -740,7 +740,7 @@ void _scenarios(WatchSessionStore Function({String? name}) newStore) {
   );
 
   test(
-    'S-31813 a bodyweight set has a caption and reps, no weight row',
+    'S-31813 a bodyweight set has a caption, reps and a weight row from its plan',
     () async {
       final clock = _Clock(_base);
       final engine = _engine(newStore(name: 's318-13'), clock.call);
@@ -759,17 +759,20 @@ void _scenarios(WatchSessionStore Function({String? name}) newStore) {
       final surface = _surface(engine, clock, () => 'obs-31813');
 
       expect(surface.setCaption, 'Set 1 of 3');
+      expect(surface.fields.map((row) => row.metricKey), [
+        WatchMetricKey.reps,
+        WatchMetricKey.weight,
+      ]);
       expect(_value(surface, WatchMetricKey.reps), 8);
-      expect(
-        surface.fields.where((row) => row.metricKey == WatchMetricKey.weight),
-        isEmpty,
-        reason: 'no weight row at all',
-      );
+      expect(_value(surface, WatchMetricKey.weight), 40.0);
 
       clock.now = _base.add(const Duration(seconds: 10));
       final logged = await surface.log();
-      expect(logged.payload.containsKey('loadKg'), isFalse);
       expect(logged.payload['reps'], 8);
+      expect(logged.payload['loadKg'], 40.0);
+
+      expect(_value(surface, WatchMetricKey.reps), 6, reason: 'row 2');
+      expect(_value(surface, WatchMetricKey.weight), 42.5);
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );

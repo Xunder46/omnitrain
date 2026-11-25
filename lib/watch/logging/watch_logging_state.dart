@@ -546,8 +546,11 @@ class WatchLoggingState {
           .toList();
 
   /// The metrics the effort kind calls for, minus the ones the exercise cannot
-  /// fill: a bodyweight movement has no load row, a run that covers no distance
-  /// has no distance row.
+  /// fill: a run that covers no distance has no distance row. A set always
+  /// offers its weight: on an exercise without `load` (a push-up, an ab wheel)
+  /// it is the added weight, or, negative, the assist, as on the Apple wrist and
+  /// the phone, which keeps it in the set's extra-weight row (plans 52c, 52d,
+  /// 320).
   ///
   /// Extra load is the exception: `EffortDefaults` gives a drill its
   /// extra-weight row whether or not the exercise carries `load`, because band
@@ -583,8 +586,6 @@ class WatchLoggingState {
   /// The capability a metric depends on, or null when it can always be offered.
   static String? _capabilityFor(String metricKey) {
     switch (metricKey) {
-      case WatchMetricKey.weight:
-        return ExerciseCapability.load;
       case WatchMetricKey.distance:
         return ExerciseCapability.distance;
       default:

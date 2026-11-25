@@ -240,23 +240,32 @@ void main() {
       },
     );
 
-    test('S-001 a bodyweight set carries no load at all', () async {
-      final surface = await surfaceFor(
-        'resistance_lifting',
-        _slot('sx-pushup', ['reps', 'sets']),
-      );
+    test(
+      'S-001 a bodyweight set offers its weight and sends it only when set',
+      () async {
+        final surface = await surfaceFor(
+          'resistance_lifting',
+          _slot('sx-pushup', ['reps', 'sets']),
+        );
 
-      expect(surface.fields.map((field) => field.metricKey), [
-        WatchMetricKey.reps,
-      ]);
-      expect(fieldValue(surface, WatchMetricKey.reps), 10);
+        expect(surface.fields.map((field) => field.metricKey), [
+          WatchMetricKey.reps,
+          WatchMetricKey.weight,
+        ]);
+        expect(fieldValue(surface, WatchMetricKey.reps), 10);
+        expect(fieldValue(surface, WatchMetricKey.weight), 0);
 
-      await surface.log();
+        await surface.log();
 
-      final logged = _emittedEvent(emitted);
-      expect(logged.rejections, isEmpty);
-      expect(logged.event.containsKey('loadKg'), isFalse);
-    });
+        final logged = _emittedEvent(emitted);
+        expect(logged.rejections, isEmpty);
+        expect(
+          logged.event.containsKey('loadKg'),
+          isFalse,
+          reason: 'a weight left at 0 makes no load claim',
+        );
+      },
+    );
   });
 
   group('S-062 zero still means "no load claim"', () {

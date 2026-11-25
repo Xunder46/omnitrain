@@ -343,6 +343,25 @@ the set is logged, the load read as the row's kilograms
 header by `test/wear_set_caption_screen_test.dart`
 `S-31808 192 the caption joins the reading`).
 
+A set always offers its weight row: a set exercise shows two rows, reps
+and weight, whatever its capabilities (`test/wear_bodyweight_load_test.dart`
+group `S-32001 the field keys a set effort offers`). On an exercise without
+`load` (a push-up, an ab wheel) the weight is the added weight, or,
+negative, the band assist down to the wire's -200 kg floor, and a weight
+left at 0 sends no `loadKg` (`S-32002 the dialled weight reaches the event
+and the store; an untouched dial claims no load`, `S-32003 an assisted
+dial logs its negative load, sign kept`, `S-32003 a huge negative dial
+stops at the wire floor`); a planned added weight from the phone starts
+the row (`S-32004 set 1 opens on its row; logging moves to row 2`).
+Holds, runs and rounds are unchanged (the plank and run tests of the same
+group; the round still logs by `test/watch_logging_surfaces_test.dart`
+`S-003 logging a round numbers it and starts the next countdown`). It is
+the Apple wrist's rule (plan 52d), plan 320. The screen draws the rows and
+the Log button like any loaded set's at 800x600, 227 and 192 dp
+(`test/wear_bodyweight_load_screen_test.dart`
+`S-32007 800 a bodyweight set draws the same two rows and the same Log
+button as a loaded one`, and its 227 and 192 twins).
+
 The rest surface names what you just did and what comes next, top to
 bottom: the exercise just done (`Alpha Press · Set 3 done` after a set, the
 name alone for a hold), the rest clock with the calories line under it, and
@@ -649,6 +668,15 @@ checks, run on real hardware:
    location question on a run and the header shows `No distance, location
    permission is off` while the run is on screen, gone on a lift and back on
    the run; on a 192 dp round watch only the first notice line shows
+
+37. (owner) on a real Wear watch paired with a phone: start a workout whose
+   first exercise is a push-up (an exercise without a load); the logging
+   screen shows reps and a weight row; dial +10, log, and the phone shows
+   10 as the set's added weight; dial a negative value and log, and the
+   phone shows it as the band assist; leave the weight at 0 and log, and
+   the phone shows no added weight; a plank still shows its own
+   extra-weight row; on a 192 dp round watch both rows and the Log button
+   are on screen
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with

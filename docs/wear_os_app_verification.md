@@ -141,8 +141,23 @@
   kind default, past the rows the old chain stands), a dialled value
   winning until the set is logged, the values derived on read, the plan
   surviving a restore, the planned values reaching the wire, per-slot
-  plans and dials, and a bodyweight set with a caption and reps but no
-  weight row (S-31801..S-31813).
+  plans and dials, and a bodyweight set with a caption, reps and a weight row
+  from its plan (S-31801..S-31813, S-32008).
+- `test/wear_bodyweight_load_test.dart` — a set effort always offering its
+  weight row, over the engine through the real surfaces: the field keys per
+  slot alone in a session (a push-up and a reps-only free-training slot
+  joining the bench's two rows, a plank keeping its hold and extra weight, a
+  run its distance, a timed slot its duration alone), the dialled weight
+  logged as `loadKg` with a weight left at 0 sending none, the negative
+  assist logged with its sign and a huge dial stopped at the wire's -200 kg
+  floor, a planned bodyweight set starting from its row and advancing to the
+  next, the last logged weight carrying to the next set, and the pound
+  display with the canonical kilograms it was dialled to (S-32001..S-32006).
+- `test/wear_bodyweight_load_screen_test.dart` — the logging screen at
+  800x600, 227 and 192 dp: a bodyweight set draws the same two rows and the
+  same Log button as a loaded set's (the same label counts and the same
+  rects, the Log button inside the view, no exception), and the weight row
+  showing its value and unit (S-32007).
 - `test/wear_set_caption_screen_test.dart` — the logging header at 800x600,
   227 and 192 dp: `Set 2 of 3  ·  130 bpm` joined into one status line, the
   caption alone with no reading, a hold showing the reading alone, a round

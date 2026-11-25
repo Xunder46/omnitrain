@@ -1,6 +1,6 @@
 # Plan 320 — A push-up or an ab wheel rollout has a weight row on the Wear watch, like the Apple watch and the phone (series 310-314 follow-up, found while seeding plan 318)
 
-Status: seeded 2026-11-24, planned as two units: 320a (the state: a set always offers its weight; two tests re-pinned; the new state tests) and 320b (the screen proof at three sizes). One docs split comes first (P0). Base commit: `650818d4`. Analyze baseline: 174 issues, 0 errors (re-measure before building). Owner default taken 2026-11-24 ("Yes please" to plan 320): copy the Apple rule exactly (plans 52c phone, 52d Apple wrist), no wire or phone change.
+Status: built, reviewed and committed 2026-11-24; owner check 37 open. Seeded 2026-11-24, planned as two units: 320a (the state: a set always offers its weight; two tests re-pinned; the new state tests) and 320b (the screen proof at three sizes). One docs split comes first (P0). Base commit: `650818d4`. Analyze baseline: 174 issues, 0 errors (re-measure before building). Owner default taken 2026-11-24 ("Yes please" to plan 320): copy the Apple rule exactly (plans 52c phone, 52d Apple wrist), no wire or phone change.
 
 ## What the audit found
 
@@ -19,7 +19,7 @@ Acceptance: S-32001..S-32008 green and each guard red without its change; `flutt
 | D-32001 | `WatchLoggingState._capabilityFor` (`watch_logging_state.dart` 584-594) stops returning `ExerciseCapability.load` for `WatchMetricKey.weight`: the `case WatchMetricKey.weight:` arm goes, so a set effort offers `reps` and `weight` whatever the capabilities. `distance` keeps its capability. The doc comments of `_metricKeys` ("a bodyweight movement has no load row") and `_capabilityFor` are corrected: a set always offers its weight, as added weight or, negative, assist. Nothing else changes: the payload (`loadKg` when non-zero, the sign kept), the carry-over (`_lastLogged`), the planned-row start (plan 318), the -200 floor, the unit conversion already follow the metric key. | `WatchLoggingState.swift` 602-618; plan 52d D-1 |
 | D-32002 | No wire, phone, Apple or contract change: the wire already carries `loadKg` on any set (plan 52c on the phone, plan 52d on the Apple wrist); the phone-side adoption of a wrist set on an exercise without `load` is unchanged. The label stays the file's `Load` for `weight`; the Apple twin's label is `Load` too (the added weight and the assist are one row). | `phone_entries.dart` 455-478; plan 52c |
 | D-32003 | The kind precedence of `WatchEffortKind.ofSlot` (`ExerciseCapability.load` in `kindPrecedence`, line 71) is untouched: a slot's KIND still comes from its declared kind or its capabilities. A reps-only slot is a set, as before. | `watch_logging_state.dart` 60-95 |
-| D-32004 | Out of scope: the hold's extra-weight row (already offered), a run's rows, any change to what a PR is (`watch_personal_bests.dart` already folds a set with `loadKg > 0` on the weight axis and a set without on the reps axis, as the phone does; a bodyweight set logged with added weight now counts on the weight axis, as on the Apple wrist, plan 52d: a reader test confirms). | `watch_personal_bests.dart` 150-200 |
+| D-32004 | Out of scope: the hold's extra-weight row (already offered), a run's rows, any change to what a PR is (`watch_personal_bests.dart` already folds a set with `loadKg > 0` on the weight axis and a set without on the reps axis, as the phone does; a bodyweight set logged with added weight now counts on the weight axis, as on the Apple wrist, plan 52d: the weight-axis fold of a set with `loadKg > 0` is covered by `test/watch_personal_bests_test.dart` on loaded exercises, and this plan adds no PR test of its own for a bodyweight exercise with added weight; the review noted it as a minor gap). | `watch_personal_bests.dart` 150-200 |
 
 ## Input-reality checklist
 
@@ -42,7 +42,7 @@ Fixtures are unusual: `Push Alpha` (`sx-p`, `ex-p`, capabilities `['reps','sets'
 | S-32003 | `Push Alpha`: dial weight -8 detents, `log()`; then a surface where a huge negative dial is applied | the value is -20.0 and the payload `loadKg` -20.0 (the sign kept); the huge dial stops at -200.0 (the wire floor), asserted against `WireLimits.minLoadKg` | an assist cannot be dialled |
 | S-32004 | `Push Alpha` carrying `plannedSets` rows `{reps: 8, loadKg: 5.0}`, `{reps: 6, loadKg: 7.5}`; log set 1 | before: reps 8, weight 5.0 and caption `Set 1 of 2`; after logging: reps 6, weight 7.5 | the planned added weight has no row to start |
 | S-32005 | `Push Alpha` with no plan: dial weight +4, log; the next set | the next set's weight starts at 10.0 (the last logged) | the carry-over has no row to carry into |
-| S-32006 | `Push Alpha` with `WatchUnitPreferences(weightUnit: 'lbs')`: weight at 10 kg canonical (dialled up through the rows) | the field's canonical `value` is the kilograms it was dialled to, the displayed text is the pounds (`UnitFormatter.fromKilograms`), the unit label `lbs` | the row would not exist, so no unit shows |
+| S-32006 | `Push Alpha` with `WatchUnitPreferences(weightUnit: 'lbs')`: weight dialled +4 detents (a detent is 5 lb) | the displayed text is `20.0`, the unit label `lbs`, and the canonical `value` is 20 lb in kilograms within the dial's own 0.001 grid (the dial rounds to the thousandth) | the row would not exist, so no unit shows |
 | S-32007 | screen: `Push Alpha` and `Bench Alpha` at 800x600, 227x227, 192x192 | both show the same two rows (`Load` text found once each, the reps number found), the Log button inside the view, `tester.takeException()` null, and the bodyweight header and rows fit exactly as the loaded set's do | a second row on a slot that never had one could overflow a small screen |
 | S-32008 | the re-pinned tests: `test/watch_logging_surfaces_test.dart` "S-001 a bodyweight set carries no load at all" and `test/wear_planned_set_values_test.dart` S-31813 | S-001: fields `[reps, weight]`, reps 10, weight 0, and `loadKg` still ABSENT at 0; S-31813: caption `Set 1 of 3`, reps 8, a weight row at 40.0 (R1's load), after one logged set 42.5, the logged payload carries `loadKg` 40.0 | both pin the removed behaviour (no weight row) |
 
@@ -74,15 +74,15 @@ Stale-term sweep (`grep -rIn "no weight row\|no load row\|without a load row\|we
 
 ## Progress
 
-- [ ] P0 docs split
-- [ ] P1 state and re-pinned tests (320a)
-- [ ] Lead verification, mutation pass (320a)
-- [ ] P2 state tests (320a)
-- [ ] P3 screen test (320b)
-- [ ] Lead verification, mutation pass (320b)
-- [ ] P4 docs
-- [ ] Review and commit
-- [ ] Owner check 37 (real Wear watch + phone)
+- [x] P0 docs split
+- [x] P1 state and re-pinned tests (320a)
+- [x] Lead verification, mutation pass (320a)
+- [x] P2 state tests (320a)
+- [x] P3 screen test (320b)
+- [x] Lead verification, mutation pass (320b)
+- [x] P4 docs
+- [x] Review and commit
+- [OWNER] Owner check 37 (real Wear watch + phone)
 
 ## Assumption Log
 
