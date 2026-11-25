@@ -158,6 +158,18 @@
   same Log button as a loaded set's (the same label counts and the same
   rects, the Log button inside the view, no exception), and the weight row
   showing its value and unit (S-32007).
+- `test/wear_alert_timing_log_state_test.dart` — the two notes the wrist
+  writes into its diagnostics log, over the engine with a moved clock: what a
+  `rest_ping` note and a `countdown_alert` note write (the session id and the
+  exact details `boundary=60s elapsed=65s late=5s` and `timer=round
+  late=3000ms`), no throw without a log or with a log whose storage throws on
+  append, and the never-negative lateness (S-32101..S-32103).
+- `test/wear_alert_timing_log_screen_test.dart` — the lines as the screens and
+  the shell write them: one rest line per boundary and none between, a tick
+  after a gap reading its real lateness, the line already written when the
+  ping plays, interval Off writing nothing, one
+  countdown line per ended countdown and not one per tick, and the shell
+  handing its log to the rest surface (S-32104, S-32105).
 - `test/wear_set_caption_screen_test.dart` — the logging header at 800x600,
   227 and 192 dp: `Set 2 of 3  ·  130 bpm` joined into one status line, the
   caption alone with no reading, a hold showing the reading alone, a round

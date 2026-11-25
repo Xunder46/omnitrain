@@ -20,6 +20,7 @@ import '../../core/constants/effort_defaults.dart';
 import '../../core/constants/metric_ids.dart';
 import '../../core/constants/modality_config.dart';
 import '../../core/constants/modality_display.dart';
+import '../../core/services/diagnostics_log.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/unit_formatter.dart';
 import '../sensors/watch_sensor_notice_copy.dart';
@@ -31,6 +32,7 @@ import '../session/watch_timer_math.dart';
 import 'watch_metric_stepping.dart';
 import 'watch_personal_bests.dart';
 import 'watch_rest_labels.dart';
+import 'watch_timer_haptics.dart';
 
 /// The effort kinds a value screen can be, in the protocol's vocabulary. A hold
 /// is a `drill` to the data layer and a `hold` on the wire, which is why both
@@ -183,6 +185,7 @@ class WatchLoggingState {
     WatchSensorRecorder? sensors,
     WatchPersonalBests? bests,
     bool Function()? workoutNotice,
+    DiagnosticsLog? diagnostics,
   }) : _engine = engine,
        _clock = clock ?? _utcNow,
        _newId = idFactory ?? _uuid,
@@ -190,6 +193,7 @@ class WatchLoggingState {
        _unitsProvider = unitsProvider,
        _sensors = sensors,
        _bests = bests,
+       _diagnostics = diagnostics,
        _workoutNotice = workoutNotice ?? _never;
 
   static const Uuid _uuidV4 = Uuid();
@@ -226,6 +230,42 @@ class WatchLoggingState {
   final bool Function() _workoutNotice;
 
   static bool _never() => false;
+
+  /// The wrist's diagnostics log (plan 321, D-32101), when the shell holds one.
+  /// With none, the two notes below do nothing.
+  final DiagnosticsLog? _diagnostics;
+
+  /// Writes one `rest_ping` line for a ping the rest screen is about to play
+  /// (plan 321, D-32102): the multiple of the interval it stands for, the rest's
+  /// elapsed whole seconds as of now, and how late that was. Nothing without a
+  /// log; the log's own `note` never throws.
+  void noteRestPing({required int boundarySeconds}) {
+    final log = _diagnostics;
+    if (log == null) return;
+    final elapsed = restElapsedSeconds() ?? boundarySeconds;
+    log.note(
+      'rest_ping',
+      session: _engine.session?.sessionId,
+      detail:
+          'boundary=${boundarySeconds}s elapsed=${elapsed}s '
+          'late=${elapsed - boundarySeconds}s',
+    );
+  }
+
+  /// Writes one `countdown_alert` line for a countdown tap the logging screen is
+  /// about to play (plan 321, D-32103): the timer's kind and how many whole
+  /// milliseconds after the countdown's completion instant the tap is played,
+  /// never negative.
+  void noteCountdownAlert(WatchTimerMilestone milestone) {
+    final log = _diagnostics;
+    if (log == null) return;
+    final late = _clock().difference(milestone.at).inMilliseconds;
+    log.note(
+      'countdown_alert',
+      session: _engine.session?.sessionId,
+      detail: 'timer=${milestone.kind} late=${late < 0 ? 0 : late}ms',
+    );
+  }
 
   /// How long the "New PR" banner stays up (plan 289, D-28901); the banner's
   /// copy class reads the same number.

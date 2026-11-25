@@ -1,6 +1,6 @@
 # Plan 321 — The Wear wrist writes down when its rest pings and countdown taps fire, so a wrist-down test can show whether they are on time (series 310-314 follow-up, audit item 6, measuring half)
 
-Status: seeded 2026-11-24, one unit (321, built in two runs: the state and screen wiring, then the proof). Base commit: `cc13b12a`. Analyze baseline: 174 issues, 0 errors (re-measure before building). Owner default taken 2026-11-24 ("Let's go with 6?"): measure before fixing. This plan builds ONLY the measurement; what to build next depends on what the owner's watch log shows (D-32106).
+Status: built, reviewed (APPROVE) and committed 2026-11-24 (seeded the same day), one unit (321, built in two runs: the state and screen wiring, then the proof). Base commit: `cc13b12a`. Analyze baseline: 174 issues, 0 errors (re-measure before building). Owner default taken 2026-11-24 ("Let's go with 6?"): measure before fixing. This plan builds ONLY the measurement; what to build next depends on what the owner's watch log shows (D-32106).
 
 ## What the audit found
 
@@ -70,11 +70,11 @@ Stale-term sweep (`grep -rIn "rest_ping\|countdown_alert" docs | grep -v "docs/p
 
 ## Progress
 
-- [ ] P1 state, screens, shell and state tests
-- [ ] Lead verification, mutation pass
-- [ ] P2 screen and shell tests
-- [ ] P3 docs
-- [ ] Review and commit
+- [x] P1 state, screens, shell and state tests
+- [x] Lead verification, mutation pass
+- [x] P2 screen and shell tests
+- [x] P3 docs
+- [x] Review and commit
 - [ ] Owner check 38 (real Wear watch, APK reinstalled): then decide the next plan from the log (D-32106)
 
 ## Assumption Log

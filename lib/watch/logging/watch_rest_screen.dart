@@ -81,12 +81,23 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
   /// rule owns whether this second is one the interval names — it is a tap of
   /// its own, never a countdown that ended (D-251).
   void _pingIfOwed() {
+    final elapsed = widget.state.restElapsedSeconds();
+    final interval = widget.state.units.restPingSeconds;
     final owed = _ping.isOwed(
       restId: widget.state.timerFor(WatchTimerKind.rest)?.recordId,
-      elapsed: widget.state.restElapsedSeconds(),
-      interval: widget.state.units.restPingSeconds,
+      elapsed: elapsed,
+      interval: interval,
     );
-    if (owed) widget.haptics.playRestPing();
+    if (!owed) return;
+    // The line is written before the tap, so a tap that never arrives still
+    // leaves the line (plan 321, D-32102). The rule is owed only with a running
+    // rest and an interval above 0, so both are set here.
+    if (elapsed != null && interval > 0) {
+      widget.state.noteRestPing(
+        boundarySeconds: (elapsed ~/ interval) * interval,
+      );
+    }
+    widget.haptics.playRestPing();
   }
 
   @override

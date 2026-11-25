@@ -132,6 +132,7 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
 
   void _refresh() {
     for (final milestone in _haptics.poll(widget.state.now())) {
+      widget.state.noteCountdownAlert(milestone);
       widget.haptics.play(milestone);
     }
     if (mounted) setState(() {});

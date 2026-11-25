@@ -144,6 +144,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     bests: widget.bests,
     sensors: widget.sensors?.recorder,
     workoutNotice: () => widget.sensors?.workoutOpenFailed ?? false,
+    diagnostics: widget.diagnostics,
   );
 
   late final WatchMenuState _menu = WatchMenuState(
