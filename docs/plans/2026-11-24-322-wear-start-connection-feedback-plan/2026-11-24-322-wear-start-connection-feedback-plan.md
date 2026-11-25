@@ -1,6 +1,6 @@
 # Plan 322 — The Wear Start screen says whether the phone is connected, shows a sync in progress or unanswered, and says how many entries wait for the phone (series 310-314 follow-up, audit item 7)
 
-Status: seeded 2026-11-24, three units built serially (322a connection line, 322b sync in progress, 322c entries waiting); one plan, one docs pass at the end. Base commit: `dfb2c412`. Analyze baseline: 174 issues, 0 errors (re-measure before each unit). Owner default taken 2026-11-24 ("ok let's continue", after item 6): copy the Apple wrist's rules and words (plans 51d, 55, 60 and the Apple status line), no wire change.
+Status: built, reviewed and committed 2026-11-25 (seeded 2026-11-24), three units built serially (322a connection line, 322b sync in progress, 322c entries waiting); one plan, one docs pass at the end. Base commit: `dfb2c412`. Analyze baseline: 174 issues, 0 errors (re-measure before each unit). Owner default taken 2026-11-24 ("ok let's continue", after item 6): copy the Apple wrist's rules and words (plans 51d, 55, 60 and the Apple status line), no wire change.
 
 ## What the audit found
 
@@ -86,13 +86,13 @@ Stale-term sweep (`grep -rIn "Phone connected\|Phone not reachable\|waiting for 
 
 ## Progress
 
-- [ ] 322a P1 transport, status line, state tests
-- [ ] 322a P2 screen tests; mutation pass; docs of 322a deferred to P3
-- [ ] 322b P1 progress port, orchestrator, spinner, no-answer line
-- [ ] 322b P2 screen and shell tests; mutation pass
-- [ ] 322c P1 notice function, engine getter, line, deadline timer
-- [ ] 322c P2 shell tests; mutation pass
-- [ ] P3 docs, review, full suite, commit
+- [x] 322a P1 transport, status line, state tests
+- [x] 322a P2 screen tests; mutation pass; docs of 322a deferred to P3
+- [x] 322b P1 progress port, orchestrator, spinner, no-answer line
+- [x] 322b P2 screen and shell tests; mutation pass
+- [x] 322c P1 notice function, engine getter, line, deadline timer
+- [x] 322c P2 shell tests; mutation pass
+- [x] P3 docs, review, full suite, commit
 - [ ] Owner check 39 (real Wear watch and phone, APK reinstalled)
 
 ## Assumption Log

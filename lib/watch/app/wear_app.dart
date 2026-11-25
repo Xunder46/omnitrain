@@ -448,6 +448,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   void _followSync() {
     _syncWatch?.cancel();
     _syncWatch = null;
+    if (!mounted) return;
     final progress = widget.orchestrator.progress;
     _isSyncing = progress.isActive();
     if (!_isSyncing) return;

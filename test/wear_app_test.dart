@@ -29,11 +29,17 @@ import 'package:omnitrain/watch/start/watch_exercise_picker.dart';
 import 'package:omnitrain/watch/start/watch_session_start_paths.dart';
 import 'package:omnitrain/watch/start/watch_start_screen.dart';
 import 'package:omnitrain/watch/start/watch_sync_orchestrator.dart';
+import 'package:omnitrain/watch/start/watch_sync_progress.dart';
 
 const MethodChannel _methods = MethodChannel('omnitrain/watch_link/methods');
 const EventChannel _events = EventChannel('omnitrain/watch_link/events');
 
 final List<MethodCall> _calls = <MethodCall>[];
+
+/// The clock the orchestrator's sync window reads (plan 322): the launch
+/// catch-up opens a window and the Start screen shows a `Syncing…` row until it
+/// ends, so the helper below moves this clock past the 20 s cap.
+DateTime _syncNow = DateTime.utc(2026, 11, 25, 9);
 
 TestDefaultBinaryMessenger get _messenger =>
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -52,6 +58,7 @@ class _Harness {
       paths: paths,
       engine: engine,
       nutrition: nutrition,
+      progress: WatchSyncProgress(clock: () => _syncNow),
     );
   }
 
@@ -77,6 +84,10 @@ Future<void> _open(WidgetTester tester, _Harness harness) async {
   for (var i = 0; i < 8; i++) {
     await tester.pump();
   }
+  // The launch catch-up's sync window (plan 322b): let it end, so the Start
+  // screen shows its Sync button and no spinner keeps `pumpAndSettle` busy.
+  _syncNow = _syncNow.add(const Duration(seconds: 25));
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 void main() {

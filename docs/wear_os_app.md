@@ -690,6 +690,19 @@ checks, run on real hardware:
    Do the same once with a round countdown (a sports exercise) for the
    `countdown_alert` lines.
 
+39. (owner) on a real Wear watch paired with a phone: with the APK
+   reinstalled, open the app with the phone near: the Start list ends with
+   `Phone connected`; turn the phone's Bluetooth off: the line becomes
+   `Phone not reachable` within a few seconds (write down how long; if it
+   never changes, that is a finding, the platform may not report it); tap
+   Sync with the phone's OmniTrain app closed: `Syncing…` replaces the
+   button, and after about 20 seconds the button returns with `No answer
+   from your phone. Open OmniTrain on it and try again.`; turn Bluetooth
+   back on and tap Sync: the spinner ends within a few seconds of the
+   routines arriving and the sentence is gone; log a set and finish the
+   workout with the phone away: Start shows `N entries waiting for your
+   phone` at once; bring the phone back and let it sync: the line goes away.
+
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with
 > the source, the source wins.

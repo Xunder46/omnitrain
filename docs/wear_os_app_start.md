@@ -97,5 +97,82 @@ of [The Wear OS App](wear_os_app.md); S-31510). Not built:
 a modality for a free planned
 workout, a Free-training button.
 
+## Connection feedback on the Start screen
+
+The Start screen says whether the phone is connected with one status line —
+`Phone connected` or `Phone not reachable` — shown only once the platform has
+answered, because a failed read leaves the answer unknown and unknown is silent
+(S-32201 `test/wear_phone_reachability_test.dart`: `a fresh transport is
+unknown`, `a failed read leaves it unknown`, `the first answer is news even
+when it is false`; the two sentences S-32202, `unknown says nothing, an answer
+says the Apple words`). The transport's reachability is three-state — unknown
+until the first successful read or event, then the answer — and the shell
+redraws the Start screen on a change rather than on a once-a-second ticker: an
+idle Start screen keeps `isTicking` false (S-32201 `an event flips it and a
+repeat is silent`, `a state event carries the answer too, and a repeat is
+silent`; shell S-32202 `test/wear_start_connection_shell_test.dart`: `a cold
+start that has heard nothing says nothing`, `the first answer shows its line`,
+`a change redraws the idle Start screen, no ticker`; the plan 281 ticker rule,
+`test/wear_start_screen_compact_test.dart` and the `isTicking` readers).
+
+While a sync waits for the phone's replies,
+a `Syncing…` row in place of the Sync button carries a small progress mark;
+the wait ends once the routines have arrived and the replies were quiet for
+2 s, or at a 20 s cap
+(S-32203/S-32204 `test/wear_sync_progress_test.dart`: `a routines reply alone
+ends the sync two seconds later (S-8502)`, `a sync with no reply at all ends
+at the cap (S-8504)`, `catchUp begins the window only when the phone is
+reachable`; the row itself S-32205 `test/wear_start_connection_screen_test.dart`,
+group `S-32205 the Syncing row and the no-answer line (plan 322b)`). A launch
+catch-up opens the same window, so the row shows for it too (shell S-32206: `a
+launch catch-up never says no answer`); a resume catch-up runs the same
+`catchUp` path (by code identity; no test drives a resume). After a manual Sync that got no reply of any kind — the cap
+ran out without the routines — the screen says `No answer from your phone.
+Open OmniTrain on it and try again.`; any sync reply clears it, and a new Sync
+clears it at once (progress `endedWithoutAnswer: true only after the cap with
+no routines`; shell S-32206: `a Sync with no reply: spinner, then the
+no-answer line`, `a reply ends the wait and no line is shown`, `any reply
+clears the no-answer line`, `a new Sync clears the line at once`). The 500 ms
+tick that drives the row runs only while a sync waits, so an idle Start screen
+still runs no timer (shell S-32206: `the sync tick runs only while a sync
+waits`, `the idle surface runs no ticker once the window ends`).
+
+The wrist also counts the entries waiting for your phone:
+`N entries waiting for your phone` (`1 entry waiting for your phone`), shown
+at once when the phone is not reachable, otherwise only when the oldest logged
+entry has waited 90 s; a rest window is neither counted nor aged, and the
+workout's own end is an observation like a set and waits the same way until
+the phone receipts it, as on the Apple wrist (S-32207
+`test/wear_sync_notice_test.dart`: `an unreachable phone is told at once, with
+the count`, `the exact grace boundary shows, a second short of it does not`,
+`a pending list holding only a rest window says nothing`, `a rest window
+beside one set is not counted among the waiting entries`, `a rest window older
+than the set does not move the deadline`; the engine's rows, group `S-32207
+the engine counts the unconfirmed`, `lib/watch/session/
+watch_session_engine.dart` `unconfirmedObservations`). One one-shot timer is
+set for the 90 s instant, re-armed when the pending set or the reachability
+can change, never a periodic ticker (deadline rule `the deadline is the oldest
+recordedAt plus the grace`; shell S-32208: `a reachable phone waits out the
+grace first`, `a reachability change re-arms the grace timer`, `a frame
+arrival re-arms the grace timer`, `the receipt for the set clears the line`).
+
+The three lines — status, problem, waiting — are ordinary text items at the
+END of the scrolling list in both the roomy and the compact layouts, so the
+pinned buttons of the roomy layout do not grow (screen S-32202: `300dp the
+status line is the last list item of the roomy layout`, `192dp status line
+plus Sync, Log food, Diagnostics and the phone hint; the line is above the
+hint and Sync still taps`; S-32205: `everything at once, 192dp, no overflow`;
+S-32208: `300dp the line reads the count and sits after the problem line`,
+`192dp the line fits with everything at once`,
+`test/wear_start_connection_screen_test.dart`).
+
+The words are the Apple wrist's, copied verbatim (plan 322; the rules are the
+Apple plans' — the 90 s grace and the rest-window rule from plan 51d, the
+quiet-2 s / cap-20 s window from plan 55, the no-answer sentence from plan 60).
+What is NOT built here: the same notice on the exercise menu, the
+`Phone link unavailable` message, and the owner check on a real watch —
+whether a real Wear watch reports the phone going away within seconds is
+[check 39](wear_os_app.md).
+
 > **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-23. If a claim here disagrees with
 > the source, the source wins.

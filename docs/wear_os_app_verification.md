@@ -238,6 +238,30 @@
   target itself.
 - `test/watch_transport_test.dart` — the phone's side, including the platform
   choice that now includes Android.
+- `test/wear_phone_reachability_test.dart` — the transport's three
+  reachability states, the failed read leaving it unknown, an event and a
+  state event both carrying the answer, repeats silent, the first false
+  answer still news (S-32201), and the two status sentences (S-32202).
+- `test/wear_start_connection_shell_test.dart` — the shell's Start surface:
+  the status line follows the platform, the Syncing row and the no-answer
+  line over a moving clock, a reply clearing the line, a catch-up never
+  saying no answer, the entries-waiting line at once / after 90 s / cleared
+  by a receipt, the grace timers re-armed from boot, on a frame and on a
+  reachability change, and no idle ticker (S-32202, S-32206, S-32208,
+  S-32209).
+- `test/wear_sync_progress_test.dart` — the sync window's arithmetic ported
+  from the Apple suite with an injected clock, and the orchestrator feeding
+  it, including a throwing handler still noting the arrival (S-32203,
+  S-32204).
+- `test/wear_sync_notice_test.dart` — the entries-waiting rule: nothing
+  pending, the unreachable phone at once, the 89 s / 90 s grace edge, rest
+  windows neither counted nor aged, the one-shot deadline (the oldest
+  `recordedAt` plus the grace), and the engine's `unconfirmedObservations`
+  getter (S-32207).
+- `test/wear_start_connection_screen_test.dart` — the Start screen's three
+  lines and the Syncing row at 300 and 192 dp: no overflow, the
+  lines reachable by scrolling, the order status → problem → waiting, and
+  the row replacing the Sync button (S-32202, S-32205, S-32208 screen).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

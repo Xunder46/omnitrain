@@ -446,6 +446,34 @@ void main() {
       },
     );
 
+    test('S-32207 a just-finished workout counts its own end as an entry until '
+        'the phone receipts it', () async {
+      final surface = await startSession();
+      await surface.log();
+      await engine.finishSession();
+
+      final waiting = engine.unconfirmedObservations;
+      expect(
+        waiting.map((row) => row.kind),
+        contains(WatchObservationKind.sessionEnd),
+        reason: 'S-32207 the end of the workout is an observation like a set',
+      );
+      final logged = waiting
+          .where((row) => row.kind != WatchObservationKind.rest)
+          .length;
+      expect(logged, 2, reason: 'one set and the workout end');
+
+      expect(
+        deriveSyncNotice(
+          pending: waiting,
+          reachability: WatchPhoneReachability.unreachable,
+          now: clock.now,
+        ),
+        '2 entries waiting for your phone',
+        reason: 'S-32207 Apple parity: the end counts, rest windows do not',
+      );
+    });
+
     test('S-32207 rows of a second session are included too', () async {
       final surface = await startSession();
       await surface.log();
