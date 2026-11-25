@@ -1,6 +1,6 @@
 # Plan 325 — An Android phone says `Watch app not installed` when the Wear watch is there but has no OmniTrain app (audit item 9 follow-up, found by plan 324)
 
-Status: seeded 2026-11-25, not built. Base commit: `059664b4`. Analyze baseline: 174 issues, 0 errors (re-measure before the build). Owner default taken 2026-11-25 ("Seed it"): fix the status the Android phone reports; sending behaviour is not touched.
+Status: built, reviewed (one Blocker, a false test-header claim, fixed) 2026-11-25; the Kotlin was NOT compiled here (no Android SDK on this Mac, the two APK builds exited 1 on `No Android SDK found`). Base commit: `059664b4`. Analyze baseline: 174 issues, 0 errors (re-measure before the build). Owner default taken 2026-11-25 ("Seed it"): fix the status the Android phone reports; sending behaviour is not touched.
 
 ## What the audit found
 
@@ -50,7 +50,7 @@ Fixtures: the plugin source as text, read as `test/wear_os_config_test.dart` rea
 | ID | Fixture | Expect | Fails without the change because |
 |---|---|---|---|
 | S-32501 | the plugin source: the `statusMap` function body; the `applyNodes` function body; the `applyCapability` function; the `resolvePeer` function; the capability listener lambda; the `connectedPeers` function | `statusMap` contains the exact statements `"paired" to (peerNodeId != null),` and `"appInstalled" to peerHasApp,` and no longer `"appInstalled" to (peerNodeId != null),`; `applyNodes` contains `peerHasApp = peerNodeId != null && !appMissing`; `applyCapability` contains `connectedPeers(appMissing = true)` in its empty branch and `applyNodes(nodes)` in the other; `resolvePeer` calls `applyCapability(info.nodes)` on success and `connectedPeers(appMissing = false)` on failure; the capability listener calls `applyCapability(info.nodes)`; `connectedPeers` takes `appMissing: Boolean` and passes it on | `appInstalled` is the same expression as `paired` |
-| S-32502 | the same text: the status `reachable` and the send gate | `"reachable" to (peerNodeId != null && peerNearby),` is unchanged and `sendMessage` still gates on `peerNearby` (the whole statement that begins `if (nodeId == null` and ends `!peerNearby) {`) (a guard against the fix being "fixed" into a send change) | it goes red only when the change is widened into a send change (the mutants that put `peerHasApp` into `reachable` or the send gate fail it, because nothing else pins those two statements); on the intended change it passes before and after, by design (D-32501) |
+| S-32502 | the same text: the status `reachable` and the send gate | `"reachable" to (peerNodeId != null && peerNearby),` is unchanged and `sendMessage` still gates on `peerNearby` (the whole statement that begins `if (nodeId == null` and ends `!peerNearby) {`) (a guard against the fix being "fixed" into a send change) | it goes red only when the change is widened into a send change (the mutants that put `peerHasApp` into `reachable` or the send gate fail it, because nothing else pins those two statements); on the intended change most of its guards pass before and after, by design (D-32501); the one exception is the count of `peerHasApp` inside `statusMap`, which is 0 on the base and 1 after |
 | S-32503 | `WatchLinkState` over a source that says `paired: true, appInstalled: false, reachable: true` (the exact shape the fixed plugin now sends for a connected watch without the app) | `phase == WatchLinkPhase.appNotInstalled` and `statusLabel == 'Watch app not installed'` | it goes red only if the Dart ranking regresses (a premise pin, because the Dart side already ranks `appNotInstalled` above `reachable`, so it passes before and after the plugin change and would hide the Android fix if it broke) |
 
 Readers of the changed code: `test/wear_os_config_test.dart`, `test/watch_link_start_up_read_test.dart` and `test/wear_diagnostics_send_test.dart` (they read the plugin source: re-run all three), `test/wear_queue_newest_test.dart`, `test/watch_link_state_test.dart`, `test/settings_watch_status_test.dart`. Grep `S-3250` and `D-3250` in `test`, `docs`, `watch`, `lib`, `packages` before numbering: empty on 2026-11-25.
@@ -80,9 +80,11 @@ Stale-term sweep (`grep -rIn "peer node with our capability\|reads .Not paired.\
 
 ## Progress
 
-- [ ] P1 Kotlin change, source guards, the Dart premise case
-- [ ] P1b both APK builds, mutation pass
-- [ ] P2 docs, review, full suite, commit
+- [x] P1 Kotlin change, source guards, the Dart premise case (9 guard tests + S-32503; five-file reader set +76)
+- [ ] P1b both APK builds: NOT RUN, no Android SDK (owner or a machine with the SDK runs `flutter build apk --debug --flavor phone`)
+- [x] P1b mutation pass: 12 of 12 mutants killed
+- [x] P2 docs, review
+- [ ] full suite, commit
 - [ ] Owner check 42 (a real Android phone, a Wear watch connected without the OmniTrain app, then with it)
 
 ## Assumption Log

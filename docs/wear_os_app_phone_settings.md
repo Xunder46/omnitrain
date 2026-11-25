@@ -276,9 +276,30 @@ and diagnostics tests pin the iPhone wording by building their link state
 with `platform: TargetPlatform.iOS` (`test/settings_watch_status_test.dart`,
 `test/settings_diagnostics_test.dart`).
 
-Not built, recorded: on Android the plugin reports `paired` and `appInstalled`
-both as "a peer node with our capability exists", so a Wear watch without the
-OmniTrain app reads `Not paired`, never `Watch app not installed`.
+On Android the plugin reports `appInstalled` from whether the OmniTrain capability named the peer
+(`omnitrain_wear`, declared by the watch app), or keeps the old assumption
+when the capability lookup could not be answered.
+When the lookup succeeded and named nobody while a watch is connected, the
+plugin reports `paired` true and `appInstalled` false, so Settings reads
+`Watch app not installed`. Which situation each status covers:
+
+| Situation | Settings shows |
+|---|---|
+| watch near, OmniTrain app installed | `Connected` |
+| watch out of range, app installed | `Not reachable` |
+| watch near, connected, no OmniTrain app | `Watch app not installed` |
+| watch away or off, no app | `Not paired` (a platform limit: with no capability and no connection the data layer cannot see the watch) |
+
+Right after the watch app is installed the row may say `Watch app not
+installed` for a few seconds until the capability arrives, then corrects
+itself. Sending frames is unchanged: a connected watch that predates the
+capability still receives them. Pinned by
+`test/android_link_status_source_test.dart` (S-32501 guards the exact Kotlin
+statements as source text, S-32502 guards that `reachable` and the send gate
+are unchanged) and `test/watch_link_state_test.dart` S-32503 (paired +
+reachable + no app reads `appNotInstalled`). No test here compiles or runs
+the Kotlin (no Android SDK on this machine); owner check 42 below shows it
+on a device.
 
 41. (owner) on an Android phone with a paired Wear OS watch and the app
     reinstalled: open Settings: the section under WORKOUT is titled
@@ -287,6 +308,14 @@ OmniTrain app reads `Not paired`, never `Watch app not installed`.
     turn the watch's Bluetooth off: the status becomes `Not reachable`; on a
     phone with no paired watch the section reads `Not paired`. No word
     `Apple` appears anywhere in Settings.
+42. (owner) on an Android phone with a Wear watch connected that does NOT
+    have the OmniTrain app: open Settings: the watch row's status reads
+    `Watch app not installed`, not `Connected`. Install the Wear app on the
+    watch: within a few seconds the status becomes `Connected` (watch near)
+    and a rest ping or a started workout reaches the watch. Uninstall it
+    again: the status returns to `Watch app not installed`. Then, on the
+    phone's first run after this build, confirm the app builds and runs (the
+    Kotlin change was never compiled in the build environment).
 
 > **Doc freshness** — Derived from `lib/watch/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.

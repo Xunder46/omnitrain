@@ -269,6 +269,12 @@
   source guard that the rest screen carries no live region.
 - `test/wear_spoken_text_test.dart` — the three spoken-text helpers: the rest
   duration in words, `Rating n of 5`, and the page count.
+- `test/android_link_status_source_test.dart` — the Android plugin's status
+  mapping, read as source text: `appInstalled` follows the capability flag,
+  `reachable` and the send gate are unchanged; the Kotlin itself is not
+  compiled by any test.
+- `test/watch_link_state_test.dart` (S-32503) — a paired, reachable watch
+  without the app reads `Watch app not installed`.
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

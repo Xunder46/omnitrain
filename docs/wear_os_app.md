@@ -716,8 +716,8 @@ checks, run on real hardware:
    as a heading; open Nutrition and choose a food: its row reads the name and
    the kilocalories and says selected.
 
-41. (owner) on an Android phone with a paired Wear OS watch: see [the Settings watch row](wear_os_app_phone_settings.md).
+41. and 42. (owner) on an Android phone with a paired Wear OS watch: see [the Settings watch row](wear_os_app_phone_settings.md).
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
-> `packages/omnitrain_watch_link/` on 2026-11-23. If a claim here disagrees with
+> `packages/omnitrain_watch_link/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.
