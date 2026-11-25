@@ -145,6 +145,15 @@ class OmniTrainWatchLinkPlugin :
     private var peerNodeId: String? = null
     private var peerNearby = false
 
+    /**
+     * Whether the peer has the OmniTrain app. True when the peer was found
+     * through our capability, or when the capability lookup could not be
+     * answered (nothing is known, so the old assumption stands); false only when
+     * the lookup succeeded and named nobody while a connected node exists
+     * (plan 325).
+     */
+    private var peerHasApp = false
+
     /** The last reachability reported, so a repeat is not reported again. */
     private var lastReachable: Boolean? = null
 
@@ -204,7 +213,7 @@ class OmniTrainWatchLinkPlugin :
         dataListener = data
 
         val capability = CapabilityClient.OnCapabilityChangedListener { info ->
-            applyNodes(info.nodes)
+            applyCapability(info.nodes)
         }
         capabilityClient?.addListener(capability, peerCapability())
         capabilityListener = capability
@@ -240,12 +249,13 @@ class OmniTrainWatchLinkPlugin :
      * is: a peer that has declared our capability is **paired** (an install
      * declares it, so this needs no launch from the other device), and a peer
      * that is also `isNearby` is **reachable**, which is the state a message can
-     * actually be carried in. `appInstalled` is the capability's own meaning.
+     * actually be carried in. `appInstalled` is true only when the peer was
+     * found through the capability (plan 325).
      */
     private fun statusMap(): Map<String, Any?> = mapOf(
         "supported" to supported,
         "paired" to (peerNodeId != null),
-        "appInstalled" to (peerNodeId != null),
+        "appInstalled" to peerHasApp,
         "activated" to supported,
         "reachable" to (peerNodeId != null && peerNearby),
     )
@@ -267,27 +277,35 @@ class OmniTrainWatchLinkPlugin :
     private fun resolvePeer() {
         val client = capabilityClient ?: return
         client.getCapability(peerCapability(), CapabilityClient.FILTER_ALL)
-            .addOnSuccessListener { info ->
-                if (info.nodes.isEmpty()) {
-                    connectedPeers()
-                } else {
-                    applyNodes(info.nodes)
-                }
-            }
-            .addOnFailureListener { connectedPeers() }
+            .addOnSuccessListener { info -> applyCapability(info.nodes) }
+            .addOnFailureListener { connectedPeers(appMissing = false) }
     }
 
-    private fun connectedPeers() {
+    /**
+     * The capability named these peers. None named is the fallback for an
+     * install that predates the capability: any connected node is still the
+     * peer for sending, but it has not declared the app (plan 325).
+     */
+    private fun applyCapability(nodes: Set<Node>) {
+        if (nodes.isEmpty()) {
+            connectedPeers(appMissing = true)
+        } else {
+            applyNodes(nodes)
+        }
+    }
+
+    private fun connectedPeers(appMissing: Boolean) {
         nodeClient?.connectedNodes
-            ?.addOnSuccessListener { nodes -> applyNodes(nodes.toSet()) }
+            ?.addOnSuccessListener { nodes -> applyNodes(nodes.toSet(), appMissing) }
             ?.addOnFailureListener { applyNodes(emptySet()) }
     }
 
-    private fun applyNodes(nodes: Set<Node>) {
+    private fun applyNodes(nodes: Set<Node>, appMissing: Boolean = false) {
         main.post {
             val nearby = nodes.firstOrNull { it.isNearby } ?: nodes.firstOrNull()
             peerNodeId = nearby?.id
             peerNearby = nearby?.isNearby == true
+            peerHasApp = peerNodeId != null && !appMissing
             reportReachability(peerNodeId != null && peerNearby)
             emitState()
         }
