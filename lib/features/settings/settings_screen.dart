@@ -40,7 +40,7 @@ class SettingsScreen extends StatefulWidget {
   final double? userHeightCm; // For testing - directly pass height value
   final AppVersionInfo appVersionInfo;
 
-  /// Where the watch stands, for the APPLE WATCH row (47c D-4). Null without a
+  /// Where the watch stands, for the watch status row (47c D-4). Null without a
   /// watch graph, and the section is absent.
   final WatchLinkState? watchLinkState;
 
@@ -174,7 +174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _WorkoutSection(settingsState: widget.settingsState),
                   const SizedBox(height: 24),
                   if (widget.watchLinkState != null) ...[
-                    const OmniCardHeader(title: 'APPLE WATCH'),
+                    OmniCardHeader(title: widget.watchLinkState!.sectionTitle),
                     _WatchSection(state: widget.watchLinkState!),
                     if (widget.diagnostics != null) ...[
                       const SizedBox(height: 12),
@@ -1022,7 +1022,7 @@ class _HealthDeniedNotice extends StatelessWidget {
   }
 }
 
-// ── APPLE WATCH ───────────────────────────────────────────────────────────
+// ── WATCH STATUS ──────────────────────────────────────────────────────────
 
 /// The one read-only row: where the watch stands, and when the phone last
 /// heard from it (plan 47c D-4). Refreshed on open, so a pairing change made
@@ -1054,7 +1054,7 @@ class _WatchSectionState extends State<_WatchSection> {
         builder: (context, _) {
           final connected = widget.state.phase == WatchLinkPhase.connected;
           return _SettingsRow(
-            label: 'Apple Watch',
+            label: widget.state.wristName,
             subtitle: widget.state.lastSyncedLabel(DateTime.now()),
             trailing: Text(
               widget.state.statusLabel,

@@ -274,7 +274,11 @@ Future<SettingsState> _makeSettings() async {
 Future<WatchLinkState> _makeWatchLink() async {
   final repo = MockWorkoutRepository();
   await repo.initialize();
-  final state = WatchLinkState(source: _Source(), repository: repo);
+  final state = WatchLinkState(
+    source: _Source(),
+    repository: repo,
+    platform: TargetPlatform.iOS,
+  );
   await state.initialize();
   return state;
 }

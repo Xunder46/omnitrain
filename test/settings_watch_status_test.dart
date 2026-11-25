@@ -119,7 +119,11 @@ void main() {
     WatchLinkInfo info = _connected,
   }) async {
     source.infoValue = info;
-    final state = WatchLinkState(source: source, repository: repository);
+    final state = WatchLinkState(
+      source: source,
+      repository: repository,
+      platform: TargetPlatform.iOS,
+    );
     await state.initialize();
     return state;
   }
