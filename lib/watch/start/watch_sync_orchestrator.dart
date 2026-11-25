@@ -21,6 +21,7 @@ import '../nutrition/watch_water_state.dart';
 import '../session/watch_session_engine.dart';
 import 'watch_phone_preferences.dart';
 import 'watch_session_start_paths.dart';
+import 'watch_sync_progress.dart';
 
 /// What the orchestrator needs from whatever carries messages between the two
 /// devices (WatchConnectivity, the Wear OS data layer, or a test double).
@@ -51,13 +52,15 @@ class WatchSyncOrchestrator {
     WatchPhonePreferences? preferences,
     WatchPersonalBests? bests,
     WatchWaterState? water,
+    WatchSyncProgress? progress,
   }) : _transport = transport,
        _paths = paths,
        _engine = engine,
        _nutrition = nutrition,
        _preferences = preferences,
        _bests = bests,
-       _water = water;
+       _water = water,
+       progress = progress ?? WatchSyncProgress();
 
   final WatchSyncTransport _transport;
   final WatchSessionStartPaths _paths;
@@ -82,6 +85,10 @@ class WatchSyncOrchestrator {
   /// Whether a catch-up is already running: a trigger that arrives while one
   /// does is dropped, never queued (D-183).
   bool _catchUpRunning = false;
+
+  /// The sync window the Start screen's Syncing row follows (plan 322, D-32205):
+  /// begun by [sync], fed by every arrival [receive] sees.
+  final WatchSyncProgress progress;
 
   /// D-183: catches the watch up when the app becomes active and the phone is
   /// reachable; a trigger while one runs is dropped.
@@ -109,6 +116,9 @@ class WatchSyncOrchestrator {
   /// and hands over its own when it has one, which is the exchange the protocol
   /// asks of both devices on connect.
   Future<void> sync({bool reconnect = false}) async {
+    // The window opens before the first await, so a caller that checks right
+    // after calling this sees it.
+    progress.begin();
     _paths.phoneReachable = _transport.isPhoneReachable;
     await _transport.requestRoutines(since: reconnect ? _paths.syncedAt : null);
     await _sendOwedObservations();
@@ -148,6 +158,18 @@ class WatchSyncOrchestrator {
     await answerSnapshotRequest();
   }
 
+  /// Handles one arriving message and notes it in the sync window, in a
+  /// `finally` so a handler that throws cannot skip the note (plan 322,
+  /// D-32205).
+  Future<bool> receive(Map<String, Object?> envelope) async {
+    try {
+      return await _handle(envelope);
+    } finally {
+      final type = envelope['type'];
+      if (type is String) progress.noteArrival(type);
+    }
+  }
+
   /// Routes an arriving message to whoever owns it.
   ///
   /// Returns what the message changed, or false when the watch has no use for
@@ -157,7 +179,7 @@ class WatchSyncOrchestrator {
   /// the watch's snapshot so it converges from what the wrist actually holds
   /// (PROTOCOL.md, "Versioning policy"). The refusal is still reported, because
   /// a caller needs to know its session was not advanced.
-  Future<bool> receive(Map<String, Object?> envelope) async {
+  Future<bool> _handle(Map<String, Object?> envelope) async {
     switch (envelope['type']) {
       case 'routines_down':
         final result = await _paths.applyRoutinesDown(envelope);

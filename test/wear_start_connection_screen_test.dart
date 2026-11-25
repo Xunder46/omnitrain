@@ -47,6 +47,8 @@ Future<_Taps> _open(
   int routines = 4,
   bool everything = true,
   WatchPhoneStatus? phoneStatus,
+  bool isSyncing = false,
+  String? phoneProblem,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = Size(side, side);
@@ -68,6 +70,8 @@ Future<_Taps> _open(
         onOpenNutrition: () => taps.nutrition++,
         onOpenDiagnostics: everything ? () => taps.diagnostics++ : null,
         phoneStatus: phoneStatus,
+        isSyncing: isSyncing,
+        phoneProblem: phoneProblem,
       ),
     ),
   );
@@ -214,4 +218,131 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('S-32205 the Syncing row and the no-answer line (plan 322b)', () {
+    testWidgets('S-32205 300dp syncing replaces the Sync button', (
+      tester,
+    ) async {
+      await _open(tester, 300, routines: 2, isSyncing: true);
+
+      final row = find.byKey(WatchStartScreen.syncingKey);
+      expect(row, findsOneWidget);
+      expect(find.text(WatchStartConnectionCopy.syncingLabel), findsOneWidget);
+      expect(
+        find.text(WatchStartScreen.syncLabel),
+        findsNothing,
+        reason: 'the row takes the button’s place',
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+        reason: 'the row carries its own spinner',
+      );
+      expect(tester.takeException(), isNull);
+
+      final taps = await _open(tester, 300, routines: 2);
+      expect(find.byKey(WatchStartScreen.syncingKey), findsNothing);
+      await _reveal(tester, _button(WatchStartScreen.syncLabel));
+      expect(_button(WatchStartScreen.syncLabel), findsOneWidget);
+      await tester.tap(_button(WatchStartScreen.syncLabel));
+      await tester.pump();
+      expect(taps.sync, 1, reason: 'the button asks again once');
+    });
+
+    testWidgets(
+      'S-32205 192dp the row and the button each appear in their state',
+      (tester) async {
+        await _open(tester, 192, routines: 2, isSyncing: true);
+        expect(tester.takeException(), isNull, reason: 'no overflow');
+
+        await _reveal(tester, find.byKey(WatchStartScreen.syncingKey));
+        expect(find.byKey(WatchStartScreen.syncingKey), findsOneWidget);
+        expect(find.text(WatchStartScreen.syncLabel), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'no overflow');
+
+        await _open(tester, 192, routines: 2);
+        await _reveal(tester, _button(WatchStartScreen.syncLabel));
+        expect(_button(WatchStartScreen.syncLabel), findsOneWidget);
+        expect(find.byKey(WatchStartScreen.syncingKey), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'no overflow');
+      },
+    );
+
+    testWidgets('S-32205 the problem line, with and beside the status line', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        300,
+        routines: 2,
+        phoneStatus: const WatchPhoneStatus(WatchPhoneReachability.reachable),
+        phoneProblem: WatchStartConnectionCopy.syncNoAnswerLabel,
+      );
+
+      await _reveal(tester, find.byKey(WatchStartScreen.phoneProblemKey));
+      expect(find.byKey(WatchStartScreen.phoneProblemKey), findsOneWidget);
+      expect(
+        find.text(WatchStartConnectionCopy.syncNoAnswerLabel),
+        findsOneWidget,
+      );
+      await _reveal(tester, find.byKey(WatchStartScreen.phoneStatusKey));
+      expect(
+        tester.getTopLeft(find.byKey(WatchStartScreen.phoneProblemKey)).dy,
+        greaterThan(
+          tester.getTopLeft(find.byKey(WatchStartScreen.phoneStatusKey)).dy,
+        ),
+        reason: 'the problem line comes after the status line in the list',
+      );
+      expect(tester.takeException(), isNull);
+
+      await _open(tester, 300, routines: 2);
+      expect(find.byKey(WatchStartScreen.phoneProblemKey), findsNothing);
+    });
+
+    testWidgets('S-32205 everything at once, 192dp, no overflow', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        192,
+        everything: true,
+        phoneStatus: const WatchPhoneStatus(WatchPhoneReachability.reachable),
+        phoneProblem: WatchStartConnectionCopy.syncNoAnswerLabel,
+        isSyncing: true,
+      );
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+
+      for (final line in [
+        find.byKey(WatchStartScreen.phoneStatusKey),
+        find.byKey(WatchStartScreen.phoneProblemKey),
+        find.byKey(WatchStartScreen.syncingKey),
+        find.text(WatchStartScreen.logFoodLabel),
+        find.text(WatchStartScreen.diagnosticsLabel),
+        find.text(SearchOnPhoneHint.label),
+      ]) {
+        await _reveal(tester, line);
+        expect(line, findsOneWidget, reason: 'it can be scrolled into view');
+      }
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+    });
+
+    testWidgets('S-32205 the row exposes one Syncing semantics label', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _open(tester, 300, routines: 2, isSyncing: true);
+
+      final node = tester.getSemantics(find.byKey(WatchStartScreen.syncingKey));
+      expect(node.label, 'Syncing');
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Syncing…$')),
+        findsNothing,
+        reason: 'the spinner carries no separate reading',
+      );
+      semantics.dispose();
+    });
+  });
 }

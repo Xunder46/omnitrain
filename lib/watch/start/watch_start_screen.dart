@@ -33,6 +33,8 @@ class WatchStartScreen extends StatefulWidget {
     this.onRequestSync,
     this.onOpenDiagnostics,
     this.phoneStatus,
+    this.isSyncing = false,
+    this.phoneProblem,
   });
 
   final WatchSessionStartPaths paths;
@@ -64,6 +66,16 @@ class WatchStartScreen extends StatefulWidget {
   /// What the wrist has observed about the phone, for the one status line (plan
   /// 322, D-32204). Left null, or unknown, no line is shown.
   final WatchPhoneStatus? phoneStatus;
+
+  /// Whether a sync is waiting for the phone's replies: a `Syncing…` row takes
+  /// the Sync button's place (plan 322, D-32204).
+  final bool isSyncing;
+
+  /// The one phone-link problem to show, or null (the no-answer sentence).
+  final String? phoneProblem;
+
+  static const Key syncingKey = Key('wear-start-syncing');
+  static const Key phoneProblemKey = Key('wear-start-phone-problem');
 
   /// The key of the status line, for tests.
   static const Key phoneStatusKey = Key('wear-start-phone-status');
@@ -128,6 +140,57 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
     );
   }
 
+  /// The Sync button, or the Syncing row while a sync waits (plan 322, D-32204):
+  /// a row, not a button, because the wrist has already asked and a second tap
+  /// would start nothing new. One `Semantics` label, children excluded.
+  Widget _syncControl(BuildContext context, {bool compact = false}) {
+    if (!widget.isSyncing) {
+      return WatchUtilityButton(
+        label: WatchStartScreen.syncLabel,
+        compact: compact,
+        onPressed: widget.onRequestSync!,
+      );
+    }
+    return Semantics(
+      key: WatchStartScreen.syncingKey,
+      label: 'Syncing',
+      excludeSemantics: true,
+      child: SizedBox(
+        height: compact
+            ? WatchLayout.compactButtonHeight
+            : OmniTheme.buttonPrimaryHeight,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: WatchStartScreen.surfaceInset),
+            Text(
+              WatchStartConnectionCopy.syncingLabel,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The phone-link problem, one centred secondary line at the end of the list
+  /// beside the status line, or nothing.
+  Widget? _problemLine(BuildContext context) {
+    final problem = widget.phoneProblem;
+    if (problem == null) return null;
+    return Text(
+      problem,
+      key: WatchStartScreen.phoneProblemKey,
+      style: Theme.of(context).textTheme.bodySmall,
+      textAlign: TextAlign.center,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -170,6 +233,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
             onPressed: () => _startFromRoutine(context, routine.routineId),
           ),
       ?_statusLine(context),
+      ?_problemLine(context),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -189,10 +253,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
         const SizedBox(height: WatchStartScreen.rowGap),
         if (widget.onRequestSync != null) ...[
           const SizedBox(height: WatchStartScreen.rowGap),
-          WatchUtilityButton(
-            label: WatchStartScreen.syncLabel,
-            onPressed: widget.onRequestSync!,
-          ),
+          _syncControl(context),
         ],
         if (widget.onOpenNutrition != null) ...[
           const SizedBox(height: WatchStartScreen.rowGap),
@@ -244,12 +305,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
             onPressed: () => _startFromRoutine(context, routine.routineId),
           ),
       if (_notice != null) _noticeLine(context),
-      if (widget.onRequestSync != null)
-        WatchUtilityButton(
-          label: WatchStartScreen.syncLabel,
-          compact: true,
-          onPressed: widget.onRequestSync!,
-        ),
+      if (widget.onRequestSync != null) _syncControl(context, compact: true),
       if (widget.onOpenNutrition != null)
         WatchUtilityButton(
           label: WatchStartScreen.logFoodLabel,
@@ -263,6 +319,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
           onPressed: widget.onOpenDiagnostics!,
         ),
       ?_statusLine(context),
+      ?_problemLine(context),
       if (_paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(

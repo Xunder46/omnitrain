@@ -50,6 +50,7 @@ import '../start/watch_phone_preferences.dart';
 import '../start/watch_phone_status.dart';
 import '../start/watch_start_screen.dart';
 import '../start/watch_sync_orchestrator.dart';
+import '../start/watch_sync_progress.dart';
 import '../widgets/watch_accent.dart';
 import '../widgets/watch_controls.dart';
 import 'wear_watch_transport.dart';
@@ -185,10 +186,25 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// and a steady answer is none.
   bool? _lastReachable;
 
+  /// The sync window the Start screen follows (plan 322, D-32206): the tick
+  /// runs only while a sync is active (at most the 20 s cap), so an idle Start
+  /// surface still runs no timer.
+  Timer? _syncWatch;
+  bool _isSyncing = false;
+  bool _manualSyncPending = false;
+  bool _syncNoAnswer = false;
+  static const Duration _syncWatchTick = Duration(milliseconds: 500);
+
   /// Whether the shell's once-a-second rebuild is running: true while a session
   /// is active, false on an idle start surface (plan 281: a test reads it).
   @visibleForTesting
   bool get isTicking => _ticker != null;
+
+  /// Whether the 500 ms sync-window tick is running (plan 322, D-32206): true
+  /// only while a sync waits for the phone's replies, never on an idle Start
+  /// surface.
+  @visibleForTesting
+  bool get isFollowingSync => _syncWatch != null;
 
   @override
   void initState() {
@@ -203,6 +219,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _ticker?.cancel();
+    _syncWatch?.cancel();
     final sensors = widget.sensors;
     if (sensors != null && _sensedSession != null) {
       _sensedSession = null;
@@ -229,11 +246,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     );
     if (state == AppLifecycleState.resumed) {
       widget.paths.phoneReachable = widget.transport.isPhoneReachable;
-      unawaited(
-        widget.orchestrator.catchUp(
-          reachable: widget.transport.isPhoneReachable,
-        ),
-      );
+      unawaited(_catchUp());
     }
   }
 
@@ -265,15 +278,17 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     _trackReachability();
     widget.paths.phoneReachable = widget.transport.isPhoneReachable;
     setState(() {});
-    await widget.orchestrator.catchUp(
-      reachable: widget.transport.isPhoneReachable,
-    );
+    await _catchUp();
   }
 
   Future<void> _onFrame(Map<String, Object?> frame) async {
     if (WatchTransportRequest.nameOf(frame) == WatchTransportRequest.snapshot) {
       await widget.orchestrator.answerSnapshotRequest();
       return;
+    }
+    final type = frame['type'];
+    if (type is String && WatchSyncProgressCopy.replyTypes.contains(type)) {
+      _syncNoAnswer = false;
     }
     await widget.orchestrator.receive(frame);
     if (mounted) setState(_syncTicker);
@@ -382,8 +397,51 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     );
   }
 
+  /// Starts following the orchestrator's sync window: the spinner stays while
+  /// it is active; the tick ends itself with the window, and at the end of a
+  /// manual sync records whether the phone never answered.
+  void _followSync() {
+    _syncWatch?.cancel();
+    _syncWatch = null;
+    final progress = widget.orchestrator.progress;
+    _isSyncing = progress.isActive();
+    if (!_isSyncing) return;
+    _syncWatch = Timer.periodic(_syncWatchTick, (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (progress.isActive()) return;
+      timer.cancel();
+      _syncWatch = null;
+      setState(() {
+        _isSyncing = false;
+        if (_manualSyncPending) {
+          _manualSyncPending = false;
+          _syncNoAnswer = progress.endedWithoutAnswer();
+        }
+      });
+    });
+  }
+
+  /// A catch-up (launch, resume): the window opens inside the orchestrator's
+  /// `sync` when the phone is reachable, so the spinner follows it.
+  Future<void> _catchUp() async {
+    final running = widget.orchestrator.catchUp(
+      reachable: widget.transport.isPhoneReachable,
+    );
+    _followSync();
+    if (mounted) setState(() {});
+    await running;
+  }
+
   Future<void> _requestSync() async {
-    await widget.orchestrator.sync(reconnect: true);
+    _manualSyncPending = true;
+    _syncNoAnswer = false;
+    final syncing = widget.orchestrator.sync(reconnect: true);
+    _followSync();
+    if (mounted) setState(() {});
+    await syncing;
     if (mounted) setState(_refresh);
   }
 
@@ -543,6 +601,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       onOpenNutrition: _openNutrition,
       onRequestSync: _requestSync,
       phoneStatus: WatchPhoneStatus(widget.transport.reachability),
+      isSyncing: _isSyncing,
+      phoneProblem: _syncNoAnswer
+          ? WatchStartConnectionCopy.syncNoAnswerLabel
+          : null,
       onOpenDiagnostics: widget.diagnostics != null && kDiagnosticsEntryVisible
           ? _openDiagnostics
           : null,
