@@ -113,7 +113,7 @@ is built once in `lib/main.dart`, which notes `launch` (with `previous=`) and re
 `DiagnosticsLifecycleObserver` (`app_lifecycle`, every state). `WatchConnectivityTransport` notes `frame_sent`
 (`<type> delivered`, `queued`, `undelivered` or `failed: <reason>`), `frame_received`, `frame_handler_failed` and
 `link_error`, and `reachability`; a reason is the platform error's code, `timeout`, or the error's type name, never
-its message. Settings, in the APPLE WATCH section, has a `Diagnostics` row with `Copy`: it puts the header (app,
+its message. Settings, in the watch section (APPLE WATCH on iOS, WEAR OS WATCH on Android), has a `Diagnostics` row with `Copy`: it puts the header (app,
 platform, event count) and the events, oldest first, on the clipboard. Verified by `test/diagnostics_log_test.dart`,
 `test/diagnostics_watch_transport_test.dart`, `test/diagnostics_lifecycle_test.dart`,
 `test/diagnostics_wiring_source_test.dart`, `test/settings_diagnostics_test.dart`,

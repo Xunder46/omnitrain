@@ -137,9 +137,12 @@ the transport attaches its listeners when it starts receiving`).
 Settings shows: a `ChangeNotifier` over `WatchLinkSource` — implemented by
 the transport — whose `phase` is `connected`, `notReachable`, `notPaired` or
 `appNotInstalled`, whose `lastSyncedLabel` says when the phone last heard a
-frame, and which persists that instant under the repository key
+frame, which names the wrist by the phone's platform (`wristName`: `Wear OS
+watch` on Android, `Apple Watch` elsewhere; `sectionTitle`: the same in
+capitals; plan 324), and which persists that instant under the repository key
 `watch_last_heard_ms` at most once per `persistEvery`. Verified by
-`test/watch_link_state_test.dart` (groups `S-6901` to `S-6905`).
+`test/watch_link_state_test.dart` (groups `S-6901` to `S-6905`) and
+`test/settings_watch_wrist_name_test.dart` (S-32401).
 
 ### Convergence testing
 

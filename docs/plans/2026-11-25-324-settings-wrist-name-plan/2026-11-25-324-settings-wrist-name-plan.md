@@ -1,6 +1,6 @@
 # Plan 324 — The phone's Settings names the watch it talks to: `Wear OS watch` on Android, `Apple Watch` on iOS (series 310-314 follow-up, audit item 9)
 
-Status: seeded 2026-11-25, not built. Base commit: `a1fe59a1`. Analyze baseline: 174 issues, 0 errors (re-measure before the build). Owner default taken 2026-11-25 ("Settings label"): label by platform, the Android words being `Wear OS watch` (row) and `WEAR OS WATCH` (section title). This is a user-visible wording change on Android only; the owner confirms the words at acceptance.
+Status: built, reviewed and committed 2026-11-25 (seeded 2026-11-25), one builder run. Base commit: `3550a253` (the seed; code base `a1fe59a1`). Analyze baseline: 174 issues, 0 errors (re-measure before the build). Owner default taken 2026-11-25 ("Settings label"): label by platform, the Android words being `Wear OS watch` (row) and `WEAR OS WATCH` (section title). This is a user-visible wording change on Android only; the owner confirms the words at acceptance.
 
 ## What the audit found
 
@@ -38,7 +38,7 @@ Fixtures: `test/settings_watch_status_test.dart`'s `_Source`, `_connected`, `mak
 | ID | Fixture | Expect | Fails without the change because |
 |---|---|---|---|
 | S-32401 | `WatchLinkState(platform: TargetPlatform.android)`, `iOS`, `macOS`, `fuchsia`; then no platform argument under `debugDefaultTargetPlatformOverride` set to android and to iOS (reset after) | android: `wristName` `Wear OS watch`, `sectionTitle` `WEAR OS WATCH`; iOS, macOS, fuchsia: `Apple Watch` / `APPLE WATCH`; with no argument the name follows the override | the getters do not exist |
-| S-32402 | the Settings screen with a connected link state built with `platform: TargetPlatform.android`: then with `iOS`; for each, a source that says not paired | Android: `find.text('WEAR OS WATCH')` and `find.text('Wear OS watch')` one widget each, `find.text('APPLE WATCH')` and `find.text('Apple Watch')` none; `Connected` and `Last synced just now` still shown; the section sits after WORKOUT and before HEALTH and the Diagnostics row below it (positions compared as S-6913 / S-14315 do); no overflow at 360x800. iOS: the old words, none of the new. Not paired on Android reads `Not paired` under the new label | the row and the title are the literal strings `Apple Watch` / `APPLE WATCH` |
+| S-32402 | the Settings screen with a connected link state built with `platform: TargetPlatform.android`: then with `iOS`; for each, a source that says not paired | Android: `find.text('WEAR OS WATCH')` and `find.text('Wear OS watch')` one widget each, `find.text('APPLE WATCH')` and `find.text('Apple Watch')` none; `Connected` and `Last synced just now` still shown; the section sits after WORKOUT and before HEALTH (positions compared as S-6913 does; the Diagnostics row's place under the section is S-14315's, which does not depend on the title); no overflow at 360x800. iOS: the old words, none of the new. Not paired on Android reads `Not paired` under the new label | the row and the title are the literal strings `Apple Watch` / `APPLE WATCH` |
 
 Readers of the changed code: `test/settings_watch_status_test.dart`, `test/settings_diagnostics_test.dart`, `test/settings_diagnostics_watch_log_test.dart` (builds a state; asserts no brand text, confirm by grep and leave it), `test/watch_link_state_test.dart`, `test/rest_ping_gate_wiring_test.dart`, `test/watch_sync_wiring_test.dart` or the nearest wiring test (grep `WatchLinkState(` and `watchLinkState:` in `test/` before the build), `test/docs_indexing_contract_test.dart`. Grep `S-3240` and `D-3240` in `test`, `docs`, `watch`, `lib` before numbering: empty on 2026-11-25.
 
@@ -60,16 +60,16 @@ Stale-term sweep (`grep -rIn "APPLE WATCH\|Apple Watch" docs | grep -v "docs/pla
 | `docs/theme_and_settings.md` | MODIFIED | The APPLE WATCH section is the watch's status readout | The APPLE WATCH section (WEAR OS WATCH on an Android phone) is the watch's status readout | S-32402 |
 | `docs/theme_and_settings.md` | MODIFIED | one `Apple Watch` row, not tappable | one `Apple Watch` row (`Wear OS watch` on Android), not tappable | S-32402 |
 | `docs/state_management/watch_diagnostics.md` | MODIFIED | Settings, in the APPLE WATCH section, has a `Diagnostics` row | Settings, in the watch section (APPLE WATCH on iOS, WEAR OS WATCH on Android), has a `Diagnostics` row | S-32402 |
-| `docs/state_management/watch_surface_transport.md` | MODIFIED | which persists that instant under the repository key | `wristName` and `sectionTitle` name the wrist by the phone's platform; it persists that instant under the repository key | S-32401 |
+| `docs/state_management/watch_surface_transport.md` | MODIFIED | frame, and which persists | which names the wrist by the phone's platform | S-32401 |
 | `docs/wear_os_app_phone_settings.md` | ADDED | - | 41. (owner) on an Android phone with a paired Wear OS watch | S-32402 (owner check) |
-| `docs/wear_os_app.md` | ADDED | - | 41. (owner) see the phone-settings page | S-32402 (owner check) |
+| `docs/wear_os_app.md` | ADDED | - | 41. (owner) on an Android phone with a paired Wear OS watch: see | S-32402 (owner check) |
 
 `docs/wear_os_app.md` is 51,987 bytes of its 52,428 byte band: it gets ONE pointer line under 150 bytes (the check text lives in the phone-settings page, 15,160 bytes). If the keeper reports it over the band, stop and split a whole section before committing.
 
 ## Progress
 
-- [ ] P1 state getters, Settings strings, tests; mutation pass
-- [ ] P2 docs, review, full suite, commit
+- [x] P1 state getters, Settings strings, tests; mutation pass 9 of 9 killed
+- [x] P2 docs, review, full suite, commit
 - [ ] Owner check 41 (an Android phone with a paired Wear OS watch)
 
 ## Assumption Log

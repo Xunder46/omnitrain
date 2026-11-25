@@ -261,5 +261,32 @@ it wears the default cyan and offers no accent picker
 (`S-28612 a newer copy replaces it, a copy without accent restores the
 default`).
 
-> **Doc freshness** — Derived from `lib/watch/` on 2026-11-21. If a claim here disagrees with
+## The Settings watch row on an Android phone
+
+The Settings watch section names the wrist by the phone's platform
+(`WatchLinkState.wristName` / `sectionTitle`,
+`lib/state/watch/watch_link_state.dart`): on an Android phone the section
+title is `WEAR OS WATCH` and the one read-only row is `Wear OS watch`; on an
+iPhone (and any other platform) it is `APPLE WATCH` / `Apple Watch`. The
+status on the right (`Connected`, `Not reachable`, `Not paired`,
+`Watch app not installed`) and the last-synced line under the label are
+unchanged. The names per platform are verified by
+`test/settings_watch_wrist_name_test.dart` (S-32401, S-32402), and the status
+and diagnostics tests pin the iPhone wording by building their link state
+with `platform: TargetPlatform.iOS` (`test/settings_watch_status_test.dart`,
+`test/settings_diagnostics_test.dart`).
+
+Not built, recorded: on Android the plugin reports `paired` and `appInstalled`
+both as "a peer node with our capability exists", so a Wear watch without the
+OmniTrain app reads `Not paired`, never `Watch app not installed`.
+
+41. (owner) on an Android phone with a paired Wear OS watch and the app
+    reinstalled: open Settings: the section under WORKOUT is titled
+    `WEAR OS WATCH` with the row `Wear OS watch`, its status reads
+    `Connected` with the watch near and `Last synced just now` after a sync;
+    turn the watch's Bluetooth off: the status becomes `Not reachable`; on a
+    phone with no paired watch the section reads `Not paired`. No word
+    `Apple` appears anywhere in Settings.
+
+> **Doc freshness** — Derived from `lib/watch/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.
