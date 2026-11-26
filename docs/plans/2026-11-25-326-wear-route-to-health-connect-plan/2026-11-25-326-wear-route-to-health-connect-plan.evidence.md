@@ -1,0 +1,9 @@
+# Evidence: plan 326a
+
+- P1 run `20261125-190315-crew-builder-watch`: `lib/watch/sensors/watch_route_keeper.dart` (the brief's code verbatim) and `test/wear_route_keeper_test.dart`; lead re-ran: all passed.
+- Kotlin: the lead edited `android/app/src/wear/kotlin/dev/sasha/omnitrain/WearSensors.kt` by hand (the builders' ceiling excludes `android/`): the fix loop builds `event = mapOf(distance, latitude, longitude, accuracy, timeMillis)` after `tracker.accept(...) ?: continue` and posts it. Deviation from the seed's first draft: `timeMillis` (the fix's UTC wall-clock ms) instead of `elapsedNanos`; the plan text was aligned. NOT compiled: no Android SDK on this Mac; read by eye by the lead and the reviewer.
+- P2 run `20261125-190703-crew-builder-watch`: recorder, `WatchLocationFix`, `WearSensorSource.location()`, `test/wear_route_recording_test.dart`; reader battery +160.
+- Mutation pass `/private/tmp/claude-501/s317/mutate_326.py`: 29 mutants (keeper rules K01-K15, recorder R01-R07, source parser S01-S03, Kotlin text T01-T04). First pass: K10 (speed measured from the first fix), R03 (start does not clear an untaken route) and R04 (keeper opened at the epoch) survived, K07 skipped (text). Fix 1 (`20261125-191410`, tests only) added the three cases; all four then KILLED. After fix 2, T01-T04 and K07 killed again.
+- Review `20261125-191755-crew-reviewer`: Major (the Kotlin source guard did not assert `?: continue`), Minor x3 (reference test could not tell, doc test-name quotes, stale plan checklist bullet); all fixed (fix 2 `20261125-192328`, doc and plan edits by the lead).
+- Full suite found one unlisted reader: `test/wear_distance_native_test.dart` S-29903 pinned `main.post { locationSink?.success(total) }`; updated by fix 2 to the new event statements plus the gate-before-event order.
+- Final: full suite +9869 ~4 -6 (only the six known `day_key_repair_test.dart` S-26402..S-26407); `flutter analyze` 174 issues, 0 errors (baseline 174).

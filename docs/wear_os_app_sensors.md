@@ -149,4 +149,75 @@ validator accepts every logged entry` `the entries of S-31105..S-31107 pass
 the shared schemas` and `a round whose pausedMs exceeds its window is
 refused`). Steps are not sent (the Wear wrist has no step source).
 
-> **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-22. If a claim here disagrees with the source, the source wins.
+## The route (plan 326a)
+
+The Wear wrist now records the GPS route of a run, for the Apple wrist's own
+rules (a port of `WatchRouteKeeper.swift`, plans 68 and 76), in
+`lib/watch/sensors/watch_route_keeper.dart` (`WatchRouteKeeper`,
+`WatchRoutePoint`, `WatchRouteVerdict`, `WatchRouteResult`). A fix enters when
+its coordinates are valid, its accuracy is within 0 to 50 metres, it is not
+before the session began, it is strictly later than the last accepted fix, and
+it is at most 20 metres per second from that fix — the first fix is exempt from
+the speed rule, and a rejected fix never becomes the reference
+(`test/wear_route_keeper_test.dart`, group `S-32601 gates`, each test name starting with `S-32601`: `accuracy 50.0
+enters; 50.1, -1 and NaN refused`, `coordinates out of range or NaN refused`,
+`a fix before began refused; began itself accepted`, `a fix not later than the
+last accepted refused`, `19.46 m/s enters; 22.24 m/s refused`, `the speed is
+measured from the last accepted fix, not the first`, `a refused fix never
+becomes the reference`, `the first accepted fix is exempt from the speed
+rule`). When measuring stops, the route is kept only with at least 2 accepted
+points and one at least 50 metres from the first (exactly 50 counts) — a
+stationary or treadmill workout (any route that never gets that far from its
+first point), a single fix, or no fix saves nothing — and a kept route longer
+than 1,500 points is thinned, first, last and every k-th between
+(`test/wear_route_keeper_test.dart`, group `S-32602 verdicts`, each name starting with `S-32602`: `never opened or
+opened with no fix: none`, `one fix: discard, points empty`, `two fixes 48.93 m
+apart: discard`, `injected distance exactly 50.0: save; 49.999: discard`, `a
+second close answers the same verdict with no points`; group `S-32603
+thinning`, each name starting with `S-32603`: `4000 points thinned to at most 1500, first and last kept`, `1500
+points unchanged; 1499 unchanged`).
+
+The location event from the watch app grew from one number (the cumulative
+distance) to a map: `distance`, `latitude`, `longitude`, `accuracy` and
+`timeMillis` (the fix's own UTC time in milliseconds), built in `WearSensors.kt`
+(`android/app/src/wear/kotlin/dev/sasha/omnitrain/WearSensors.kt`) from the same
+fix the distance tracker accepted, so the 50 metre accuracy gate is shared
+(`test/wear_route_recording_test.dart`, group `S-32604 the location event is a
+map over the channel`, test `the WearSensors.kt source sends the map after the
+tracker gate` — a source guard on the Kotlin text only: no test compiles it and
+this Mac has no Android SDK, so an Android build on a machine with the SDK is
+still owed, and what real fused-location fixes do on a watch is an owner check
+recorded with plan 326c (check 43), not claimed here). `WearSensorSource.location()`
+accepts that map and still accepts a bare number (the total with no
+coordinates) (`test/wear_route_recording_test.dart`, group `S-32604`, tests
+`the map becomes a fix with coordinates, the bare number a total only` and `a
+partial map keeps the total, and unusable events are dropped`); the distance
+behaviour is unchanged.
+
+The recorder (`WatchSensorRecorder`) owns the keeper: it opens it when distance
+measuring starts, at the session's start time, feeds it every fix that carries
+all four of latitude, longitude, accuracy and time, closes it when measuring
+stops, and `takeRoute()` returns the saved points once — a second call, and a
+route that did not qualify, answer null
+(`test/wear_route_recording_test.dart`, group `S-32605 the recorder feeds the
+route keeper`: `a moving run saves the route, taken once`, `a standing workout
+saves no route`, `a session that never measures distance touches no keeper`,
+`a coordinate-less fix records its distance and joins no route`, `takeRoute is
+null while the session is still measuring`, `a new start clears the untaken
+route`, `a fix taken before the session started never enters the route`, `a fix
+worse than the accuracy gate never enters the route`). The route is held in
+memory only: a process kill mid-run loses it and the workout still saves, with
+no map.
+
+What this does not do yet: nothing sends, stores or shows the route. It is the
+first of three plans — 326a records it; 326b carries it to the phone and stores
+it with the session; 326c writes it to Health Connect — so a run on a Wear
+watch still shows no map anywhere until the whole series lands, and the wrist
+watch app and the phone show nothing new.
+
+Verified by `test/wear_route_keeper_test.dart` (S-32601 gates, S-32602
+verdicts, S-32603 thinning) and `test/wear_route_recording_test.dart` (S-32604
+the location event and its source guard on the Kotlin text, S-32605 the
+recorder).
+
+> **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-25. If a claim here disagrees with the source, the source wins.
