@@ -23,6 +23,7 @@ import 'dart:async';
 import '../session/watch_records.dart';
 import '../session/watch_session_engine.dart';
 import 'watch_platform_workout.dart';
+import 'watch_route_keeper.dart';
 
 /// What the platform says about one sensor.
 enum WatchSensorPermission {
@@ -36,18 +37,55 @@ enum WatchSensorPermission {
   unavailable,
 }
 
-/// One location fix, reduced to the only thing a training session needs from
-/// it: how far the user has covered in total.
+/// One location fix: how far the user has covered in total, and, when the
+/// platform sent them, where the fix was.
 ///
-/// Route geometry is out of scope on purpose. The watch is an instrument panel,
-/// not a map, and a polyline is the largest thing this app could store for the
-/// least information.
+/// The total is what the logging screen and the summary use. The coordinates
+/// feed the route keeper (plan 326a): the watch shows no map, but a run's route
+/// is handed on to the platform's health store when the session ends, as the
+/// Apple wrist hands it to Apple Health.
 class WatchLocationFix {
-  const WatchLocationFix({required this.distanceMeters});
+  const WatchLocationFix({
+    required this.distanceMeters,
+    this.latitude,
+    this.longitude,
+    this.accuracyMeters,
+    this.at,
+  });
 
   /// Metres covered since the session started, cumulative — the platform
   /// already tracks the running total, and the wrist only has to carry it.
   final double distanceMeters;
+
+  /// Degrees; null when the platform sent only the total.
+  final double? latitude;
+
+  /// Degrees; null when the platform sent only the total.
+  final double? longitude;
+
+  /// The fix's horizontal accuracy in metres; null when not sent.
+  final double? accuracyMeters;
+
+  /// When the fix was taken (UTC wall clock); null when not sent.
+  final DateTime? at;
+
+  /// The route point this fix gives: null unless all four of latitude,
+  /// longitude, accuracy and time came with it.
+  WatchRoutePoint? get routePoint {
+    final latitude = this.latitude;
+    final longitude = this.longitude;
+    final accuracy = accuracyMeters;
+    final at = this.at;
+    if (latitude == null || longitude == null || accuracy == null || at == null) {
+      return null;
+    }
+    return WatchRoutePoint(
+      latitude: latitude,
+      longitude: longitude,
+      accuracyMeters: accuracy,
+      at: at,
+    );
+  }
 }
 
 /// The device's sensors, behind the one interface the watch is allowed to see.
@@ -119,15 +157,23 @@ class WatchSensorRecorder {
     required WatchSessionEngine engine,
     required WatchSensorSource source,
     DateTime Function()? clock,
+    WatchRouteKeeper? routeKeeper,
   }) : _engine = engine,
        _source = source,
-       _clock = clock ?? _utcNow;
+       _clock = clock ?? _utcNow,
+       _route = routeKeeper ?? WatchRouteKeeper();
 
   static DateTime _utcNow() => DateTime.now().toUtc();
 
   final WatchSessionEngine _engine;
   final WatchSensorSource _source;
   final DateTime Function() _clock;
+  final WatchRouteKeeper _route;
+
+  /// The route the last measured session saved, until [takeRoute] hands it on
+  /// (plan 326a, D-32606). Held in memory only: a process kill mid-run loses it
+  /// and the workout still saves, with no map.
+  List<WatchRoutePoint>? _savedRoute;
 
   StreamSubscription<double>? _beats;
   StreamSubscription<WatchLocationFix>? _fixes;
@@ -185,6 +231,7 @@ class WatchSensorRecorder {
   /// is asked later too, when the user reaches an exercise that calls for it
   /// ([sessionChanged]).
   Future<void> start(WatchSessionRecord session) async {
+    _savedRoute = null;
     _heartRateAccess = null;
     _locationAccess = null;
     _locationAnswered = false;
@@ -215,6 +262,7 @@ class WatchSensorRecorder {
     if (answer != WatchSensorPermission.granted) return;
 
     _measuringDistance = true;
+    _route.open(session.startedAt);
     _fixes = _source.location().listen(_onFix);
   }
 
@@ -236,6 +284,11 @@ class WatchSensorRecorder {
 
     if (!_measuringDistance) return;
     _measuringDistance = false;
+
+    // The route is decided once, when measuring stops (plan 326a): a route that
+    // qualifies waits for [takeRoute]; anything else is dropped.
+    final route = _route.close();
+    _savedRoute = route.verdict == WatchRouteVerdict.save ? route.points : null;
 
     final measured = _engine.newestSensorSample(WatchSensorKind.gps)?.value;
     if (measured == null) return;
@@ -292,8 +345,20 @@ class WatchSensorRecorder {
   void _onBeat(double beatsPerMinute) =>
       _record(WatchSensorKind.heartRate, beatsPerMinute);
 
-  void _onFix(WatchLocationFix fix) =>
-      _record(WatchSensorKind.gps, fix.distanceMeters);
+  void _onFix(WatchLocationFix fix) {
+    _record(WatchSensorKind.gps, fix.distanceMeters);
+    final point = fix.routePoint;
+    if (point != null) _route.accept(point);
+  }
+
+  /// The route the last measured session saved, once: a second call, and a
+  /// session whose route did not qualify (a treadmill, no fix, a standing
+  /// workout), answer null. Read it after [stop].
+  List<WatchRoutePoint>? takeRoute() {
+    final route = _savedRoute;
+    _savedRoute = null;
+    return route;
+  }
 
   /// Stores one reading. Deliberately not awaited: the subscription must not
   /// queue behind storage, and the append is idempotent, so a reading the store

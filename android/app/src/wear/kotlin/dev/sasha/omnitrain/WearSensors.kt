@@ -349,7 +349,18 @@ class WearSensors(
                             accuracy,
                             fix.elapsedRealtimeNanos,
                         ) ?: continue
-                        main.post { locationSink?.success(total) }
+                        // The route needs the fix itself, not only the total
+                        // (plan 326a): the same fix the tracker accepted, so the
+                        // 50 m accuracy gate is shared. `timeMillis` is the
+                        // fix's own UTC wall-clock time.
+                        val event = mapOf(
+                            "distance" to total,
+                            "latitude" to fix.latitude,
+                            "longitude" to fix.longitude,
+                            "accuracy" to fix.accuracy.toDouble(),
+                            "timeMillis" to fix.time,
+                        )
+                        main.post { locationSink?.success(event) }
                     }
                 }
             }

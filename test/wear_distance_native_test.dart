@@ -143,7 +143,15 @@ void main() {
       contains('val accuracy = if (fix.hasAccuracy()) fix.accuracy else null'),
     );
     expect(listen, contains('fix.elapsedRealtimeNanos,'));
-    expect(listen, contains('main.post { locationSink?.success(total) }'));
+    expect(listen, contains('val event = mapOf('));
+    expect(listen, contains('"distance" to total,'));
+    expect(listen, contains('main.post { locationSink?.success(event) }'));
+    expect(listen, isNot(contains('main.post { locationSink?.success(total) }')));
+    expect(
+      listen.indexOf('tracker.accept('),
+      lessThan(listen.indexOf('val event = mapOf(')),
+      reason: 'the accuracy gate runs before the event is built',
+    );
     expect(
       listen.indexOf('locationGranted()'),
       lessThan(listen.indexOf('requestLocationUpdates')),

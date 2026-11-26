@@ -11,8 +11,9 @@
 ///   undetermined; the native half owns the prompt.
 /// - `EventChannel('omnitrain/wear_sensors/heart_rate')`: numbers, beats per
 ///   minute.
-/// - `EventChannel('omnitrain/wear_sensors/location')`: numbers, cumulative
-///   metres since the session started.
+/// - `EventChannel('omnitrain/wear_sensors/location')`: a map `{distance,
+///   latitude, longitude, accuracy, timeMillis}` (plan 326a), or a bare number
+///   for a total with no coordinates.
 ///
 /// Until the native half exists every call fails with a `MissingPluginException`
 /// and reads as `unavailable`, so the wrist behaves as it did before sensors.
@@ -90,9 +91,44 @@ class WearSensorSource
   Stream<double> heartRate() => _numbers(_heartRateEvents);
 
   @override
-  Stream<WatchLocationFix> location() => _numbers(
-    _locationEvents,
-  ).map((metres) => WatchLocationFix(distanceMeters: metres));
+  Stream<WatchLocationFix> location() => _locationEvents
+      .receiveBroadcastStream()
+      .handleError((Object _) {})
+      .expand((event) {
+        final fix = _fixFrom(event);
+        return fix == null ? const <WatchLocationFix>[] : [fix];
+      });
+
+  /// One location event as a fix. The platform sends a map (`distance`,
+  /// `latitude`, `longitude`, `accuracy`, `timeMillis`, plan 326a); a bare
+  /// number is the total with no coordinates, and anything else is dropped. The
+  /// coordinates are used only when all four arrive.
+  static WatchLocationFix? _fixFrom(Object? event) {
+    if (event is num) return WatchLocationFix(distanceMeters: event.toDouble());
+    if (event is! Map) return null;
+    final distance = event['distance'];
+    if (distance is! num) return null;
+    final latitude = event['latitude'];
+    final longitude = event['longitude'];
+    final accuracy = event['accuracy'];
+    final timeMillis = event['timeMillis'];
+    if (latitude is num &&
+        longitude is num &&
+        accuracy is num &&
+        timeMillis is num) {
+      return WatchLocationFix(
+        distanceMeters: distance.toDouble(),
+        latitude: latitude.toDouble(),
+        longitude: longitude.toDouble(),
+        accuracyMeters: accuracy.toDouble(),
+        at: DateTime.fromMillisecondsSinceEpoch(
+          timeMillis.toInt(),
+          isUtc: true,
+        ),
+      );
+    }
+    return WatchLocationFix(distanceMeters: distance.toDouble());
+  }
 
   /// The platform's answer, with every failure read as "nothing to ask".
   Future<WatchSensorPermission> _permission(String method) async {
