@@ -1,6 +1,6 @@
 # Plan 330 — The Wear wrist runs timed, held and round efforts with a clock: one Start button that turns into Log (parity sweep 2, gap A; index plus 330a the state and 330b the screen)
 
-Status: seeded 2026-11-27, not built. Base commit: `55ca621f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Owner direction 2026-11-27: "everything else should match between the two platforms". This is a user-visible change of how a Wear watch is used for cardio, holds and periods; the owner confirms the words at acceptance, they are Apple's.
+Status: 330a built, reviewed and committed 2026-11-27; 330b (the screen) not built. **Landing coupling:** until 330b lands the unchanged screen has only a `Log` button, so a timed, hold or round effort cannot be logged from the watch (the tap throws): 330a and 330b must be released together; sets are unaffected. Seeded 2026-11-27. Base commit: `55ca621f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Owner direction 2026-11-27: "everything else should match between the two platforms". This is a user-visible change of how a Wear watch is used for cardio, holds and periods; the owner confirms the words at acceptance, they are Apple's.
 
 ## What the sweep found
 
@@ -88,9 +88,9 @@ A new page `docs/wear_os_app_parity_checks.md` carries owner checks 44 onwards f
 
 ## Progress
 
-- [ ] 330a P1 state and engine
-- [ ] 330a P2 ported tests
-- [ ] 330a P3-P5 existing tests adapted
+- [x] 330a P1 state and engine
+- [x] 330a P2 ported tests
+- [x] 330a P3-P5 existing tests adapted
 - [ ] 330b P1 screen, menu, shell; P2 screen tests
 - [ ] P3 docs, review, full suite, commits
 - [ ] Owner checks 44-46
@@ -102,3 +102,5 @@ A new page `docs/wear_os_app_parity_checks.md` carries owner checks 44 onwards f
 - A-3: the Dart replay of the F-CAP contract timeline (`startWork` ops) becomes possible after this plan and would be a strong parity test; not in this plan.
 - A-4: scope guard (`pr-scope-guard`): 330a is about 150 production lines in two files plus a ported test file and ten adapted test files (the largest cost); 330b about 100 production lines in four files plus screen tests. Two PRs, each with serial builder runs of at most 8 items.
 - A-5: S-33001..S-33013, S-33021..S-33027 and D-33001..D-33008 are unused (grep above, 2026-11-27).
+
+- A-6 (lead, 2026-11-27): `test/wear_work_clock_test.dart` was written by the lead after the P2 builder run ended with nothing written (it read about 3,000 lines of Swift and hit the no-first-write limit); P3 ran as three parallel batch briefs (two live writers at most). The catalog's local copy of the effort-kind resolution (to avoid an import cycle) is pinned to the state's by twelve `S-33010` tests.

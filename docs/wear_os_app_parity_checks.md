@@ -2,6 +2,14 @@
 
 **Scope.** The checks a person with a real Wear OS watch makes for the plans that bring the Wear wrist level with the Apple Watch (parity sweep 2, 2026-11-27). They continue the numbered list in [The Wear OS App](wear_os_app.md) (checks 1 to 43). Each plan adds its own checks here when it lands, starting at 44; none is claimed as run until a person has run it on a watch. What the package tests can show without a watch is listed in [how the wrist is verified without a watch](wear_os_app_verification.md).
 
+The next three checks need the plan 330b screen, which is not built yet: until it lands the wrist still draws the old controls and none of them can be run.
+
+44. (owner) on a real Wear watch: a run. Open a cardio exercise on the wrist: the screen shows 0:00 and a Start button. Start begins the clock; Log saves the time since Start. A distance appears only outdoors with GPS; indoors there is none. Start while a rest is running ends the rest.
+
+45. (owner) on a real Wear watch: a plank. Open an isometric hold on the wrist: the screen shows the Extra load row, then Start, then Log. While the hold runs, the menu is locked.
+
+46. (owner) on a real Wear watch: a period. Open a sports period on the wrist: it shows its length and counts down after Start. One tap at zero; Log saves the period and returns to Start, and the next period needs Start again. The header names the next one (`Period 2`).
+
 59. (owner) on a real Wear watch and an Android phone: the route stays in Health Connect. After a run with a route, switch the phone offline or close OmniTrain: the route is still in Health Connect in an app that reads routes, and in OmniTrain nothing shows it. Nothing in OmniTrain keeps a copy of the route any more — the copy is deleted once Health Connect has it (`test/wear_route_copy_dropped_test.dart`: `S-34101 a stored route attached at completion leaves no copy`); the only case that loses a map is a rewrite after the route was attached (the session's end later moving, or new measured energy arriving), which writes the workout without one (`test/wear_route_health_sync_test.dart`, group `S-32905 the rewrite paths after the route copy is dropped (plan 341)`: `a moved end deletes and writes, with no second attach`).
 
 > **Doc freshness** — Derived from the parity sweep's findings (`.work/2026-11-27-parity-sweep/findings.md`) on 2026-11-27. If a claim here disagrees with the source, the source wins.

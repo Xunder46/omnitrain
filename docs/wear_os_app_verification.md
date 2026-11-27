@@ -146,8 +146,9 @@
 - `test/wear_bodyweight_load_test.dart` — a set effort always offering its
   weight row, over the engine through the real surfaces: the field keys per
   slot alone in a session (a push-up and a reps-only free-training slot
-  joining the bench's two rows, a plank keeping its hold and extra weight, a
-  run its distance, a timed slot its duration alone), the dialled weight
+  joining the bench's two rows, a plank keeping only its extra load, a run
+  its distance only while measured,
+  a timed slot no rows until its clock is distance-measured), the dialled weight
   logged as `loadKg` with a weight left at 0 sending none, the negative
   assist logged with its sign and a huge dial stopped at the wire's -200 kg
   floor, a planned bodyweight set starting from its row and advancing to the
@@ -275,6 +276,20 @@
   compiled by any test.
 - `test/watch_link_state_test.dart` (S-32503) — a paired, reachable watch
   without the app reads `Watch app not installed`.
+- `test/wear_work_clock_test.dart` — the work clock of the wrist's timed,
+  held and round efforts (plan 330a), a Dart twin of Apple's
+  `WatchTimedWorkTests` over the engine with an injected clock: the effort's
+  time is the window from Start to Log, Log before Start stores nothing, a
+  hold logs its extra load, a period counts down from its length and a late
+  log ends where the countdown did, Start ends a running rest and every
+  logged effort starts a count-up rest with no length, the clock is the
+  stored engine timers and Start is a no-op for a set or a running clock, a
+  phone clock belongs to its slot and a clear offers Start again, the rows
+  per kind (a timed effort has none without GPS, its distance only while its
+  window covers movement), the period's length from the dial, the slot's
+  `roundDurationSecs` or the 3:00 preset never below a second, Start naming
+  its slot on the wire, the old dialled-window paths removed, and an expired
+  period announced once (S-33001..S-33013).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of
