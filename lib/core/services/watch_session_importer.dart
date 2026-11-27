@@ -43,6 +43,7 @@ class WatchSessionImport {
     this.historyChanged = false,
     this.appliedRating,
     this.sensorSummaryAttached = false,
+    this.routeAttached = false,
     this.endMovedFromMs,
   });
 
@@ -66,6 +67,11 @@ class WatchSessionImport {
   /// (plan 71, D-5), or the end's measured active energy (plan 134c,
   /// D-13463): a screen showing the session can re-read it.
   final bool sensorSummaryAttached;
+
+  /// Whether this pass stored the route the wrist's end carried (plan 328,
+  /// D-32806). Deliberately not part of [sensorSummaryAttached]: a route alone
+  /// must not trigger the energy hook. Plan 326c hangs the Health rewrite on it.
+  final bool routeAttached;
 
   /// The end this pass moved out to a later instant (D-14604), or null when
   /// the end stayed where it was. The caller rewrites whatever hangs on the
@@ -254,6 +260,7 @@ class WatchSessionImporter {
       historyChanged: pass.changed,
       appliedRating: pass.ratingWritten,
       sensorSummaryAttached: pass.summaryWritten,
+      routeAttached: pass.routeWritten,
       endMovedFromMs: pass.endMovedFromMs,
     );
   }
@@ -286,6 +293,7 @@ class WatchSessionImporter {
       appliedEntryIds: _wristIds([endRow]),
       historyChanged: pass.changed,
       sensorSummaryAttached: pass.summaryWritten,
+      routeAttached: pass.routeWritten,
     );
   }
 
@@ -463,6 +471,7 @@ class WatchSessionImporter {
       historyChanged: pass.changed,
       appliedRating: pass.ratingWritten,
       sensorSummaryAttached: pass.summaryWritten,
+      routeAttached: pass.routeWritten,
     );
   }
 
@@ -562,6 +571,9 @@ class _Pass {
 
   /// Whether this pass stored a session-scope summary (plan 71, D-5).
   bool summaryWritten = false;
+
+  /// Whether this pass stored the end's route (plan 328, D-32806).
+  bool routeWritten = false;
 
   /// The end this pass moved out to a later instant, when it moved one
   /// (D-14604); the caller reads it to rewrite the window's other reader.
@@ -1952,6 +1964,10 @@ class _Pass {
     );
     if (writes > before) summaryWritten = true;
     await _attachMeasuredEnergy();
+    // Only an end that carries a route awaits anything here: an extra await on
+    // every end shifts the order of frames the replay corpus pins
+    // (`watch/sync_protocol/fixtures/replay/trace-f4.json`).
+    if (end.route != null) await _attachRoute();
   }
 
   /// The wrist's measured active energy replaces any estimate and is never
@@ -1984,6 +2000,28 @@ class _Pass {
       changed = true;
       summaryWritten = true;
     }
+  }
+
+  /// The route the wrist's completed end carried, stored with the session
+  /// (plan 328, D-32805). Nothing is stored for an end that is not completed
+  /// or carries no valid route; a re-delivered end changes nothing.
+  Future<void> _attachRoute() async {
+    final end = this.end!;
+    final points = end.route;
+    if (end.status != WatchSessionImporter._completed) return;
+    if (points == null) return;
+    final SessionRoute route;
+    try {
+      route = SessionRoute(
+        sessionId: sessionId,
+        startedAtMs: end.startedAtMs,
+        points: points,
+        updatedAtMs: end.loggedAtMs,
+      );
+    } on ArgumentError {
+      return;
+    }
+    if (await _repository.putSessionRoute(route)) routeWritten = true;
   }
 
   Future<void> _attachSetBlockSummary(_Key key, String effortId) async {
@@ -2460,6 +2498,7 @@ class _End {
     required this.avgHeartRateBpm,
     required this.maxHeartRateBpm,
     required this.activeEnergyKcal,
+    required this.route,
     required this.setBlocks,
     this.clampedFromMs,
   });
@@ -2486,6 +2525,10 @@ class _End {
   /// The active energy the wrist's workout measured over the whole session,
   /// in kilocalories, when it carried one (plan 134c, D-13463).
   final double? activeEnergyKcal;
+
+  /// The route the end carried, parsed strictly (plan 328, D-32805); null
+  /// when absent or invalid.
+  final List<SessionRoutePoint>? route;
 
   static _End? parse(WatchInboxEntry row, {required int nowMs}) {
     final payload = row.payload;
@@ -2522,6 +2565,7 @@ class _End {
       avgHeartRateBpm: _real(payload['avgHeartRateBpm']),
       maxHeartRateBpm: _real(payload['maxHeartRateBpm']),
       activeEnergyKcal: _real(payload['activeEnergyKcal']),
+      route: _routePoints(payload['route']),
       setBlocks: [
         if (blocks is List)
           for (final block in blocks)
@@ -2549,6 +2593,41 @@ class _End {
       avgHeartRateBpm: _real(block['avgHeartRateBpm']),
       maxHeartRateBpm: _real(block['maxHeartRateBpm']),
     );
+  }
+
+  /// The wire's `route`, or null when it is absent or any part of it is not
+  /// what the contract says (a list of 2 to 1000 `{tMs, lat, lon}` maps, `tMs`
+  /// an integer of at least 0 and strictly increasing, coordinates finite and
+  /// in range). A bad route is no route; the rest of the end imports as before.
+  static List<SessionRoutePoint>? _routePoints(Object? raw) {
+    if (raw is! List ||
+        raw.length < SessionRoute.minPoints ||
+        raw.length > SessionRoute.maxPoints) {
+      return null;
+    }
+    final points = <SessionRoutePoint>[];
+    int? previous;
+    for (final item in raw) {
+      if (item is! Map) return null;
+      final tMs = item['tMs'];
+      final lat = item['lat'];
+      final lon = item['lon'];
+      if (tMs is! int || lat is! num || lon is! num) return null;
+      if (tMs < 0 || (previous != null && tMs <= previous)) return null;
+      final latitude = lat.toDouble();
+      final longitude = lon.toDouble();
+      if (!latitude.isFinite ||
+          !longitude.isFinite ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180) {
+        return null;
+      }
+      previous = tMs;
+      points.add(SessionRoutePoint(tMs: tMs, lat: latitude, lon: longitude));
+    }
+    return points;
   }
 }
 

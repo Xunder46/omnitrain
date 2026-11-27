@@ -54,13 +54,16 @@ String canon(BackupSnapshot snapshot) => canonOf(<String, Object?>{
   'catalogVersion': snapshot.catalogVersion,
 });
 
-/// [collections] without the sessions collection, for a test that carries a
-/// smaller snapshot changing only that one.
+/// [collections] without the collections an import is allowed to change even
+/// when the snapshot omits them: `sessions`, which the S-27803 smaller snapshot
+/// replaces, and `session_routes`, which a snapshot without that collection
+/// empties (plan 328, D-32802).
 Map<String, Map<String, Object?>> otherCollections(
   Map<String, Map<String, Object?>> collections,
 ) => <String, Map<String, Object?>>{
   for (final entry in collections.entries)
-    if (entry.key != 'sessions') entry.key: entry.value,
+    if (entry.key != 'sessions' && entry.key != 'session_routes')
+      entry.key: entry.value,
 };
 
 /// The collections S-27815 leaves out of its comparison: the bundled catalog
@@ -370,13 +373,25 @@ Future<void> seedEverything(WorkoutRepository repo) async {
   }
   await repo.saveWaterVolumeForDate(fixtureDayMs(), 750);
 
-  // Energy, a sensor summary and a staged watch row.
+  // Energy, a route, a sensor summary and a staged watch row.
   await repo.putSessionEnergy(
     SessionEnergy(
       sessionId: 'session-a',
       activeKcal: 320.5,
       source: SessionEnergy.sourceMeasured,
       updatedAtMs: fixtureStart,
+    ),
+  );
+  await repo.putSessionRoute(
+    SessionRoute(
+      sessionId: 'session-a',
+      startedAtMs: fixtureStart,
+      updatedAtMs: fixtureStart,
+      points: const [
+        SessionRoutePoint(tMs: 5000, lat: 51.5, lon: -0.1),
+        SessionRoutePoint(tMs: 15000, lat: 51.50018, lon: -0.1),
+        SessionRoutePoint(tMs: 25000, lat: 51.50036, lon: -0.09965),
+      ],
     ),
   );
   await seedSensorSummary(
@@ -485,6 +500,7 @@ void main() {
             'consumed_foods',
             'water_log',
             'session_energy',
+            'session_routes',
             'sensor_summaries',
             'watch_inbox',
             'timed_instances',

@@ -1692,6 +1692,47 @@ CREATE TABLE IF NOT EXISTS app_session_energy (
 );
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- SESSION ROUTE — THE GPS ROUTE A WRIST RUN RECORDED (November 2026)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Plan 328, D-32801..D-32804 in `docs/plans/2026-11-26-328-wear-route-store-plan/`.
+-- Model: `SessionRoute` in `lib/data/models/models.dart`.
+-- Hive box: `session_routes` (key = session_id). The table is new and starts
+-- empty on every install, so it needs no data migration.
+--
+-- app_session_route: one row per session whose Wear wrist sent a route.
+-- `points` is a JSON array of [tMs, lat, lon] (2 to 1000 entries, tMs an integer
+-- of at least 0 and strictly increasing, lat -90..90, lon -180..180); the point times are offsets
+-- from started_at_ms, the WRIST's start instant. Only the checks the database
+-- can see are CHECK constraints; the rest are `SessionRoute`'s invariants.
+--
+-- Cascades: session_id carries ON DELETE CASCADE, so deleting the session
+-- removes its row.
+--
+-- Repository → SQL contract (WorkoutRepository method: equivalent SQL):
+--   putSessionRoute(route):  -- upsert; stored = the row differs or is new
+--     INSERT INTO app_session_route (...) VALUES (...)
+--       ON CONFLICT(session_id) DO UPDATE SET
+--         started_at_ms = excluded.started_at_ms,
+--         points = excluded.points,
+--         updated_at_ms = excluded.updated_at_ms
+--       WHERE app_session_route.started_at_ms <> excluded.started_at_ms
+--          OR app_session_route.points <> excluded.points;
+--   getSessionRoute(sessionId):
+--     SELECT * FROM app_session_route WHERE session_id = ?;
+--   deleteSession(id):
+--     DELETE FROM app_session_route WHERE session_id = ?;  (the FK cascades)
+CREATE TABLE IF NOT EXISTS app_session_route (
+  session_id    TEXT    NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  points        TEXT    NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (started_at_ms >= 0),
+  CHECK (updated_at_ms >= 0),
+  CHECK (json_valid(points) AND json_array_length(points) BETWEEN 2 AND 1000),
+  FOREIGN KEY(session_id) REFERENCES app_training_session(id) ON DELETE CASCADE
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- CATALOG VERSION + SEED-ENTRY TOMBSTONES (July 2026)
 -- ─────────────────────────────────────────────────────────────────────────────
 -- The bundled app-authored catalog (sport categories, disciplines, units,

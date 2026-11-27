@@ -2846,6 +2846,148 @@ class SessionEnergy {
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Session route — the GPS route a wrist run recorded (plan 328, D-32801)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One fix of a [SessionRoute]: milliseconds from the route's start, and the
+/// coordinates in degrees.
+class SessionRoutePoint {
+  const SessionRoutePoint({
+    required this.tMs,
+    required this.lat,
+    required this.lon,
+  });
+
+  final int tMs;
+  final double lat;
+  final double lon;
+}
+
+/// The GPS route a Wear wrist recorded for one completed session (plan 327
+/// sends it on the `session_end` entry), kept so the Health write can attach it
+/// each time the workout is written.
+///
+/// One row per session, keyed by [sessionId], in its own `session_routes` Hive
+/// box and mirrored by the SQL table `app_session_route` in
+/// `scripts/sqlite_schema.sql`. The point times are offsets from [startedAtMs],
+/// the WRIST's start instant, which may differ a little from the phone
+/// session's own start.
+///
+/// Invariants, enforced at construction (a violation throws [ArgumentError]):
+///   - [sessionId] is not empty; [startedAtMs] and [updatedAtMs] are not
+///     negative.
+///   - There are [minPoints] to [maxPoints] points.
+///   - Each `tMs` is at least 0 and strictly greater than the one before.
+///   - Each `lat` is finite in -90..90 and each `lon` finite in -180..180.
+///
+/// Verified by `test/session_route_repository_test.dart`.
+class SessionRoute {
+  static const int minPoints = 2;
+  static const int maxPoints = 1000;
+
+  /// The [TrainingSession] the row belongs to; it is also the storage key.
+  final String sessionId;
+
+  /// The instant the point offsets count from, in epoch milliseconds.
+  final int startedAtMs;
+
+  /// The route's points, oldest first. Unmodifiable.
+  final List<SessionRoutePoint> points;
+
+  final int updatedAtMs;
+
+  SessionRoute({
+    required this.sessionId,
+    required this.startedAtMs,
+    required List<SessionRoutePoint> points,
+    required this.updatedAtMs,
+  }) : points = List<SessionRoutePoint>.unmodifiable(points) {
+    _checkInvariants();
+  }
+
+  void _checkInvariants() {
+    if (sessionId.isEmpty) {
+      throw ArgumentError('D-32801: a session route names its session');
+    }
+    if (startedAtMs < 0 || updatedAtMs < 0) {
+      throw ArgumentError('D-32801: a session route\'s instants are not negative');
+    }
+    if (points.length < minPoints || points.length > maxPoints) {
+      throw ArgumentError.value(
+        points.length,
+        'points',
+        'D-32801: a session route has $minPoints to $maxPoints points',
+      );
+    }
+    int? previous;
+    for (final point in points) {
+      if (point.tMs < 0 || (previous != null && point.tMs <= previous)) {
+        throw ArgumentError.value(
+          point.tMs,
+          'points',
+          'D-32801: point times start at 0 or later and strictly increase',
+        );
+      }
+      previous = point.tMs;
+      if (!point.lat.isFinite ||
+          point.lat < -90 ||
+          point.lat > 90 ||
+          !point.lon.isFinite ||
+          point.lon < -180 ||
+          point.lon > 180) {
+        throw ArgumentError.value(
+          '${point.lat}, ${point.lon}',
+          'points',
+          'D-32801: coordinates are finite and in range',
+        );
+      }
+    }
+  }
+
+  /// The epoch instant of point [index], on the wrist's clock.
+  int absoluteMs(int index) => startedAtMs + points[index].tMs;
+
+  /// Whether [other] is the same route: the same session, start and points,
+  /// whatever its [updatedAtMs].
+  bool hasSameRoute(SessionRoute other) {
+    if (sessionId != other.sessionId ||
+        startedAtMs != other.startedAtMs ||
+        points.length != other.points.length) {
+      return false;
+    }
+    for (var i = 0; i < points.length; i++) {
+      final a = points[i];
+      final b = other.points[i];
+      if (a.tMs != b.tMs || a.lat != b.lat || a.lon != b.lon) return false;
+    }
+    return true;
+  }
+
+  factory SessionRoute.fromMap(Map<String, dynamic> m) => SessionRoute(
+    sessionId: m['session_id'] as String,
+    startedAtMs: m['started_at_ms'] as int,
+    points: [
+      for (final raw in m['points'] as List)
+        SessionRoutePoint(
+          tMs: ((raw as List)[0] as num).toInt(),
+          lat: (raw[1] as num).toDouble(),
+          lon: (raw[2] as num).toDouble(),
+        ),
+    ],
+    updatedAtMs: m['updated_at_ms'] as int,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'session_id': sessionId,
+    'started_at_ms': startedAtMs,
+    'points': [
+      for (final point in points) [point.tMs, point.lat, point.lon],
+    ],
+    'updated_at_ms': updatedAtMs,
+  };
+}
+
 /// One thing the phone learned about a wrist session before it became
 /// history: a wrist event, or one of the phone's own annotations on that
 /// session.

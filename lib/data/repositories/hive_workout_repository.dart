@@ -120,6 +120,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
     'watch_inbox',
     'sensor_summaries',
     'session_energy',
+    'session_routes',
   ];
 
   static const List<String> _backupListBoxes = [
@@ -242,6 +243,10 @@ class HiveWorkoutRepository implements WorkoutRepository {
   // value = SessionEnergy.toMap(). Deleted together with its session.
   late Box<Map> _sessionEnergyBox;
 
+  // A session's stored GPS route (D-32801): key = sessionId,
+  // value = SessionRoute.toMap(). Deleted together with its session.
+  late Box<Map> _sessionRoutesBox;
+
   late Box<List> _exerciseMuscleGroupsBox;
   late Box<List> _exerciseEquipmentBox;
   late Box<List> _exerciseTagsBox;
@@ -315,6 +320,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
     _watchInboxBox = await Hive.openBox<Map>('watch_inbox');
     _sensorSummariesBox = await Hive.openBox<Map>('sensor_summaries');
     _sessionEnergyBox = await Hive.openBox<Map>('session_energy');
+    _sessionRoutesBox = await Hive.openBox<Map>('session_routes');
 
     _exerciseMuscleGroupsBox = await Hive.openBox<List>(
       'exercise_muscle_groups',
@@ -1374,6 +1380,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
     await _sessionBlocksBox.deleteAll(blockIds);
     await _deleteSensorSummariesForSession(id);
     await _sessionEnergyBox.delete(id);
+    await _sessionRoutesBox.delete(id);
     await _sessionsBox.delete(id);
   }
 
@@ -2847,6 +2854,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
     await _watchInboxBox.clear();
     await _sensorSummariesBox.clear();
     await _sessionEnergyBox.clear();
+    await _sessionRoutesBox.clear();
     await _metaBox.delete(_seedLoadedKey);
     _initialized = false;
   }
@@ -3565,6 +3573,34 @@ class HiveWorkoutRepository implements WorkoutRepository {
     return SessionEnergy.fromMap(_asStringMap(raw));
   }
 
+  @override
+  Future<bool> putSessionRoute(SessionRoute route) async {
+    final raw = _sessionRoutesBox.get(route.sessionId);
+    if (raw != null) {
+      try {
+        if (SessionRoute.fromMap(_asStringMap(raw)).hasSameRoute(route)) {
+          return false;
+        }
+      } catch (_) {
+        // An unreadable stored row differs from any route: overwrite it.
+      }
+    }
+    await _sessionRoutesBox.put(route.sessionId, route.toMap());
+    return true;
+  }
+
+  @override
+  Future<SessionRoute?> getSessionRoute(String sessionId) async {
+    final raw = _sessionRoutesBox.get(sessionId);
+    if (raw == null) return null;
+    try {
+      return SessionRoute.fromMap(_asStringMap(raw));
+    } catch (_) {
+      // An unreadable stored row (a hand-edited backup) reads as no route.
+      return null;
+    }
+  }
+
   // ===== BACKUP (D-27801, D-27803) =====
 
   @override
@@ -3640,6 +3676,13 @@ class HiveWorkoutRepository implements WorkoutRepository {
       final box = Hive.box<List>(entry.key);
       await box.clear();
       await box.putAll(rows);
+    }
+
+    // A restore replaces the sessions, so a snapshot without routes empties
+    // the box: the routes of the sessions it replaced go with them (plan 328,
+    // D-32802).
+    if (!snapshot.collections.containsKey('session_routes')) {
+      await _sessionRoutesBox.clear();
     }
 
     // Replace the carried meta values; a device-only key is never written,

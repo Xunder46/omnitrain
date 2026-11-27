@@ -171,6 +171,10 @@ class MockWorkoutRepository implements WorkoutRepository {
   // Deleted together with its session. Mirrors the Hive `session_energy` box.
   final Map<String, SessionEnergy> _sessionEnergy = {};
 
+  // A session's stored GPS route (D-32801): sessionId -> SessionRoute.
+  // Deleted together with its session. Mirrors the Hive `session_routes` box.
+  final Map<String, SessionRoute> _sessionRoutes = {};
+
   bool _initialized = false;
 
   /// Initializes the repository with seed data from mock/seed_data.dart
@@ -603,6 +607,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     // D-131: every summary carries its session, so none outlives it.
     _sensorSummaries.removeWhere((_, summary) => summary.sessionId == id);
     _sessionEnergy.remove(id);
+    _sessionRoutes.remove(id);
     _sessions.remove(id);
   }
 
@@ -1823,6 +1828,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     _watchInbox.clear();
     _sensorSummaries.clear();
     _sessionEnergy.clear();
+    _sessionRoutes.clear();
     _initialized = false;
   }
 
@@ -2609,6 +2615,18 @@ class MockWorkoutRepository implements WorkoutRepository {
   Future<SessionEnergy?> getSessionEnergy(String sessionId) async =>
       _sessionEnergy[sessionId];
 
+  @override
+  Future<bool> putSessionRoute(SessionRoute route) async {
+    final existing = _sessionRoutes[route.sessionId];
+    if (existing != null && existing.hasSameRoute(route)) return false;
+    _sessionRoutes[route.sessionId] = route;
+    return true;
+  }
+
+  @override
+  Future<SessionRoute?> getSessionRoute(String sessionId) async =>
+      _sessionRoutes[sessionId];
+
   // ===== BACKUP =====
   //
   // The Mock holds the same rows HiveWorkoutRepository stores, so a snapshot
@@ -2658,6 +2676,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     'watch_inbox',
     'sensor_summaries',
     'session_energy',
+    'session_routes',
   ];
 
   static const List<String> _backupListBoxes = [
@@ -2734,6 +2753,13 @@ class MockWorkoutRepository implements WorkoutRepository {
     }
     for (final entry in snapshot.lists.entries) {
       listStores[entry.key]!.write(entry.value);
+    }
+
+    // A restore replaces the sessions, so a snapshot without routes empties
+    // the box: the routes of the sessions it replaced go with them (plan 328,
+    // D-32802).
+    if (!snapshot.collections.containsKey('session_routes')) {
+      _sessionRoutes.clear();
     }
 
     _importMeta(snapshot.meta);
@@ -2950,6 +2976,12 @@ class MockWorkoutRepository implements WorkoutRepository {
       _sessionEnergy,
       (e) => e.toMap(),
       SessionEnergy.fromMap,
+    ),
+    _modelStore(
+      'session_routes',
+      _sessionRoutes,
+      (r) => r.toMap(),
+      SessionRoute.fromMap,
     ),
   ];
 

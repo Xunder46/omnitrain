@@ -888,6 +888,25 @@ abstract class WorkoutRepository {
   /// The energy row stored for [sessionId], or `null` when none is stored.
   Future<SessionEnergy?> getSessionEnergy(String sessionId);
 
+  // ─── Session Route: the GPS route a wrist run recorded ───────────────────
+  //
+  // Plan 328, D-32801..D-32803 in
+  // `docs/plans/2026-11-26-328-wear-route-store-plan/`. One row per session,
+  // keyed by its session id, in its own `session_routes` Hive box, mirrored by
+  // `app_session_route` in `scripts/sqlite_schema.sql`. `deleteSession` and a
+  // full wipe remove it; a backup carries it.
+  //
+  // Hive ↔ Mock parity: `test/session_route_repository_test.dart`.
+
+  /// Store [route] for its session, replacing an existing row. Returns `true`
+  /// when something was written (no row yet, or a row with a different start or
+  /// different points) and `false` when an identical route was already stored:
+  /// nothing is written and the stored `updatedAtMs` stays as it was.
+  Future<bool> putSessionRoute(SessionRoute route);
+
+  /// The route stored for [sessionId], or `null` when none is stored.
+  Future<SessionRoute?> getSessionRoute(String sessionId);
+
   // ─── Backup ──────────────────────────────────────────────────────────────
   //
   // One snapshot holds everything the user owns: sessions, segments, efforts,
@@ -910,7 +929,9 @@ abstract class WorkoutRepository {
   Future<BackupSnapshot> exportSnapshot();
 
   /// REPLACES the rows of every collection [snapshot] carries with its rows,
-  /// and leaves every box it does not carry exactly as it was.
+  /// and leaves every box it does not carry exactly as it was — except
+  /// `session_routes`, which a snapshot without that collection empties: the
+  /// restored sessions replaced the ones its routes belonged to (D-32802).
   ///
   /// Throws [ArgumentError] for a collection name the repository does not
   /// know, before changing anything.

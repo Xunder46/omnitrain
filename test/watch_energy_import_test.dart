@@ -202,7 +202,7 @@ void main() {
       });
 
       test('S-32706 a completed end that also carries a route still imports '
-          'its finish and its energy', () async {
+          'its finish and its energy, and the route is stored', () async {
         await seedExercise(
           repo,
           id: 'ex-bench',
@@ -243,14 +243,34 @@ void main() {
         expect(row!.source, SessionEnergy.sourceMeasured);
         expect(row.activeKcal, closeTo(412.6, 1e-9));
         expect(result.historyChanged, isTrue);
-        // There is no route store yet in this plan (D-32707): the field must
-        // be ignored without failing, so the import result is S-13460's.
         expect(
           result.sensorSummaryAttached,
           isTrue,
           reason:
               'S-32706 an end with a route still says the summary is '
               'attached',
+        );
+        final route = await repo.getSessionRoute('w-route-1');
+        expect(route, isNotNull, reason: 'S-32706 the route is stored');
+        expect(
+          route!.startedAtMs,
+          _start,
+          reason: 'S-32706 the route counts from the wrist\'s start',
+        );
+        expect(
+          [for (final p in route.points) p.tMs],
+          [5000, 15000, 25000],
+          reason: 'S-32706 all three points are stored in order',
+        );
+        expect(
+          route.absoluteMs(2),
+          _start + 25000,
+          reason: 'S-32706 the last point is the wrist\'s start plus its offset',
+        );
+        expect(
+          result.routeAttached,
+          isTrue,
+          reason: 'S-32706 the pass reports the route it stored (plan 328)',
         );
       });
 
