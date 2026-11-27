@@ -85,7 +85,7 @@ Stale-term sweep (`grep -rIn "route geometry\|not a map\|polyline" docs | grep -
 - [x] 326a P2 location event, recorder wiring, Kotlin edit (lead), tests; mutation pass 28 of 28 killed after two tests-only fix rounds
 - [x] 326a P3 docs, review (1 Major, 3 Minor, all fixed), full suite, commit
 - [ ] 326b is split: plan 327 (wire field `route` on `session_end`, both validators, the wrist sends it; seeded 2026-11-26) and plan 328 (the phone stores it as `SessionRoute`, like `SessionEnergy`; seeded 2026-11-26)
-- [ ] 326c seed (Health Connect write, permission, rewrite, delete), to be numbered after 328
+- [ ] 326c seed (Health Connect write, permission, rewrite, delete), is plan 329 (seeded 2026-11-27)
 - [ ] Owner check 43 (a real Wear watch with GPS: a 10-minute outdoor walk saves a route; a standing workout saves none) after 326c
 
 ## Assumption Log
