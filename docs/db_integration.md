@@ -595,6 +595,63 @@ summary.
 
 ---
 
+## Session Route Storage
+
+Covers `SessionRoute`, the route methods of `WorkoutRepository`, and the
+`app_session_route` table in `scripts/sqlite_schema.sql`. The model is in
+[Data Models](data_models.md#session-route-model).
+
+Structure:
+- Hive keeps one row per session in its own `session_routes` box, keyed by the
+  session id, each value the model's `toMap()`; `MockWorkoutRepository` keeps
+  an in-memory map beside its session-energy map and a `clear()` empties it
+  with the rest.
+- Deleting a session deletes its route row and a full wipe removes every row
+  (`test/session_route_repository_test.dart`, group
+  `Session route — ${harness.name}`:
+  `S-32802 deleteSession removes only that session's route`,
+  `S-32802 a full wipe of the repository removes the routes`).
+
+Methods:
+- `putSessionRoute(SessionRoute) -> Future<bool>`: an upsert named by the row's
+  `sessionId`. It reports a write — no row yet, or a different start or
+  different points; an identical row answers `false` and leaves the stored
+  `updatedAtMs`. Parity is one test body over both factories:
+  `S-32802 putSessionRoute stores a route and getSessionRoute reads it back
+  unrounded`, `S-32802 an identical put answers false and leaves updatedAtMs
+  as it was`, `S-32802 a different route answers true and replaces the row`,
+  `S-32802 getSessionRoute of an unknown session is null`.
+- `getSessionRoute(String) -> Future<SessionRoute?>`: the stored row, or null
+  when none.
+- The watch importer stores the route a `completed` wrist `session_end`
+  carried, right after the measured energy; an invalid route is no route, an
+  abandoned end stores none and a re-delivered end changes nothing
+  (`test/watch_route_import_test.dart`, group
+  `the wrist's route through the watch importer (${harness.name})`:
+  `S-32804 a completed wrist-created end with the route and the measured
+  energy stores both`, `S-32804 an abandoned end with a route stores no
+  route`, `S-32805 an end that carries only a route stores the route without
+  the summary`).
+
+SQL: `app_session_route` in `scripts/sqlite_schema.sql`, columns `session_id`
+(its primary key), `started_at_ms`, `points` (JSON text), `updated_at_ms`, a
+`FOREIGN KEY (session_id)` to `app_training_session` `ON DELETE CASCADE` and
+CHECKs for the non-negative instants and
+`json_valid(points) AND json_array_length(points) BETWEEN 2 AND 1000`. The
+contract group is `test/db_seed_test.dart`, group
+`app_session_route contract (plan 328 D-32804)`.
+
+Backup: `session_routes` is one of the backup's map boxes, so a snapshot
+carries it and a restore returns it; a snapshot that does not carry the
+collection empties it, because the restored sessions replaced the ones its
+routes belonged to (`test/session_route_repository_test.dart`:
+`S-32806 the export carries the route and a restore into a second repository
+returns it`, `S-32806 a snapshot without the collection empties the box and
+one that carries it keeps the route`). No data-migration step: the box and
+table start empty on existing installs and no existing row changes.
+
+---
+
 ## Sub-Holder Architecture and Repository Access
 
 After the `workout-state-and-screen-refactor`, `WorkoutState` is a thin `ChangeNotifier` facade that constructs three sub-holders. Each sub-holder independently holds a `WorkoutRepository` reference — they do **not** share a single repository reference through the facade.

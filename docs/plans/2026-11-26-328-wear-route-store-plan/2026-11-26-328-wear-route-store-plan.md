@@ -1,6 +1,6 @@
 # Plan 328 — The phone keeps the route a Wear run sent, with its session (series 326, PR 326b part 2 of 2)
 
-Status: seeded 2026-11-26, not built. Base commit: `6787dc36`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Index plan: `docs/plans/2026-11-25-326-wear-route-to-health-connect-plan/`; plan 327 (the wire and the wrist's sending) is committed. Owner defaults carried from plan 326, **owner to confirm**: the route is precise location history, so the phone keeps it only with its session and wipes it with the session (A-3 there), and it is part of a backup (D-32802 here).
+Status: built, reviewed (APPROVE, three Minors fixed) and committed 2026-11-26; seeded 2026-11-26. Base commit: `6787dc36`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Index plan: `docs/plans/2026-11-25-326-wear-route-to-health-connect-plan/`; plan 327 (the wire and the wrist's sending) is committed. Owner defaults carried from plan 326, **owner to confirm**: the route is precise location history, so the phone keeps it only with its session and wipes it with the session (A-3 there), and it is part of a backup (D-32802 here).
 
 ## What the audit found
 
@@ -50,7 +50,7 @@ Fixtures: `MockWorkoutRepository` and the Hive harness through `test/helpers/rep
 | S-32801 | `SessionRoute` built with: the fixture (ok); an empty session id; `startedAtMs` -1; 1 point; 1,001 points; `tMs` -1; equal `tMs` twice; decreasing `tMs`; `lat` 91; `lat` NaN; `lon` -181; then `toMap()`/`fromMap()` of the fixture | the first constructs; each bad one throws `ArgumentError`; the round trip returns equal points, start and update; `absoluteMs(1)` is `fixtureStart + 15000` | the model does not exist |
 | S-32802 | both repositories: `putSessionRoute` then `getSessionRoute`; put again identical; put a different route; get an unknown session; two sessions; `deleteSession`; a full wipe | the first put answers true and reads back equal (unrounded doubles); the identical put answers false and leaves `updatedAtMs` as it was; a different route answers true and replaces; unknown is null; sessions are independent; `deleteSession` removes only that row; the wipe removes all | no methods, no box |
 | S-32803 | the SQL schema in the in-memory database: table exists; every `SessionRoute.toMap` key is a column; a valid row inserts; a row with `started_at_ms` -1, and (if JSON1 is available) 1 point or invalid JSON, is refused; deleting the `app_training_session` row cascades | each as stated | the table does not exist |
-| S-32804 | the importer through Mock AND Hive, a `completed` wrist `session_end` with the fixture route and `activeEnergyKcal` 412.6: first pass; the same end again; an `abandoned` end with a route; routes with 1 point, `tMs` decreasing, `lat` 91, `route: 'x'`; a followed completed end with a route | the first pass stores the route (its start is the end's `startedAt`, three points), `routeAttached` true, and the energy row is stored exactly as before; the second pass: `routeAttached` false, `updatedAtMs` unchanged; abandoned: nothing stored; each bad route: nothing stored, the energy and the session import normally; followed: stored | the importer ignores the field |
+| S-32804 | the importer through Mock AND Hive, a `completed` wrist `session_end` with the fixture route and `activeEnergyKcal` 412.6: first pass; the same end again; an `abandoned` end with a route; routes with 1 point, `tMs` decreasing, `lat` 91, `route: 'x'`; a followed completed end with a route | the first pass stores the route (its start is the end's `startedAt`, three points), `routeAttached` true, and the energy row is stored exactly as before; the second pass: `routeAttached` false, `updatedAtMs` unchanged; abandoned: nothing stored; each bad route: nothing stored, the energy and the session import normally; followed: stored; an `abandoned` end with a route on a phone-held session (`S-32804b`, applied with `phoneOwnsSession: true`, the only path where an abandoned end reaches the attach): nothing stored, and the same end `completed`: stored | the importer ignores the field |
 | S-32805 | `sensorSummaryAttached` for an end that carries only a route (no heart rate, no energy) | false: a route alone does not trigger the energy hook | it guards D-32806: it fails only if the route is wired into `summaryWritten` |
 | S-32806 | the backup: `exportSnapshot` after a put; `importSnapshot` into a fresh repository; `importSnapshot` of a snapshot with no `session_routes` collection into a repository holding a route; the S-27818 classification guard | the export carries `session_routes`, the restore returns the same route; a snapshot without the collection empties the box; the guard (every opened box is classified) stays green with the new box | the box is not classified (the guard fails) and the snapshot does not carry it |
 
@@ -82,10 +82,10 @@ Stale-term sweep (`grep -rIn "plan 328\|ignores it for now" docs | grep -v "docs
 
 ## Progress
 
-- [ ] P1 model, interface, Mock, Hive, SQL
-- [ ] P2 repository, SQL and backup tests
-- [ ] P3 importer, import tests
-- [ ] P4 docs, review, full suite, commits
+- [x] P1 model, interface, Mock, Hive, SQL
+- [x] P2 repository, SQL and backup tests
+- [x] P3 importer, import tests
+- [x] P4 docs, review, full suite, commits
 - [ ] Owner check 43 (after plan 326c)
 
 ## Assumption Log

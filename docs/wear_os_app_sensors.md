@@ -210,14 +210,14 @@ worse than the accuracy gate never enters the route`). The route is held in
 memory only: a process kill mid-run loses it and the workout still saves, with
 no map.
 
-What this does not do yet: nothing stores or shows the route. The route is now
+What this does not do yet: nothing shows the route. The route is now
 sent: when the engine captures a `completed` session's end it asks the
 recorder's `routeFor(sessionId)` — while distance is still being measured the
 answer comes from the keeper's `peek()`, after `stop()` from the saved route —
 and puts the points on the end's optional `route` field (`routeSource`, with a
 point before the start dropped and a route of fewer than 2 points left over not
 sent at all), thinned to the keeper's 1,000-point cap. The phone accepts the
-field and ignores it for now — plan 328 will store it and plan 326c will write
+field and stores it with the session (plan 328); plan 326c will write
 it to Health Connect — so a Wear run still shows no map anywhere, and the phone
 and watch builds must be installed together: a phone that does not know the
 field refuses a whole frame carrying it as `unexpected_field`.
@@ -243,5 +243,10 @@ fixtures) and `test/watch_energy_import_test.dart` (group
 completed end that also carries a route still imports its finish and its
 energy`); the Swift half of the 1,000-point bound is
 `SyncProtocolValidatorTests.testS32704ARouteOverOneThousandPointsIsRefused`.
+The phone's stored route is verified by `test/watch_route_import_test.dart`
+(group `the wrist's route through the watch importer (${harness.name})`:
+`S-32804 a completed wrist-created end with the route and the measured energy
+stores both`, `S-32805 an end that carries only a route stores the route
+without the summary`).
 
 > **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-26. If a claim here disagrees with the source, the source wins.

@@ -324,8 +324,8 @@ degrees to 6 decimals — and no other entry kind may carry it. Only the Wear
 wrist sends it: the Apple wrist hands its route to Apple Health
 (`watch/watchos/Sources/WatchSessionEngine/WatchSensorRecording.swift`) and
 sends nothing to the phone. It is absent for an abandoned end, a treadmill or
-standing workout, and when location was refused. The phone's importer ignores
-the field for now — plan 328 will store it and plan 326c will write it to
+standing workout, and when location was refused. The phone's importer stores
+the route into `session_routes` (plan 328); plan 326c will write it to
 Health Connect — and a receiver that does not know the field refuses the whole
 frame as `unexpected_field`, so the phone and watch builds must be installed
 together. Verified by `test/sync_protocol_route_test.dart` (`S-32704 a route of
@@ -345,7 +345,10 @@ a completed end`: `an abandoned session carries no route key`;
 `a standing run sends no route`) and `test/watch_energy_import_test.dart`
 (group `measured energy through the watch importer (${harness.name})`, test
 `S-32706 a completed end that also carries a route still imports its finish
-and its energy`).
+and its energy`), `test/watch_route_import_test.dart` (group
+`the wrist's route through the watch importer (${harness.name})`, test
+`S-32804 a completed wrist-created end with the route and the measured energy
+stores both`).
 
 **Why the end is stored before the row that ends the session.** A kill between
 the two then leaves a session still running with its end already owed, rather

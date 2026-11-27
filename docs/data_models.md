@@ -585,6 +585,26 @@ This section moved to [data_models_watch.md](data_models_watch.md) (`## Watch Ca
 
 This section moved to [data_models_watch.md](data_models_watch.md) (`## Session Energy Model`).
 
+## Session Route Model
+
+`SessionRoute` (`lib/data/models/models.dart`) is the GPS route a Wear wrist
+recorded for one completed session, sent on the wrist's `session_end` entry.
+One row per session, keyed by `sessionId`: `startedAtMs` — the WRIST's start
+instant the point offsets count from, which may differ a little from the phone
+session's own start — `updatedAtMs`, and 2 to 1,000 `points` (each
+`SessionRoutePoint`: an integer `tMs` at least 0, strictly increasing; `lat`
+finite in -90..90; `lon` finite in -180..180). The constructor refuses an
+empty session id, a negative instant, a point count outside the range, a
+decreasing `tMs` and a bad coordinate. `absoluteMs(index)` is
+`startedAtMs + tMs`; `hasSameRoute` compares the session, the start and the
+points and ignores `updatedAtMs`; the points list is unmodifiable. Storage:
+[DB Integration](db_integration.md#session-route-storage). Verified by
+`test/session_route_repository_test.dart` (group
+`S-32801 SessionRoute refuses what the contract refuses`: tests
+`toMap and fromMap round-trip the route, its points and its absolute times`,
+`the points list is unmodifiable`,
+`hasSameRoute compares the session, the start and the points only`).
+
 ## Backup Snapshot Model
 
 ### `BackupSnapshot`
