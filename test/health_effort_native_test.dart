@@ -256,7 +256,11 @@ void main() {
       );
       expect(await gateway.clearWorkoutEffort(start, end), isFalse);
       expect(await gateway.requestWritePermission(), isTrue);
-      expect(calls, ['plugin.requestAuthorization']);
+      expect(
+        calls,
+        ['plugin.requestAuthorization', 'plugin.requestAuthorization'],
+        reason: 'the second is the route request (plan 329)',
+      );
     });
 
     test(

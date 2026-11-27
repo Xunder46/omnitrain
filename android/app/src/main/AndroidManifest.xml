@@ -32,6 +32,15 @@
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <!-- Calories of a workout a watch measured (plan 307): written with the workout. -->
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+    <!--
+      The GPS route of a run a Wear watch recorded (plan 329): written onto the
+      workout. The route is attached by reading the workout back, which needs
+      READ_EXERCISE, and by writing the route itself, which needs
+      WRITE_EXERCISE_ROUTE. Both are asked in a second Health Connect sheet
+      after the workout write is granted; declining it only loses the map.
+    -->
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE_ROUTE" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <queries>

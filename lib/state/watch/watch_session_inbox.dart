@@ -500,6 +500,20 @@ class WatchSessionInbox implements WatchSessionRatings, WatchLateEntryRecovery {
     }
   }
 
+  /// Gives the health sync the session whose route a pass just stored, so the
+  /// route is attached to the workout already written (plan 329 D-32906). The
+  /// service decides whether anything is attached.
+  Future<void> _sendRouteToHealth(String sessionId) async {
+    final healthSync = _healthSync;
+    if (healthSync == null) return;
+    try {
+      final session = await _repository.getSession(sessionId);
+      if (session != null) await healthSync.onRouteAttached(session);
+    } catch (_) {
+      // The route is stored; the workout only lacks its map.
+    }
+  }
+
   /// Rewrites the Health workout of a session a pass moved the end of
   /// (plan 146c D-14634) — the service itself decides whether the phone wrote
   /// it (D-14636). A failed read only means no rewrite.
@@ -548,6 +562,9 @@ class WatchSessionInbox implements WatchSessionRatings, WatchLateEntryRecovery {
       if (pass.sensorSummaryAttached) {
         await _onSensorSummaryAttached?.call(sessionId);
         await _sendEnergyToHealth(sessionId);
+      }
+      if (pass.routeAttached) {
+        await _sendRouteToHealth(sessionId);
       }
       final endMovedFromMs = pass.endMovedFromMs;
       if (endMovedFromMs != null) {

@@ -549,18 +549,20 @@ void main() {
     );
 
     test(
-      'Android asks the workout and its calories with one access each',
+      'Android asks the workout and its calories with one access each, '
+      'then the route',
       () async {
         await HealthPluginPlatformService(
           isIOS: false,
         ).requestWritePermission();
 
-        final ask = calls.singleWhere(
-          (c) => c.method == 'requestAuthorization',
-        );
-        final args = Map<Object?, Object?>.from(ask.arguments as Map);
+        final asks = calls
+            .where((c) => c.method == 'requestAuthorization')
+            .toList();
+        final args = Map<Object?, Object?>.from(asks.first.arguments as Map);
         expect(args['types'], ['WORKOUT', 'TOTAL_CALORIES_BURNED']);
         expect(args['permissions'], [1, 1], reason: 'WRITE for each type');
+        expect(asks, hasLength(2), reason: 'the second is the route request');
       },
     );
 

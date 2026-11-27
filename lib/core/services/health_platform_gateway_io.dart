@@ -175,7 +175,10 @@ const String healthEffortChannelName = 'omnitrain/health_effort';
 /// [dayQuery] overrides the plugin's per-day interval query, so the
 /// active-energy read (plan 208 D-18) is testable on the host.
 class HealthPluginPlatformService
-    implements HealthPlatformService, HealthActiveEnergySource {
+    implements
+        HealthPlatformService,
+        HealthActiveEnergySource,
+        HealthWorkoutRouteSink {
   HealthPluginPlatformService({
     bool? isIOS,
     MethodChannel? effortChannel,
@@ -199,10 +202,28 @@ class HealthPluginPlatformService
     // Health Connect inserts the exercise session and its calories in one call
     // (plan 307 D-30705), so the calories permission is asked with the
     // workout's; iOS has no such type here.
-    return _requestPermission([
+    final granted = await _requestPermission([
       HealthDataType.WORKOUT,
       if (!_isIOS) HealthDataType.TOTAL_CALORIES_BURNED,
     ], write: true);
+    // The route of a Wear run (plan 329 D-32902): a second, Android-only request
+    // after the workout write was granted. Its answer never decides the toggle.
+    if (granted && !_isIOS) await _requestRoutePermission();
+    return granted;
+  }
+
+  /// Asks Health Connect for exercise routes (the plugin adds reading and
+  /// writing exercise with it). Best-effort: a denial or an error only means
+  /// the workout is written without a map.
+  Future<void> _requestRoutePermission() async {
+    try {
+      await _health.requestAuthorization(
+        [HealthDataType.WORKOUT_ROUTE],
+        permissions: [HealthDataAccess.READ_WRITE],
+      );
+    } catch (e) {
+      debugPrint('Health route permission request failed: $e');
+    }
   }
 
   @override
@@ -298,6 +319,64 @@ class HealthPluginPlatformService
       );
     } catch (e) {
       debugPrint('Health write skipped (${workout.activityKind.name}): $e');
+      return false;
+    }
+  }
+
+  /// Attaches a route to the workout Health Connect holds for
+  /// [route.start], [route.end] (plan 329 D-32903): finds the workout's uuid by
+  /// reading the window back, then runs the plugin's route builder. Android
+  /// only; never throws.
+  @override
+  Future<bool> attachRoute(HealthRouteDraft route) async {
+    if (_isIOS || route.points.length < 2) return false;
+    String? builderId;
+    try {
+      final workouts = await _health.getHealthDataFromTypes(
+        types: [HealthDataType.WORKOUT],
+        startTime: route.start.subtract(const Duration(minutes: 1)),
+        endTime: route.end.add(const Duration(minutes: 1)),
+      );
+      const tolerance = Duration(seconds: 1);
+      HealthDataPoint? ours;
+      var bestGap = tolerance + const Duration(milliseconds: 1);
+      for (final workout in workouts) {
+        final startGap = workout.dateFrom.difference(route.start).abs();
+        final endGap = workout.dateTo.difference(route.end).abs();
+        if (startGap > tolerance || endGap > tolerance) continue;
+        if (startGap < bestGap) {
+          ours = workout;
+          bestGap = startGap;
+        }
+      }
+      if (ours == null) return false;
+
+      builderId = await _health.startWorkoutRoute();
+      final inserted = await _health.insertWorkoutRouteData(
+        builderId: builderId,
+        locations: [
+          for (final point in route.points)
+            WorkoutRouteLocation(
+              latitude: point.latitude,
+              longitude: point.longitude,
+              timestamp: point.at,
+            ),
+        ],
+      );
+      if (!inserted) throw StateError('the route builder refused the points');
+      await _health.finishWorkoutRoute(
+        builderId: builderId,
+        workoutUuid: ours.uuid,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Health route attach skipped: $e');
+      final id = builderId;
+      if (id != null) {
+        try {
+          await _health.discardWorkoutRoute(id);
+        } catch (_) {}
+      }
       return false;
     }
   }

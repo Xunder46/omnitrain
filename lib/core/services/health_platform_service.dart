@@ -39,6 +39,44 @@ class HealthWorkoutDraft {
   });
 }
 
+/// One GPS point of a route to attach to a written workout (plan 329).
+class HealthRoutePoint {
+  final DateTime at;
+  final double latitude;
+  final double longitude;
+
+  const HealthRoutePoint({
+    required this.at,
+    required this.latitude,
+    required this.longitude,
+  });
+}
+
+/// A route to attach to the workout that spans [start] to [end] (plan 329,
+/// D-32901). The points are oldest first and already inside that window.
+class HealthRouteDraft {
+  final DateTime start;
+  final DateTime end;
+  final List<HealthRoutePoint> points;
+
+  const HealthRouteDraft({
+    required this.start,
+    required this.end,
+    required this.points,
+  });
+}
+
+/// A platform store that can attach a route to a workout it already holds
+/// (Health Connect). A separate interface, in the pattern of
+/// [HealthActiveEnergySource], so a platform or a test fake that cannot attach
+/// a route does not have to say so: the sync service asks `is` first.
+abstract class HealthWorkoutRouteSink {
+  /// Attaches [route] to the stored workout spanning its start to its end.
+  /// Answers false when there is no such workout, the platform refuses, or the
+  /// platform has no routes (iOS); never throws.
+  Future<bool> attachRoute(HealthRouteDraft route);
+}
+
 /// One body-weight reading read back from the platform store.
 class HealthWeightSample {
   /// Stable platform identifier (HealthKit / Health Connect UUID), used

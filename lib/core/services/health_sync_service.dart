@@ -57,6 +57,11 @@ class HealthSyncService {
   /// D-30804), so a later rewrite types the workout the way the first write did.
   final Set<String> _wristRan = {};
 
+  /// The sessions whose route this run attached to the workout the store holds
+  /// now (plan 329 D-32905). A rewrite replaces the workout, so it leaves the
+  /// set before the route is attached again.
+  final Set<String> _routeAttached = {};
+
   /// Sessions written during this process. The persisted ledger covers
   /// restarts; this set also prevents a double fire within one run
   /// without a ledger round-trip.
@@ -119,6 +124,7 @@ class HealthSyncService {
       _writtenThisRun.add(session.id);
       if (energyKcal != null) _energyWritten[session.id] = energyKcal;
       await _rememberWritten(session.id);
+      await _attachRoute(session);
     } catch (e) {
       debugPrint('Health workout write skipped: $e');
     }
@@ -184,6 +190,71 @@ class HealthSyncService {
     }
   }
 
+  /// The route a wrist run stored arrives after the workout was written (plan
+  /// 329 D-32905): the wrist's `completed` ends the session first and the end
+  /// entry carrying the route is imported a moment later. When the ledger names
+  /// the session as written by this phone, the route is attached to the
+  /// workout the store holds; a session this phone did not write (the Apple
+  /// watch's own workout) is left alone, and a route already attached this run
+  /// is not attached twice. Best-effort: nothing throws.
+  Future<void> onRouteAttached(TrainingSession session) async {
+    final endedAtMs = session.endedAtMs;
+    if (endedAtMs == null) return;
+    if (!_isWriteEnabled()) return;
+    if (_routeAttached.contains(session.id)) return;
+    try {
+      if (!await _ledgerContains(session.id)) return;
+      await _attachRoute(session);
+    } catch (e) {
+      debugPrint('Health route attach skipped: $e');
+    }
+  }
+
+  /// The session's stored route as a draft for the platform: each point at the
+  /// wrist's start plus its offset, kept only when it lies inside the phone
+  /// session's own window (Health Connect refuses a route point outside it),
+  /// and null when no route is stored or fewer than 2 points remain.
+  Future<HealthRouteDraft?> _routeDraftFor(TrainingSession session) async {
+    final endedAtMs = session.endedAtMs;
+    if (endedAtMs == null) return null;
+    final route = await _repository.getSessionRoute(session.id);
+    if (route == null) return null;
+    final points = <HealthRoutePoint>[];
+    for (var i = 0; i < route.points.length; i++) {
+      final atMs = route.absoluteMs(i);
+      if (atMs < session.startedAtMs || atMs > endedAtMs) continue;
+      points.add(
+        HealthRoutePoint(
+          at: DateTime.fromMillisecondsSinceEpoch(atMs),
+          latitude: route.points[i].lat,
+          longitude: route.points[i].lon,
+        ),
+      );
+    }
+    if (points.length < 2) return null;
+    return HealthRouteDraft(
+      start: DateTime.fromMillisecondsSinceEpoch(session.startedAtMs),
+      end: DateTime.fromMillisecondsSinceEpoch(endedAtMs),
+      points: points,
+    );
+  }
+
+  /// Attaches the session's route to its workout when the platform can and the
+  /// session has one (plan 329 D-32904). Never throws.
+  Future<void> _attachRoute(TrainingSession session) async {
+    // Tested as an Object: the two interfaces are unrelated, so the platform
+    // itself does not promote to both (as `_startActiveEnergy` does).
+    final Object platform = _platform;
+    if (platform is! HealthWorkoutRouteSink) return;
+    try {
+      final draft = await _routeDraftFor(session);
+      if (draft == null) return;
+      if (await platform.attachRoute(draft)) _routeAttached.add(session.id);
+    } catch (e) {
+      debugPrint('Health route attach skipped: $e');
+    }
+  }
+
   /// The energy a watch measured for the session, in whole kilocalories, or
   /// null for none and for an estimate: an estimate is never written to a
   /// health store as if it had been measured.
@@ -227,6 +298,10 @@ class HealthSyncService {
 
       final deleted = await _platform.deleteWorkouts(start, windowEnd);
       if (!deleted) return;
+      // The delete took the old record, route included (plan 329 D-32905):
+      // the session is no longer the one whose route is attached, whatever the
+      // write that follows does with the span.
+      _routeAttached.remove(session.id);
 
       try {
         await _platform.clearWorkoutEffort(start, windowEnd);
@@ -260,6 +335,7 @@ class HealthSyncService {
         return;
       }
       if (energyKcal != null) _energyWritten[session.id] = energyKcal;
+      await _attachRoute(session);
 
       final rating = session.sessionFeeling;
       final score = rating == null ? null : ratingToAppleEffort(rating);
