@@ -149,7 +149,7 @@ validator accepts every logged entry` `the entries of S-31105..S-31107 pass
 the shared schemas` and `a round whose pausedMs exceeds its window is
 refused`). Steps are not sent (the Wear wrist has no step source).
 
-## The route (plans 326a and 327)
+## The route (plans 326a, 327, 328 and 329)
 
 The Wear wrist now records the GPS route of a run, for the Apple wrist's own
 rules (a port of `WatchRouteKeeper.swift`, plans 68 and 76), in
@@ -188,7 +188,7 @@ map over the channel`, test `the WearSensors.kt source sends the map after the
 tracker gate` — a source guard on the Kotlin text only: no test compiles it and
 this Mac has no Android SDK, so an Android build on a machine with the SDK is
 still owed, and what real fused-location fixes do on a watch is an owner check
-recorded with plan 326c (check 43), not claimed here). `WearSensorSource.location()`
+recorded with plan 329 (check 43), not claimed here). `WearSensorSource.location()`
 accepts that map and still accepts a bare number (the total with no
 coordinates) (`test/wear_route_recording_test.dart`, group `S-32604`, tests
 `the map becomes a fix with coordinates, the bare number a total only` and `a
@@ -217,10 +217,13 @@ answer comes from the keeper's `peek()`, after `stop()` from the saved route —
 and puts the points on the end's optional `route` field (`routeSource`, with a
 point before the start dropped and a route of fewer than 2 points left over not
 sent at all), thinned to the keeper's 1,000-point cap. The phone accepts the
-field and stores it with the session (plan 328); plan 326c will write
-it to Health Connect — so a Wear run still shows no map anywhere, and the phone
-and watch builds must be installed together: a phone that does not know the
-field refuses a whole frame carrying it as `unexpected_field`.
+field and stores it with the session (plan 328) and the phone writes it into Health Connect (plan 329)
+— so a Wear run on an Android phone with Write workouts on is meant to show its
+route in Health Connect, in an app that reads routes (OmniTrain itself still
+draws no map); that is not yet proven on a device (owner check 43, below), and
+the phone and watch builds must be installed together: a phone that
+does not know the field refuses a whole frame carrying it as
+`unexpected_field`.
 
 Verified by `test/wear_route_keeper_test.dart` (S-32601 gates, S-32602
 verdicts, S-32603 thinning, S-32703 peek) and `test/wear_route_recording_test.dart`
@@ -249,4 +252,13 @@ The phone's stored route is verified by `test/watch_route_import_test.dart`
 stores both`, `S-32805 an end that carries only a route stores the route
 without the summary`).
 
-> **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-26. If a claim here disagrees with the source, the source wins.
+43. (owner) on a real Wear watch with GPS and an Android phone, the phone and
+watch builds installed together: switch Write workouts off and on once after
+installing this build — the extra Health Connect sheet appears (exercise
+routes, reading exercise). A 10-minute outdoor walk or run saved on the watch
+shows in Health Connect with its route, in an app that reads routes; a standing
+workout has none; declining the second sheet keeps the workout without a
+route. If the route does not appear there, the plugin's route builder may need
+a small Kotlin writer in the phone app: a separate plan.
+
+> **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-27. If a claim here disagrees with the source, the source wins.

@@ -717,6 +717,7 @@ checks, run on real hardware:
    the kilocalories and says selected.
 
 41. and 42. (owner) on an Android phone with a paired Wear OS watch: see [the Settings watch row](wear_os_app_phone_settings.md).
+43. (owner) on a real Wear watch with GPS and an Android phone: see [the route](wear_os_app_sensors.md).
 
 > **Doc freshness** — Derived from `lib/watch/`, `android/app/` and
 > `packages/omnitrain_watch_link/` on 2026-11-25. If a claim here disagrees with

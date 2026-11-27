@@ -1,6 +1,6 @@
 # Plan 329 — The phone writes a Wear run's route into Health Connect (series 326, PR 326c: the user-visible end of the series)
 
-Status: seeded 2026-11-27, not built. Base commit: `79dcb454`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Index plan: `docs/plans/2026-11-25-326-wear-route-to-health-connect-plan/` (this is its "326c"); plans 327 (the wire) and 328 (the phone stores the route) are committed. Owner defaults carried from plan 326, **owner to confirm**: Health Connect only, OmniTrain draws no map (D-32601); and, new here, the extra permission screen described below (D-32902).
+Status: built, reviewed (APPROVE, four Minors fixed) and committed 2026-11-27; seeded 2026-11-27. Base commit: `79dcb454`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Index plan: `docs/plans/2026-11-25-326-wear-route-to-health-connect-plan/` (this is its "326c"); plans 327 (the wire) and 328 (the phone stores the route) are committed. Owner defaults carried from plan 326, **owner to confirm**: Health Connect only, OmniTrain draws no map (D-32601); and, new here, the extra permission screen described below (D-32902).
 
 ## What the audit found
 
@@ -56,7 +56,7 @@ Fixtures: `test/wear_health_write_test.dart`'s recording platform and rig (copy,
 | S-32904 | `onRouteAttached`: a session the ledger names written; the same call twice; a session not in the ledger (the Apple watch's own workout); write disabled; a session whose write the sink platform is not a sink for (a plain fake) | the first attaches once; the second call attaches nothing (already attached this run); not in the ledger: nothing; disabled: nothing; a non-sink platform: nothing and no throw | no such method exists |
 | S-32905 | the rewrite paths: `rewriteWorkout` with the end moved and `onEnergyAttached` with new energy, for a session whose route was attached; then a rewrite whose write fails | the order of platform calls is `deleteWorkouts`, `writeWorkout`, then the attach again (a second draft); a failed write attaches nothing and the previous span is restored without a route (the recorded limit); after a rewrite `onRouteAttached` attaches nothing more | the replace never re-attaches |
 | S-32906 | the inbox with a fake health sync: a pass reporting `routeAttached` only; one reporting `sensorSummaryAttached` and `routeAttached` together; one reporting neither; and a source guard on `watch_session_inbox.dart` | `onRouteAttached` is called once for the route-only pass; for the combined pass `onEnergyAttached` is called first, then `onRouteAttached`; none for the third; the source contains the whole statement `if (pass.routeAttached) {` with its call and sits after the energy block | the inbox ignores the flag |
-| S-32907 | the existing Health tests | unchanged and green: no existing fake had to change | it guards D-32901: it fails only if the sink is added to `HealthPlatformService` itself |
+| S-32907 | the existing Health tests | green, and no existing fake changed; the only edits are the two assertions that counted Android's permission requests (`test/wear_health_write_test.dart` "Android asks the workout and its calories with one access each" and `test/health_effort_native_test.dart` "Android (not iOS) never calls the effort channel"), which now see the first request as before plus the second one | it guards D-32901: it fails only if the sink is added to `HealthPlatformService` itself |
 
 Readers of the changed code (grep before the build, list every file): `test/wear_health_write_test.dart` and `test/wear_health_type_test.dart` (the rig to copy and the energy-rewrite sequences S-32905 extends), every test that implements `HealthPlatformService` (`health_active_energy_startup_wiring_test.dart`, `routine_session_modality_test.dart`, `watch_session_import_test.dart`, `watch_session_import_end_clamp_test.dart`, `watch_session_adoption_bridge_test.dart`, `health_yoga_kind_test.dart`: none should need an edit), `test/health_platform_test.dart` and `test/health_platform_mapper_test.dart` (the gateway), the inbox tests that build `WatchSessionInbox` with a health sync. Grep `S-329`, `D-329` in `test`, `docs`, `watch`, `lib`, `packages`, `android`: empty on 2026-11-27.
 
@@ -68,7 +68,7 @@ Mutation pass by the lead: the matching window (`dateFrom` 1 s) widened to match
 |---|---|---|---|
 | P1 | `crew-builder-app` | `lib/core/services/health_platform_service.dart` (types, sink), `lib/core/services/health_platform_gateway_io.dart` (`attachRoute`, the second permission request), new `test/wear_route_health_gateway_test.dart` (S-32901, S-32902 without the manifest guard); exact code in the brief; no full suite | serial |
 | P1b | lead | `android/app/src/main/AndroidManifest.xml`: the two `uses-permission` lines and a comment; the manifest guard in the gateway test file (added by a tests-only run) | after P1 |
-| P2 | `crew-builder-app` | `lib/core/services/health_sync_service.dart`, `lib/state/watch/watch_session_inbox.dart`, new `test/wear_route_health_sync_test.dart` (S-32903..S-32906, S-32907 by running the readers); exact code in the brief | after P1 |
+| P2 | `crew-builder-app` | `lib/core/services/health_sync_service.dart`, `lib/state/watch/watch_session_inbox.dart`, new `test/wear_route_health_sync_test.dart` (S-32903..S-32905) and new `test/wear_route_health_inbox_test.dart` (S-32906), S-32907 by running the readers; exact code in the brief | after P1 |
 | P3 | `crew-docs-keeper` | `docs/theme_and_settings.md`, `docs/state_management/services_and_utils.md`, `docs/wear_os_app_sensors.md`, `docs/watch_session_capture.md`, plan evidence | after the lead's mutation pass |
 
 ## Docs delta
@@ -77,21 +77,21 @@ Stale-term sweep (`grep -rIn "plan 326c\|326c will write\|plan 326c will" docs |
 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
-| `docs/theme_and_settings.md` | MODIFIED | Switching Write workouts on asks Health for Workout Effort in the same sheet; iOS 18 and later only. | On Android it then asks Health Connect once more for exercise routes and reading exercise | S-32902 |
+| `docs/theme_and_settings.md` | ADDED | - | On Android it then asks Health Connect once more for exercise routes and reading exercise | S-32902 |
 | `docs/state_management/services_and_utils.md` | ADDED | - | The route of a Wear run (plan 329) | S-32903 |
 | `docs/wear_os_app_sensors.md` | MODIFIED | (plan 328); plan 326c will write | (plan 328) and the phone writes it into Health Connect (plan 329) | S-32903 |
 | `docs/wear_os_app_sensors.md` | MODIFIED | recorded with plan 326c (check 43) | recorded with plan 329 (check 43) | S-32901 (owner check) |
-| `docs/watch_session_capture.md` | MODIFIED | (plan 328); plan 326c will write it to | (plan 328) and writes it into Health Connect (plan 329); | S-32903 |
+| `docs/watch_session_capture.md` | MODIFIED | (plan 328); plan 326c will write it to | (plan 328) and the phone writes it into Health Connect (plan 329); | S-32903 |
 | `docs/wear_os_app.md` | ADDED | - | 43. (owner) on a real Wear watch with GPS and an Android phone | S-32901 (owner check) |
 
 The sensors doc carries owner check 43 in full; `docs/wear_os_app.md` (52,118 of its 52,428 byte band) gets ONE pointer line under 150 bytes: the keeper must report the byte size and stop if it crosses the band.
 
 ## Progress
 
-- [ ] P1 service types, gateway attach and permission, gateway tests
-- [ ] P1b manifest lines, manifest guard
-- [ ] P2 sync service, inbox, tests
-- [ ] P3 docs, review, full suite, commits
+- [x] P1 service types, gateway attach and permission, gateway tests
+- [x] P1b manifest lines, manifest guard
+- [x] P2 sync service, inbox, tests
+- [x] P3 docs, review, full suite, commits
 - [ ] Owner check 43: a Wear watch with GPS and an Android phone with "Write workouts" switched off and on after installing this build: the extra Health Connect sheet appears; a 10-minute outdoor walk saved on the watch shows in Health Connect with its route in an app that reads routes; a standing workout has none; declining the second sheet keeps the workout without a route. Install the phone and watch builds together (plan 327).
 
 ## Assumption Log
@@ -99,6 +99,6 @@ The sensors doc carries owner check 43 in full; `docs/wear_os_app.md` (52,118 of
 - A-1 (lead, 2026-11-27): everything about the plugin's route builder is read from its source, not run: whether `getHealthDataFromTypes(WORKOUT)` returns the record the app just wrote, whether `finishWorkoutRoute`'s `updateRecords` is accepted, and whether Health Connect takes a 1,000-point route in one insert. If the device says no, the fallback is a small Kotlin writer in the phone app (a separate plan), because the plugin's two-step cannot be made to carry the route in the original insert.
 - A-2: asking the route permission in a second request keeps today's toggle behaviour intact (a user who declines the extra sheet still gets workouts); the cost is a second sheet. Folding it into the first request would make the toggle's result depend on a permission that only the Wear route needs.
 - A-3: the route attach is best-effort and silent, as every other Health write here; a failure leaves a workout without a map and a log line, no user message (no new string).
-- A-4: scope guard (`pr-scope-guard`): about 130 production lines across 4 files, a manifest edit and two new test files; three builder runs plus the lead's manifest edit. Within the series' usual size.
+- A-4: scope guard (`pr-scope-guard`): about 130 production lines across 4 files, a manifest edit and three new test files; three builder runs plus the lead's manifest edit. Within the series' usual size.
 - A-5: S-32901..S-32907 and D-32901..D-32908 are unused (grep above, 2026-11-27).
 - A-6: the Mac has no Android SDK: the manifest is guarded as source text and the gateway through the channel mock; an Android build and a device are owed before any release (owner check 43).

@@ -325,8 +325,8 @@ wrist sends it: the Apple wrist hands its route to Apple Health
 (`watch/watchos/Sources/WatchSessionEngine/WatchSensorRecording.swift`) and
 sends nothing to the phone. It is absent for an abandoned end, a treadmill or
 standing workout, and when location was refused. The phone's importer stores
-the route into `session_routes` (plan 328); plan 326c will write it to
-Health Connect — and a receiver that does not know the field refuses the whole
+the route into `session_routes` (plan 328) and the phone writes it into Health Connect (plan 329);
+and a receiver that does not know the field refuses the whole
 frame as `unexpected_field`, so the phone and watch builds must be installed
 together. Verified by `test/sync_protocol_route_test.dart` (`S-32704 a route of
 1,000 points conforms`, `S-32704 a route of 1,001 points is one constraint
@@ -348,7 +348,9 @@ a completed end`: `an abandoned session carries no route key`;
 and its energy`), `test/watch_route_import_test.dart` (group
 `the wrist's route through the watch importer (${harness.name})`, test
 `S-32804 a completed wrist-created end with the route and the measured energy
-stores both`).
+stores both`), and `test/wear_route_health_sync_test.dart` (group `S-32903
+onSessionCompleted attaches the stored route`: `the whole route goes out as one
+draft on the session's window`).
 
 **Why the end is stored before the row that ends the session.** A kill between
 the two then leaves a session still running with its end already owed, rather
@@ -654,4 +656,4 @@ Invariants:
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-11-26. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.
