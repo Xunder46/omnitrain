@@ -410,8 +410,9 @@ void main() {
         recordedAt: _t0.add(const Duration(minutes: 15)),
       );
 
-      rig.clock.advance(const Duration(minutes: 10));
-      surface.adjust(WatchMetricKey.duration, 60); // a 5-minute window
+      rig.clock.advance(const Duration(minutes: 5));
+      await surface.startWork(); // a 5-minute window
+      rig.clock.advance(const Duration(minutes: 5));
       final stored = await surface.log();
 
       expect(stored.kind, WatchObservationKind.timed);
@@ -427,8 +428,9 @@ void main() {
         _slot('sx-run', ['time', 'distance']),
       ]);
 
-      rig.clock.advance(const Duration(minutes: 10));
-      surface.adjust(WatchMetricKey.duration, 60);
+      rig.clock.advance(const Duration(minutes: 5));
+      await surface.startWork();
+      rig.clock.advance(const Duration(minutes: 5));
       final stored = await surface.log();
 
       expect(stored.payload.containsKey('avgHeartRateBpm'), isFalse);
@@ -483,8 +485,9 @@ void main() {
         recordedAt: _t0.add(const Duration(minutes: 15)),
       );
 
-      rig.clock.advance(const Duration(minutes: 10));
-      surface.adjust(WatchMetricKey.duration, 12); // a 1-minute hold
+      rig.clock.advance(const Duration(minutes: 9));
+      await surface.startWork(); // the 1-minute hold's window begins here
+      rig.clock.advance(const Duration(minutes: 1));
       surface.adjust(WatchMetricKey.extraWeight, -4);
       final stored = await surface.log();
 
@@ -589,7 +592,7 @@ void main() {
       },
     );
     test(
-      'a round logged with no countdown running sends no pausedMs and a pair over its fallback window',
+      'a round with no countdown running is refused: the effort needs Start first',
       () async {
         final rig = _Rig();
         final surface = await rig.surface('sports', [
@@ -601,28 +604,21 @@ void main() {
           value: 200,
           recordedAt: _t0.add(const Duration(minutes: 1)),
         );
-        await rig.engine.appendSensorSample(
-          kind: WatchSensorKind.heartRate,
-          value: 100,
-          recordedAt: _t0.add(const Duration(minutes: 8)),
-        );
-        await rig.engine.appendSensorSample(
-          kind: WatchSensorKind.heartRate,
-          value: 140,
-          recordedAt: _t0.add(const Duration(minutes: 9)),
-        );
 
         rig.clock.advance(const Duration(minutes: 10));
-        final stored = await surface.log();
 
-        expect(stored.kind, WatchObservationKind.round);
-        // The fallback window is the round's default length (3 minutes) back
-        // from the log; the 200 bpm reading before it must not count.
-        expect(stored.payload['startedAt'], '2026-01-05T10:07:00.000Z');
-        expect(stored.payload['endedAt'], '2026-01-05T10:10:00.000Z');
-        expect(stored.payload['avgHeartRateBpm'], 120);
-        expect(stored.payload['maxHeartRateBpm'], 140);
-        expect(stored.payload.containsKey('pausedMs'), isFalse);
+        await expectLater(
+          surface.log(),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'start the effort first, then log it',
+            ),
+          ),
+        );
+        // The refusal stores nothing: no round entry, no readings counted.
+        expect(rig.engine.entries, isEmpty);
       },
     );
   });
@@ -647,8 +643,9 @@ void main() {
         value: 140,
         recordedAt: _t0.add(const Duration(minutes: 7)),
       );
-      timedRig.clock.advance(const Duration(minutes: 10));
-      timed.adjust(WatchMetricKey.duration, 60);
+      timedRig.clock.advance(const Duration(minutes: 5));
+      await timed.startWork();
+      timedRig.clock.advance(const Duration(minutes: 5));
       await timed.log();
       await timedRig.engine.advanceExercise();
       timedRig.clock.advance(const Duration(minutes: 1));
@@ -664,8 +661,9 @@ void main() {
         value: 120,
         recordedAt: _t0.add(const Duration(minutes: 9)),
       );
-      holdRig.clock.advance(const Duration(minutes: 10));
-      hold.adjust(WatchMetricKey.duration, 12);
+      holdRig.clock.advance(const Duration(minutes: 9));
+      await hold.startWork(); // a 1-minute hold
+      holdRig.clock.advance(const Duration(minutes: 1));
       await hold.log();
 
       // S-31107: a paused round, a never-paused one, a fully paused one.

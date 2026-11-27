@@ -859,9 +859,9 @@ void main() {
       await _settle();
       expect(phoneMirror!.exercises, hasLength(3));
 
-      // A set logged against the slot that is about to be removed: history is
-      // what happened, and the removal must not take it with it.
-      surface.adjust(WatchMetricKey.reps, 2);
+      // A hold logged against the slot that is about to be removed: history
+      // is what happened, and the removal must not take it with it.
+      await surface.startWork();
       await surface.log();
       await _settle();
       expect(phoneMirror!.entries, hasLength(1));

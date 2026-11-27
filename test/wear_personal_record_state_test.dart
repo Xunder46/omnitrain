@@ -173,7 +173,7 @@ void main() {
       frame: _frame(const []),
     );
     expect(rig.surface.effortKind, 'timed', reason: 'the premise');
-    rig.surface.adjust(WatchMetricKey.duration, 60);
+    await rig.surface.startWork();
     rig.clock.advance(const Duration(minutes: 6));
 
     await rig.surface.log();

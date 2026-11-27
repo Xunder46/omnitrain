@@ -29,7 +29,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:omnitrain/core/sync_protocol/message_validator.dart';
 import 'package:omnitrain/watch/logging/watch_logging_state.dart';
-import 'package:omnitrain/watch/logging/watch_metric_stepping.dart';
 import 'package:omnitrain/watch/logging/watch_rest_labels.dart';
 import 'package:omnitrain/watch/session/hive_watch_session_store.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
@@ -804,7 +803,8 @@ void _engineScenarios(WatchSessionStore Function({String? name}) newStore) {
         ],
       );
       final surface = _surface(engine, clock, () => 'obs-31615b-${ids++}');
-      surface.adjust(WatchMetricKey.duration, 12);
+      await surface.startWork();
+      clock.now = clock.now.add(const Duration(seconds: 12));
       await surface.log();
 
       final restored = _engine(store, clock.call);
@@ -846,9 +846,21 @@ void _engineScenarios(WatchSessionStore Function({String? name}) newStore) {
         await engine.restore();
         await engine.createSession(modality: modality, exercises: [slot]);
         final surface = _surface(engine, clock, () => 'obs-31608-$name');
+        await surface.startWork();
+        clock.now = clock.now.add(const Duration(minutes: 3));
         await surface.log();
-        // A round starts the next round's countdown, not a rest; restLabels
-        // is derived from the entries either way.
+        // A logged round starts a count-up rest now, never the next
+        // countdown; restLabels is derived from the entries either way.
+        expect(
+          engine.timerFor(WatchTimerKind.round)?.state,
+          WatchTimerState.stopped,
+          reason: 'the round clock stopped at the log',
+        );
+        expect(
+          engine.timerFor(WatchTimerKind.rest)?.state,
+          WatchTimerState.running,
+          reason: 'the log starts a rest instead of the next countdown',
+        );
         expect(
           surface.restLabels,
           WatchRestLabels(now: 'Delta Match', next: next),

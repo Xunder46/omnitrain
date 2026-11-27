@@ -362,14 +362,15 @@ void main() {
           .value;
       final startedAt = clock.now;
 
+      // The period starts from the state's own Start (plan 330): the screen
+      // opens on a countdown that is already running.
+      await surface.startWork();
+
       await tester.pumpWidget(
         MaterialApp(
           home: WatchLoggingScreen(state: surface, haptics: haptics),
         ),
       );
-      await tester.pump();
-
-      await tester.tap(find.text('Log'));
       await tester.pump();
 
       // The round countdown ran while the screen did not. Coming back is the

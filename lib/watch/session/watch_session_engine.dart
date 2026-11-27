@@ -1259,6 +1259,12 @@ class WatchSessionEngine {
   bool _senderWroteTimer(String kind) =>
       _newestTimer(kind: kind)?.recordId.startsWith(_timerPrefix) ?? false;
 
+  /// Whether [timer] is one a phone message wrote (its id is derived from the
+  /// message that named it, D-80), as opposed to one this wrist started
+  /// (plan 330, D-33005).
+  bool isTimerFromMessage(WatchTimerRecord timer) =>
+      timer.recordId.startsWith(_timerPrefix);
+
   /// A timer the phone told the watch about. It is not news back to the phone,
   /// so nothing is emitted: the phone already decided this.
   ///

@@ -160,44 +160,44 @@ void main() {
       ]);
     });
 
-    test('S-32001 a plank offers its hold and the extra weight', () async {
+    test('S-32001 a plank offers the extra weight alone', () async {
       final surface = await surfaceFor(
         'isometric_stretching',
         _slot('sx-h', ['hold', 'time']),
       );
 
+      // The hold's length is its clock now (plan 330): the plank keeps only
+      // its extra-weight row.
       expect(surface.fields.map((field) => field.metricKey), [
-        WatchMetricKey.duration,
         WatchMetricKey.extraWeight,
       ]);
     });
 
     test(
-      'S-32001 a run that covers distance offers duration and distance',
+      'S-32001 a run that has measured nothing offers no row yet',
       () async {
         final surface = await surfaceFor(
           'cardio_endurance',
           _slot('sx-r', ['distance', 'time']),
         );
 
-        expect(surface.fields.map((field) => field.metricKey), [
-          WatchMetricKey.duration,
-          WatchMetricKey.distance,
-        ]);
+        // A timed effort has no duration row any more (plan 330), and its
+        // distance row exists only while the running window covers movement.
+        expect(surface.fields, isEmpty);
       },
     );
 
     test(
-      'S-32001 a timed slot without distance offers duration alone',
+      'S-32001 a timed slot without distance offers no row',
       () async {
         final surface = await surfaceFor(
           'cardio_endurance',
           _slot('sx-r', ['time']),
         );
 
-        expect(surface.fields.map((field) => field.metricKey), [
-          WatchMetricKey.duration,
-        ]);
+        // No distance capability and no duration row any more (plan 330):
+        // the effort's length is its clock.
+        expect(surface.fields, isEmpty);
       },
     );
   });

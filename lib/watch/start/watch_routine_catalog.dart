@@ -10,6 +10,9 @@
 /// the wrist's to read (PROTOCOL.md, authority rule 2).
 library;
 
+import '../../core/constants/capability.dart' show ExerciseCapability;
+import '../../core/constants/modality_config.dart' show ModalityConfig;
+
 import '../sensors/watch_platform_workout.dart';
 import '../session/watch_records.dart';
 
@@ -19,12 +22,44 @@ import '../session/watch_records.dart';
 /// and a slot id's last `~` segment is always the token.
 String sessionToken(String id) => id.length <= 8 ? id : id.substring(0, 8);
 
+/// The effort kinds a slot may declare, and the order a slot with none is
+/// resolved in. A local copy of `WatchEffortKind.declared` and
+/// `WatchEffortKind.kindPrecedence` (`../logging/watch_logging_state.dart`):
+/// importing it here would close a cycle, because the logging state reads this
+/// catalog's `roundSeconds` for its period length (plan 330).
+const _declaredEffortKinds = ['set', 'timed', 'round', 'drill'];
+const _effortKindPrecedence = [
+  ExerciseCapability.hold,
+  ExerciseCapability.rounds,
+  ExerciseCapability.reps,
+  ExerciseCapability.sets,
+  ExerciseCapability.load,
+  ExerciseCapability.time,
+  ExerciseCapability.distance,
+];
+
+/// The kind a slot resolves to: its declared kind when that is one the wrist
+/// knows, else the kind its capabilities resolve to, else a set — the same
+/// resolution the logging surface renders the slot with.
+String _governingEffortKind(String? declared, List<String> capabilities) {
+  if (declared != null && _declaredEffortKinds.contains(declared)) {
+    return declared;
+  }
+  for (final capability in _effortKindPrecedence) {
+    if (capabilities.contains(capability)) {
+      return ModalityConfig.effortKindFromMetric(capability);
+    }
+  }
+  return 'set';
+}
+
 /// A catalog exercise: what it is, not where it sits in a session.
 class WatchCatalogExercise {
   const WatchCatalogExercise({
     required this.exerciseId,
     required this.name,
     required this.capabilities,
+    this.roundDurationSecs,
     this.recommendedFor = const [],
   });
 
@@ -33,6 +68,7 @@ class WatchCatalogExercise {
         exerciseId: json['exerciseId']! as String,
         name: json['name']! as String,
         capabilities: _capabilities(json['capabilities']),
+        roundDurationSecs: roundSeconds(json['roundDurationSecs']),
         recommendedFor: _capabilities(json['recommendedFor']),
       );
 
@@ -45,7 +81,22 @@ class WatchCatalogExercise {
       exerciseId: exerciseId,
       name: name,
       capabilities: _capabilities(slot['capabilities']),
+      roundDurationSecs: roundSeconds(slot['roundDurationSecs']),
     );
+  }
+
+  /// A wire number as a length in whole seconds, or null when it is missing or
+  /// below the one second the schema accepts: a length the phone did not write
+  /// is not one the wrist reads.
+  static int? roundSeconds(Object? value) =>
+      value is num && value >= 1 ? value.toInt() : null;
+
+  /// A `targets.durationMs` value as whole seconds, or null when it is missing,
+  /// not numeric or not positive: rounded to the nearest second, never below one.
+  static int? roundSecondsFromMillis(Object? value) {
+    if (value is! num || value <= 0) return null;
+    final seconds = (value / 1000).round();
+    return seconds < 1 ? 1 : seconds;
   }
 
   static List<String> _capabilities(Object? value) =>
@@ -58,6 +109,10 @@ class WatchCatalogExercise {
 
   /// The capability flags the effort kind and the metric rows are derived from.
   final List<String> capabilities;
+
+  /// The length, in whole seconds, a period of this exercise counts down from,
+  /// when the phone sent one (plan 330; never below 1).
+  final int? roundDurationSecs;
 
   /// The modalities the phone recommends the exercise for, as the phone sent
   /// them; empty when the phone did not send one (plan 312).
@@ -77,34 +132,53 @@ class WatchCatalogExercise {
   /// is where a recommendation comes from, and an exercise that reached the
   /// wrist some other way (a recent, a routine's effort) carries none (plan
   /// 315, the Apple `carrying`).
-  WatchCatalogExercise carrying({required List<String> recommendedFor}) =>
-      WatchCatalogExercise(
-        exerciseId: exerciseId,
-        name: name,
-        capabilities: capabilities,
-        recommendedFor: recommendedFor,
-      );
+  WatchCatalogExercise carrying({
+    required List<String> recommendedFor,
+  }) => WatchCatalogExercise(
+    exerciseId: exerciseId,
+    name: name,
+    capabilities: capabilities,
+    roundDurationSecs: roundDurationSecs,
+    recommendedFor: recommendedFor,
+  );
 
   /// This exercise as a protocol `sessionExercise` slot.
   ///
   /// [effortKind] is the routine's declared kind, and only a routine has one:
   /// a slot without it carries no `effortKind` at all, and the receiver
   /// resolves the kind from the capabilities (PROTOCOL.md, `sessionExercise`).
+  ///
+  /// [roundDurationSecs] is the length the slot's period counts down from, and
+  /// it rides with the kind that owns it: [effortKind] when it is one the wrist
+  /// knows, the capabilities otherwise — the same resolution the logging
+  /// surface renders the slot with — and only a round carries a length at all
+  /// (plan 330). A timed effort holding a `durationMs` target is a count-up, so
+  /// it gets none.
   Map<String, Object?> toSlot({
     String? sessionExerciseId,
     String? effortKind,
-  }) => {
-    'sessionExerciseId': sessionExerciseId ?? slotId,
-    'exerciseId': exerciseId,
-    'name': name,
-    'capabilities': capabilities,
-    'effortKind': ?effortKind,
-  };
+    int? roundDurationSecs,
+  }) {
+    final slot = {
+      'sessionExerciseId': sessionExerciseId ?? slotId,
+      'exerciseId': exerciseId,
+      'name': name,
+      'capabilities': capabilities,
+      'effortKind': ?effortKind,
+    };
+    final governing = _governingEffortKind(effortKind, capabilities);
+    final seconds = roundDurationSecs ?? this.roundDurationSecs;
+    if (governing == 'round' && seconds != null && seconds >= 1) {
+      slot['roundDurationSecs'] = seconds;
+    }
+    return slot;
+  }
 
   Map<String, Object?> toJson() => {
     'exerciseId': exerciseId,
     'name': name,
     'capabilities': capabilities,
+    if (roundDurationSecs != null) 'roundDurationSecs': roundDurationSecs,
     if (recommendedFor.isNotEmpty) 'recommendedFor': recommendedFor,
   };
 }
@@ -149,9 +223,16 @@ class WatchRoutineEffort {
   /// routine's declared effort kind, which is the one the wrist renders (a
   /// Plank in an isometric routine is timed because the routine says so, not
   /// because a capability suggests otherwise).
+  /// A round effort's period length is the routine's own prescription —
+  /// `targets.durationMs`, which is how the phone sends a round's length
+  /// (plan 330) — and an effort with no such target carries none: the wrist's
+  /// preset stays the only other source.
   Map<String, Object?> slotFor(String token) => catalogExercise.toSlot(
     sessionExerciseId: 'sx-$effortId~$token',
     effortKind: effortKind,
+    roundDurationSecs: effortKind == 'round'
+        ? WatchCatalogExercise.roundSecondsFromMillis(targets['durationMs'])
+        : null,
   );
 
   /// This effort as a catalog exercise, for the fallback list.

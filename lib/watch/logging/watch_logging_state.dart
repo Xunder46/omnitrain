@@ -29,6 +29,7 @@ import '../session/watch_records.dart';
 import '../session/watch_sensor_summaries.dart';
 import '../session/watch_session_engine.dart';
 import '../session/watch_timer_math.dart';
+import '../start/watch_routine_catalog.dart';
 import 'watch_metric_stepping.dart';
 import 'watch_personal_bests.dart';
 import 'watch_rest_labels.dart';
@@ -174,6 +175,12 @@ class WatchSensorLabels {
   final String? activeEnergy;
 }
 
+/// The wrist's own preset for a period's length when neither the wrist nor the
+/// phone set one (Apple `WatchLoggingDefaults`, plan 330 D-33003).
+abstract final class WatchLoggingDefaults {
+  static const int roundDurationSeconds = 180;
+}
+
 /// The value screen for the effort the session is currently on.
 class WatchLoggingState {
   WatchLoggingState({
@@ -186,6 +193,7 @@ class WatchLoggingState {
     WatchPersonalBests? bests,
     bool Function()? workoutNotice,
     DiagnosticsLog? diagnostics,
+    int? roundPresetMs,
   }) : _engine = engine,
        _clock = clock ?? _utcNow,
        _newId = idFactory ?? _uuid,
@@ -194,7 +202,8 @@ class WatchLoggingState {
        _sensors = sensors,
        _bests = bests,
        _diagnostics = diagnostics,
-       _workoutNotice = workoutNotice ?? _never;
+       _workoutNotice = workoutNotice ?? _never,
+       _presetRoundMs = roundPresetMs ?? WatchLoggingDefaults.roundDurationSeconds * 1000;
 
   static const Uuid _uuidV4 = Uuid();
 
@@ -215,6 +224,16 @@ class WatchLoggingState {
   final WatchSessionEngine _engine;
   final DateTime Function() _clock;
   final String Function() _newId;
+
+  /// The wrist's own preset for a period's length, when neither the wrist nor
+  /// the phone set one (plan 330, D-33003).
+  final int _presetRoundMs;
+
+  /// The period lengths dialled on this wrist, by `sessionExerciseId`, in whole
+  /// seconds; kept per slot so a length carries to the slot's next period and
+  /// never to another; a Log clears `_dialled` so the length cannot live there
+  /// (plan 330, D-33003).
+  final Map<String, int> _roundLengthOverrideSecs = {};
 
   /// The session's live sensors, when the surface is wired to them. A surface
   /// with none behaves exactly as before: every value is the user's to dial.
@@ -397,6 +416,126 @@ class WatchLoggingState {
     return activeElapsedMs(rest, _clock()) ~/ 1000;
   }
 
+  // ---------------------------------------------------------------------------
+  // The work clock (plan 330, D-33001)
+  // ---------------------------------------------------------------------------
+
+  /// Whether the current effort is timed work rather than a set.
+  bool get isTimedWork => effortKind != WatchEffortKind.set;
+
+  /// The stored timer kind the current effort's clock is, or null for a set.
+  String? get workTimerKind => switch (effortKind) {
+    WatchEffortKind.timed => WatchTimerKind.elapsed,
+    WatchEffortKind.drill => WatchTimerKind.hold,
+    WatchEffortKind.round => WatchTimerKind.round,
+    _ => null,
+  };
+
+  /// The running work clock, or null when none runs, a phone message put it on
+  /// another slot, or the session is not one to log into. Derived from the
+  /// stored timer rows, never counted here, so a state built after a relaunch
+  /// reads the same clock. A clock the wrist started stays the running one
+  /// across a jump to another exercise; one a phone message wrote is the clock
+  /// of the slot it names only.
+  WatchTimerRecord? get workTimer {
+    final kind = workTimerKind;
+    if (!canLog || kind == null) return null;
+    final timer = _engine.timerFor(kind);
+    if (timer == null || timer.state == WatchTimerState.stopped) return null;
+    final slotId = timer.sessionExerciseId;
+    if (_engine.isTimerFromMessage(timer) &&
+        slotId != null &&
+        slotId != _slot?['sessionExerciseId']) {
+      return null;
+    }
+    return timer;
+  }
+
+  /// Whether the effort's clock is running: exactly when the one button reads
+  /// Log rather than Start.
+  bool get isWorkRunning => workTimer != null;
+
+  /// How long the effort has been running as of [now] (default: this state's
+  /// clock), in whole seconds; 0 with no clock.
+  int workElapsedSeconds({DateTime? now}) {
+    final timer = workTimer;
+    if (timer == null) return 0;
+    return activeElapsedMs(timer, now ?? _clock()) ~/ 1000;
+  }
+
+  /// What is left of a period's countdown as of [now], or its preset before it
+  /// starts; null for the kinds that count up.
+  int? workRemainingSeconds({DateTime? now}) {
+    if (effortKind != WatchEffortKind.round) return null;
+    final timer = workTimer;
+    if (timer == null) return plannedRoundMs ~/ 1000;
+    final remaining = remainingMs(timer, now ?? _clock());
+    return remaining == null ? null : remaining ~/ 1000;
+  }
+
+  /// How long the current period is prescribed to run, in milliseconds: the
+  /// length the user dialled for this slot, else the phone's number when the
+  /// slot carries one (`roundDurationSecs`, never below a second), else the
+  /// wrist's preset.
+  int get plannedRoundMs {
+    final slotId = _slot?['sessionExerciseId'];
+    if (slotId is String) {
+      final dialled = _roundLengthOverrideSecs[slotId];
+      if (dialled != null) return dialled * 1000;
+    }
+    final seconds = WatchCatalogExercise.roundSeconds(
+      _slot?['roundDurationSecs'],
+    );
+    if (seconds != null) return seconds * 1000;
+    return _presetRoundMs;
+  }
+
+  /// Starts the effort's clock: the only way timed work begins, and, like Log,
+  /// the way a running rest is left (the rest ends at the Start instant). A
+  /// no-op for a set and when the clock already runs. The Apple guard against a
+  /// focus ahead of the engine has no twin here: the Dart pager has no focus
+  /// (plan 330 D-33008).
+  Future<void> startWork() async {
+    final kind = workTimerKind;
+    if (!canLog || !isTimedWork || kind == null || isWorkRunning) return;
+    final startedAt = _clock();
+    if (isResting) await endRest(at: startedAt);
+    await _engine.startTimer(
+      kind,
+      plannedDurationMs: kind == WatchTimerKind.round ? plannedRoundMs : null,
+      sessionExerciseId: _slot?['sessionExerciseId'] as String?,
+    );
+  }
+
+  /// Whether the one button still offers Start: timed work whose clock has not
+  /// begun. A set is never awaiting a start.
+  bool get isAwaitingStart => isTimedWork && !isWorkRunning;
+
+  /// What the one button says: `Start` until the effort's clock runs, then
+  /// `Log`; always `Log` for a set.
+  String get primaryTitle => isAwaitingStart ? 'Start' : 'Log';
+
+  /// The big readout: null for a set; for the others the period's remaining
+  /// time (its preset before Start) or the elapsed time of a count-up, as the
+  /// phone prints a clock (`m:ss`, `h:mm:ss` past an hour).
+  String? get workReadout {
+    if (!isTimedWork) return null;
+    final remaining = workRemainingSeconds();
+    final seconds = remaining ?? workElapsedSeconds();
+    return OmniDateUtils.formatClock(seconds * 1000);
+  }
+
+  /// The period the next log will record, in this modality's own word and
+  /// singular (`Period 2`), or null for the kinds without periods.
+  String? get periodLine {
+    if (effortKind != WatchEffortKind.round) return null;
+    final label = roundsLabel;
+    final singular = label.endsWith('s')
+        ? label.substring(0, label.length - 1)
+        : label;
+    return '$singular $nextRoundNumber';
+  }
+
   /// The current instant, read through this state's clock, so the screen and
   /// the events it logs agree on the time.
   DateTime now() => _clock();
@@ -526,11 +665,13 @@ class WatchLoggingState {
   }
 
   /// The adjustable values for the current effort, in the order the wrist reads
-  /// them. Empty when there is no exercise to log against.
-  List<WatchMetricField> get fields => [
-    if (canLog)
-      for (final metricKey in _metricKeys) _field(metricKey),
-  ];
+  /// them. Empty when there is no exercise to log against, and, for a period,
+  /// once its countdown runs (its length is what the clock is already counting).
+  List<WatchMetricField> get fields {
+    if (!canLog) return const [];
+    if (effortKind == WatchEffortKind.round && isWorkRunning) return const [];
+    return [for (final metricKey in _metricKeys) _field(metricKey)];
+  }
 
   /// The current session's entries for the exercise being shown, with the
   /// phone's corrections folded in — what the wrist shows is the engine's
@@ -592,32 +733,26 @@ class WatchLoggingState {
   /// the phone, which keeps it in the set's extra-weight row (plans 52c, 52d,
   /// 320).
   ///
-  /// Extra load is the exception: `EffortDefaults` gives a drill its
-  /// extra-weight row whether or not the exercise carries `load`, because band
-  /// assist is assistance rather than load.
+  /// A timed effort has no length row (its length is its clock), and its one
+  /// row is a read-only distance shown only while measured (plan 330). A
+  /// period's one row is its length, and a hold keeps only Extra load.
+  static const Map<String, List<String>> _metricKeysByKind = {
+    WatchEffortKind.set: [WatchMetricKey.reps, WatchMetricKey.weight],
+    WatchEffortKind.timed: [WatchMetricKey.distance],
+    WatchEffortKind.round: [WatchMetricKey.roundDuration],
+    WatchEffortKind.drill: [WatchMetricKey.extraWeight],
+  };
+
   List<String> get _metricKeys {
-    final targets = EffortDefaults.getDefaultTargets(effortKind);
-    final metricIds = [
-      ...EffortDefaults.getPrimaryMetrics(effortKind),
-      ...EffortDefaults.getSecondaryMetrics(effortKind),
-    ];
     final capabilities = _capabilities;
-    final keys = <String>[];
-
-    for (final metricId in metricIds) {
-      if (!targets.containsKey(metricId)) continue;
-      final metricKey = _metricKeyOf(metricId);
-      final capability = _capabilityFor(metricKey);
-      if (capability != null && !capabilities.contains(capability)) continue;
-      keys.add(metricKey);
-    }
-
-    return keys;
+    return [
+      for (final metricKey in _metricKeysByKind[effortKind] ?? const <String>[])
+        if (!(metricKey == WatchMetricKey.distance && !_isMeasured(metricKey)))
+          if (_capabilityFor(metricKey) == null ||
+              capabilities.contains(_capabilityFor(metricKey)))
+            metricKey,
+    ];
   }
-
-  /// The metric key for a metric id, or the id itself when it is unknown.
-  static String _metricKeyOf(String metricId) =>
-      MetricIds.metricIdToKey[metricId] ?? metricId;
 
   /// The metric id for a metric key.
   static String _metricIdOf(String metricKey) =>
@@ -649,20 +784,64 @@ class WatchLoggingState {
     );
   }
 
-  /// Whether a sensor, rather than the user, is keeping [metricKey].
+  /// Whether a sensor, rather than the user, is keeping [metricKey]: the
+  /// distance, only while the location subscription runs AND the running
+  /// effort's own window has covered something.
   bool _isMeasured(String metricKey) =>
-      metricKey == WatchMetricKey.distance && isMeasuringDistance;
+      metricKey == WatchMetricKey.distance &&
+      isMeasuringDistance &&
+      _windowDistanceMeters() > 0;
 
-  /// What the sensors have measured for [metricKey], or zero before the first
-  /// reading lands.
-  double _measuredValue(String metricKey) {
-    switch (metricKey) {
-      case WatchMetricKey.distance:
-        return distanceMeters ?? 0;
-      default:
-        return 0;
-    }
+  /// The metres the running effort's own window has covered so far, or 0 before
+  /// Start: nothing is measured until the effort has a clock to measure inside.
+  double _windowDistanceMeters() {
+    final timer = workTimer;
+    if (timer == null) return 0;
+    return _windowMeters(timer.startedAt, _clock());
   }
+
+  /// The metres inside `(start, end]`, added up from the stored `gps` samples in
+  /// ascending sequence order from the baseline [_cumulativeMetersAt] `start`
+  /// (Swift `windowMeters`): a total smaller than the one before it means the
+  /// location subscription restarted, and the new total is the metres since.
+  double _windowMeters(DateTime start, DateTime end) {
+    var previous = _cumulativeMetersAt(start);
+    var total = 0.0;
+    final samples = [
+      for (final sample in _engine.sensorSamples)
+        if (sample.kind == WatchSensorKind.gps &&
+            sample.value.isFinite &&
+            sample.recordedAt.isAfter(start) &&
+            !sample.recordedAt.isAfter(end))
+          sample,
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+    for (final sample in samples) {
+      total += sample.value >= previous ? sample.value - previous : sample.value;
+      previous = sample.value;
+    }
+    return total;
+  }
+
+  /// The value of the newest stored `gps` sample at or before [instant], or 0:
+  /// two samples on one instant resolve to the later stored row.
+  double _cumulativeMetersAt(DateTime instant) {
+    WatchSensorSampleRecord? newest;
+    for (final sample in _engine.sensorSamples) {
+      if (sample.kind != WatchSensorKind.gps ||
+          !sample.value.isFinite ||
+          sample.recordedAt.isAfter(instant)) {
+        continue;
+      }
+      if (newest != null && newest.sequence >= sample.sequence) continue;
+      newest = sample;
+    }
+    return newest?.value ?? 0;
+  }
+
+  /// What the sensors have measured for [metricKey]: the distance is the
+  /// effort's own metres, not the session total; other metrics measure nothing.
+  double _measuredValue(String metricKey) =>
+      metricKey == WatchMetricKey.distance ? _windowDistanceMeters() : 0;
 
   /// Where a value starts: what was logged last for this exercise, or what the
   /// effort kind prescribes when nothing has been.
@@ -671,11 +850,16 @@ class WatchLoggingState {
       case WatchMetricKey.rounds:
         return nextRoundNumber.toDouble();
       case WatchMetricKey.roundDuration:
-        final planned = _engine
-            .timerFor(WatchTimerKind.round)
-            ?.plannedDurationMs;
+        // A period's length is the planned one: there is no "last logged"
+        // number to read (a round's event carries a window, not a length) and
+        // the target is zero, which would print 0:00 (plan 330, D-33003).
+        final countdown = _engine.timerFor(WatchTimerKind.round);
+        final planned = countdown != null &&
+                countdown.state != WatchTimerState.stopped
+            ? countdown.plannedDurationMs
+            : null;
         return planned == null
-            ? _targetFor(metricKey)
+            ? plannedRoundMs / Duration.millisecondsPerSecond
             : planned / Duration.millisecondsPerSecond;
       case WatchMetricKey.distance:
         // Measured work starts empty: the next run or ride is timed from zero
@@ -846,6 +1030,18 @@ class WatchLoggingState {
       detents: detents,
       units: units,
     );
+
+    // A period's length outlives the Log that clears `_dialled`, so the next
+    // period of this slot starts where this one was set (plan 330 D-33003).
+    if (metricKey == WatchMetricKey.roundDuration) {
+      final slotId = _slot?['sessionExerciseId'];
+      final adjusted = _dialled[_dialledKey]![metricKey]!;
+      if (slotId is String) {
+        _roundLengthOverrideSecs[slotId] = adjusted.round() < 1
+            ? 1
+            : adjusted.round();
+      }
+    }
   }
 
   WatchMetricField? _fieldOrNull(String metricKey) {
@@ -870,6 +1066,9 @@ class WatchLoggingState {
       throw StateError(
         'no exercise is in progress, so there is nothing to log',
       );
+    }
+    if (isTimedWork && workTimer == null) {
+      throw StateError('start the effort first, then log it');
     }
 
     final loggedAt = now ?? _clock();
@@ -913,6 +1112,10 @@ class WatchLoggingState {
       _personalRecordBannerUntil = _clock().add(personalRecordWindow);
     }
     _dialled.remove(loggedKey);
+    final workKind = workTimerKind;
+    if (workKind != null) {
+      await _engine.stopTimer(kind: workKind, at: loggedAt);
+    }
     await _startFollowOnTimer();
     return stored;
   }
@@ -938,8 +1141,7 @@ class WatchLoggingState {
         return {
           'startedAt': utcIso(window.startedAt),
           'endedAt': utcIso(window.endedAt),
-          'roundNumber': (_valueOf(WatchMetricKey.rounds) ?? nextRoundNumber)
-              .round(),
+          'roundNumber': nextRoundNumber,
           if (paused > 0) 'pausedMs': paused,
         };
       case WatchEffortKind.set:
@@ -955,7 +1157,7 @@ class WatchLoggingState {
           if (load != null && load != 0) 'loadKg': load,
         };
       case WatchEffortKind.timed:
-        return _windowPayload(loggedAt, distance: true);
+        return _windowPayload(loggedAt, coversDistance: true);
       default:
         // A drill: a held window, with the extra load the hold carried.
         final extraLoad = _valueOf(WatchMetricKey.extraWeight);
@@ -1004,35 +1206,35 @@ class WatchLoggingState {
     return pair?.fields ?? const {};
   }
 
+  /// The window timed work or a hold was logged over: the work clock's own
+  /// start to the log instant (plan 330, D-33002). A distance is saved only
+  /// when the wrist's sensors measured movement in that window, and it always
+  /// travels with its source, never alone.
   Map<String, Object?> _windowPayload(
     DateTime loggedAt, {
-    bool distance = false,
+    bool coversDistance = false,
   }) {
-    final duration = _valueOf(WatchMetricKey.duration) ?? 0;
-    final covered = distance ? _valueOf(WatchMetricKey.distance) : null;
-
+    final startedAt = workTimer?.startedAt ?? loggedAt;
+    final covered = coversDistance && isMeasuringDistance
+        ? _windowMeters(startedAt, loggedAt)
+        : 0.0;
     return {
-      'startedAt': utcIso(
-        loggedAt.subtract(Duration(milliseconds: (duration * 1000).round())),
-      ),
+      'startedAt': utcIso(startedAt),
       'endedAt': utcIso(loggedAt),
-      if (covered != null && covered > 0) 'distanceMeters': covered,
+      if (covered > 0) 'distanceMeters': covered,
+      if (covered > 0) 'distanceSource': 'gps',
     };
   }
 
   /// A round's window. The countdown is the round's clock: while one is
   /// running, the round started with it and — if it reached zero — ended with
-  /// it, however long the user took to look down.
+  /// it, however long the user took to look down. Without a countdown the
+  /// window is empty: `log()` refuses a timed kind with no running clock, so
+  /// this branch cannot carry a dialled length (plan 330, D-33002).
   ({DateTime startedAt, DateTime endedAt}) _roundWindow(DateTime loggedAt) {
     final countdown = _engine.timerFor(WatchTimerKind.round);
     if (countdown == null) {
-      final length = _valueOf(WatchMetricKey.roundDuration) ?? 0;
-      return (
-        startedAt: loggedAt.subtract(
-          Duration(milliseconds: (length * 1000).round()),
-        ),
-        endedAt: loggedAt,
-      );
+      return (startedAt: loggedAt, endedAt: loggedAt);
     }
 
     return (
@@ -1045,22 +1247,12 @@ class WatchLoggingState {
 
   double? _valueOf(String metricKey) => _fieldOrNull(metricKey)?.value;
 
-  /// The timer the effort kind runs next: a rest after a set is a count-up
-  /// with no length (D-160), the next round after a round is a countdown,
-  /// nothing after work that is measured rather than prescribed.
+  /// The timer the effort kind runs next: every effort, a set, a timed entry, a
+  /// hold or a period, starts a count-up rest with no length, and the screen
+  /// returns to logging only through the user's own Next (plan 330 D-33004;
+  /// nothing here opens a next effort's clock).
   Future<void> _startFollowOnTimer() async {
-    switch (effortKind) {
-      case WatchEffortKind.set:
-        await _engine.startTimer(WatchTimerKind.rest);
-      case WatchEffortKind.round:
-        final length = _valueOf(WatchMetricKey.roundDuration) ?? 0;
-        await _engine.startTimer(
-          WatchTimerKind.round,
-          plannedDurationMs: (length * 1000).round(),
-        );
-      default:
-        return;
-    }
+    await _engine.startTimer(WatchTimerKind.rest);
   }
 
   /// The protocol field a metric key travels in. Values the protocol carries as

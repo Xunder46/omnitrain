@@ -374,14 +374,15 @@ void main() {
           ]),
         );
         await sensors.start(session);
-        await source.fix(3000);
-        clock.advance(const Duration(minutes: 20));
 
         final state = WatchLoggingState(
           engine: engine,
           clock: clock.call,
           sensors: sensors.recorder,
         );
+        await state.startWork();
+        clock.advance(const Duration(minutes: 20));
+        await source.fix(3000);
         await state.log();
 
         final logged = engine.observations.last;
@@ -391,7 +392,7 @@ void main() {
     );
 
     test(
-      "S-004 without a fix the distance row is the user's to fill",
+      'S-004 without a fix there is no distance row and no distance in the log',
       () async {
         source.locationGrant = WatchSensorPermission.denied;
         final sensors = await sensorsFor();
@@ -409,11 +410,21 @@ void main() {
           clock: clock.call,
           sensors: sensors.recorder,
         );
-        state.adjust(WatchMetricKey.distance, 15);
+        expect(
+          state.fields
+              .where((field) => field.metricKey == WatchMetricKey.distance),
+          isEmpty,
+          reason:
+              'without a measured window the run has no distance row to fill '
+              '(plan 330): a dialled distance no longer reaches the log',
+        );
 
+        await state.startWork();
         await state.log();
 
-        expect(engine.observations.last.payload['distanceMeters'], 1500);
+        final logged = engine.observations.last;
+        expect(logged.payload.containsKey('distanceMeters'), isFalse);
+        expect(logged.payload.containsKey('distanceSource'), isFalse);
       },
     );
   });
@@ -867,7 +878,7 @@ void main() {
 
   group('Distance readout', () {
     test(
-      'the distance row is measured while GPS is on, dialled otherwise',
+      'the distance row is measured while the running effort covers ground',
       () async {
         final sensors = await sensorsFor();
         final session = await sessionFor(
@@ -878,13 +889,15 @@ void main() {
           ]),
         );
         await sensors.start(session);
-        await source.fix(2400);
 
         final state = WatchLoggingState(
           engine: engine,
           clock: clock.call,
           sensors: sensors.recorder,
         );
+        await state.startWork();
+        clock.advance(const Duration(minutes: 1));
+        await source.fix(2400);
 
         expect(
           state.fields
@@ -907,13 +920,15 @@ void main() {
           ]),
         ),
       );
-      await source.fix(3200);
-
       final state = WatchLoggingState(
         engine: engine,
         clock: clock.call,
         sensors: sensors.recorder,
       );
+      await state.startWork();
+      clock.advance(const Duration(minutes: 1));
+      await source.fix(3200);
+
       final distance = state.fields.firstWhere(
         (field) => field.metricKey == WatchMetricKey.distance,
       );

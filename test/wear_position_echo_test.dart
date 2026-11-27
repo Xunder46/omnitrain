@@ -50,7 +50,6 @@ import 'package:omnitrain/core/services/diagnostics_log.dart';
 import 'package:omnitrain/core/services/diagnostics_storage.dart';
 import 'package:omnitrain/core/sync_protocol/message_validator.dart';
 import 'package:omnitrain/watch/logging/watch_logging_state.dart';
-import 'package:omnitrain/watch/logging/watch_metric_stepping.dart';
 import 'package:omnitrain/watch/session/hive_watch_session_store.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
@@ -404,7 +403,6 @@ void main() {
         // hold timer, named for the slot it is on.
         await engine.startTimer(WatchTimerKind.hold, sessionExerciseId: 'sx-a');
         clock.now = _base.add(const Duration(seconds: 31));
-        surface.adjust(WatchMetricKey.duration, 31);
         await surface.log();
 
         // The wrist moves to b; the snapshot was sent before the move.
@@ -427,12 +425,13 @@ void main() {
           reason: 'the echo of a is held',
         );
 
-        // The Wear wrist has no work clock to start: what the echo would have
-        // mis-named is the NEXT hold it logs, which goes to the engine's current
-        // exercise. The surface shows b, and the logged hold names b on the
-        // stored entry and on the wire.
+        // What the echo would have mis-named is the NEXT hold it logs: it
+        // starts from the surface's own Start and the window is Start to Log.
+        // The surface shows b, and the logged hold names b on the stored
+        // entry and on the wire.
         expect(surface.exerciseName, 'sx-b');
-        surface.adjust(WatchMetricKey.duration, 33);
+        await surface.startWork();
+        clock.now = _base.add(const Duration(seconds: 64));
         final logged = await surface.log();
         expect(logged.payload['sessionExerciseId'], 'sx-b');
         expect(

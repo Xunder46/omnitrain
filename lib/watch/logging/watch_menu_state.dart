@@ -137,8 +137,8 @@ class WatchMenuState {
   );
 
   /// Whether End has something to save: a logged effort, or a work clock
-  /// running (which the phone started: the wrist starts none of its own), so a
-  /// wrist Discard cannot abandon the phone's copy (D-28106).
+  /// running (whoever started it, plan 330), so a wrist Discard cannot abandon
+  /// the phone's copy (D-28106).
   bool get hasWorkToSave => hasLoggedEfforts || isLocked;
 
   /// Moves the session to the slot [slotId] names. False, and nothing changes,
