@@ -511,6 +511,82 @@ void main() {
         );
         expect(kept!.hasSameRoute(route), isTrue);
       });
+
+      test(
+        'S-34105 deleteSessionRoute removes the stored route',
+        () async {
+          await seedSession(repo, sessionId: 's-route');
+          await repo.putSessionRoute(_route('s-route'));
+
+          await repo.deleteSessionRoute('s-route');
+
+          expect(
+            await repo.getSessionRoute('s-route'),
+            isNull,
+            reason: 'D-34101: the phone keeps no copy once Health has it',
+          );
+        },
+      );
+
+      test(
+        'S-34105 deleteSessionRoute removes only that session\'s route',
+        () async {
+          await seedSession(repo, sessionId: 's-a');
+          await seedSession(repo, sessionId: 's-b');
+          await repo.putSessionRoute(_route('s-a'));
+          await repo.putSessionRoute(_route('s-b'));
+
+          await repo.deleteSessionRoute('s-a');
+
+          expect(await repo.getSessionRoute('s-a'), isNull);
+          final kept = await repo.getSessionRoute('s-b');
+          expect(
+            kept,
+            isNotNull,
+            reason: 'D-34101: no other session is touched',
+          );
+          expect(kept!.hasSameRoute(_route('s-b')), isTrue);
+        },
+      );
+
+      test(
+        'S-34105 deleting a session without a route, or an unknown one, does '
+        'not throw',
+        () async {
+          await seedSession(repo, sessionId: 's-route');
+
+          await expectLater(
+            repo.deleteSessionRoute('s-route'),
+            completes,
+            reason: 'D-34101: a session with no stored route is a no-op',
+          );
+          await expectLater(
+            repo.deleteSessionRoute('s-unknown'),
+            completes,
+            reason: 'D-34101: an unknown session id is a no-op',
+          );
+        },
+      );
+
+      test(
+        'S-34105 a put after the delete answers true and reads back',
+        () async {
+          await seedSession(repo, sessionId: 's-route');
+          final route = _route('s-route');
+          await repo.putSessionRoute(route);
+
+          await repo.deleteSessionRoute('s-route');
+
+          expect(
+            await repo.putSessionRoute(route),
+            isTrue,
+            reason: 'S-34105: the row was really gone, so the put writes',
+          );
+          final stored = await repo.getSessionRoute('s-route');
+          expect(stored, isNotNull);
+          expect(stored!.hasSameRoute(route), isTrue);
+        },
+      );
     });
   }
 }

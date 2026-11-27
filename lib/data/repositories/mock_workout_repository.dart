@@ -2627,6 +2627,11 @@ class MockWorkoutRepository implements WorkoutRepository {
   Future<SessionRoute?> getSessionRoute(String sessionId) async =>
       _sessionRoutes[sessionId];
 
+  @override
+  Future<void> deleteSessionRoute(String sessionId) async {
+    _sessionRoutes.remove(sessionId);
+  }
+
   // ===== BACKUP =====
   //
   // The Mock holds the same rows HiveWorkoutRepository stores, so a snapshot

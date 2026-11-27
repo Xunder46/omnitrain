@@ -907,6 +907,11 @@ abstract class WorkoutRepository {
   /// The route stored for [sessionId], or `null` when none is stored.
   Future<SessionRoute?> getSessionRoute(String sessionId);
 
+  /// Removes the route stored for [sessionId] (plan 341 D-34101): the phone
+  /// keeps its own copy only until Health has the route. A session with no
+  /// stored route is a no-op; no other session is touched.
+  Future<void> deleteSessionRoute(String sessionId);
+
   // ─── Backup ──────────────────────────────────────────────────────────────
   //
   // One snapshot holds everything the user owns: sessions, segments, efforts,

@@ -3601,6 +3601,11 @@ class HiveWorkoutRepository implements WorkoutRepository {
     }
   }
 
+  @override
+  Future<void> deleteSessionRoute(String sessionId) async {
+    await _sessionRoutesBox.delete(sessionId);
+  }
+
   // ===== BACKUP (D-27801, D-27803) =====
 
   @override

@@ -240,7 +240,9 @@ class HealthSyncService {
   }
 
   /// Attaches the session's route to its workout when the platform can and the
-  /// session has one (plan 329 D-32904). Never throws.
+  /// session has one (plan 329 D-32904). Never throws. After a successful
+  /// attach the stored copy is deleted, so a later rewrite writes the workout
+  /// without a route (plan 341).
   Future<void> _attachRoute(TrainingSession session) async {
     // Tested as an Object: the two interfaces are unrelated, so the platform
     // itself does not promote to both (as `_startActiveEnergy` does).
@@ -249,7 +251,16 @@ class HealthSyncService {
     try {
       final draft = await _routeDraftFor(session);
       if (draft == null) return;
-      if (await platform.attachRoute(draft)) _routeAttached.add(session.id);
+      if (await platform.attachRoute(draft)) {
+        _routeAttached.add(session.id);
+        // Health has the route: OmniTrain keeps no copy of where the run went
+        // (plan 341 D-34101). A failed delete only keeps the copy.
+        try {
+          await _repository.deleteSessionRoute(session.id);
+        } catch (e) {
+          debugPrint('Health route copy not deleted: $e');
+        }
+      }
     } catch (e) {
       debugPrint('Health route attach skipped: $e');
     }

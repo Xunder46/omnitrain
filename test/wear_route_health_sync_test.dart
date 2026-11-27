@@ -8,8 +8,9 @@
 //   S-32904 onRouteAttached attaches the route when the ledger names the
 //           session as written by this phone; already attached, not in the
 //           ledger, disabled, no end and a non-sink platform attach nothing
-//   S-32905 the rewrite paths attach the route again; a failed rewrite
-//           attaches nothing and leaves the session free to attach later
+//   S-32905 the rewrite paths after the route copy is dropped (plan 341):
+//           a rewrite after a successful attach writes without a route; a
+//           failed rewrite leaves the workout without a route
 //
 // Plain `test()` over the in-memory repository and a recording sink platform,
 // copied from `test/wear_health_write_test.dart`.
@@ -275,6 +276,11 @@ void main() {
       await oneInside.sync.onSessionCompleted(_session('s'));
       expect(oneInside.platform.events, ['write']);
       expect(oneInside.platform.attached, isEmpty);
+      expect(
+        await oneInside.repo.getSessionRoute('s'),
+        isNotNull,
+        reason: 'plan 341: a route that never attached keeps its copy',
+      );
 
       final noRoute = await _Rig.create();
       await noRoute.sync.onSessionCompleted(_session('s'));
@@ -417,8 +423,9 @@ void main() {
     });
   });
 
-  group('S-32905 the rewrite paths attach again', () {
-    test('a moved end deletes, writes and attaches with the new end, once', () async {
+  group('S-32905 the rewrite paths after the route copy is dropped (plan 341)',
+      () {
+    test('a moved end deletes and writes, with no second attach', () async {
       final rig = await _Rig.create();
       await storeRoute(rig, 's', startedAtMs: _at(0).millisecondsSinceEpoch, offsets: const [5000, 15000, 25000]);
       await rig.sync.onSessionCompleted(_session('s'));
@@ -429,18 +436,19 @@ void main() {
         previousEndedAtMs: _at(30).millisecondsSinceEpoch,
       );
 
-      expect(rig.platform.events.sublist(2), ['delete', 'write', 'attach']);
+      expect(rig.platform.events.sublist(2), ['delete', 'write']);
       final drafts = rig.platform.attached;
-      expect(drafts, hasLength(2));
-      expect(drafts.last.end, _at(40));
+      expect(drafts, hasLength(1));
+      expect(await rig.repo.getSessionRoute('s'), isNull);
 
       await rig.sync.onRouteAttached(_session('s', endMinute: 40));
 
-      expect(rig.platform.events.sublist(2), ['delete', 'write', 'attach']);
-      expect(rig.platform.attached, hasLength(2));
+      expect(rig.platform.events.sublist(2), ['delete', 'write']);
+      expect(rig.platform.attached, hasLength(1));
     });
 
-    test('new measured energy deletes, writes and attaches again', () async {
+    test('new measured energy deletes and writes, with no second attach',
+        () async {
       final rig = await _Rig.create();
       await storeRoute(rig, 's', startedAtMs: _at(0).millisecondsSinceEpoch, offsets: const [5000, 15000, 25000]);
       await rig.sync.onSessionCompleted(_session('s'));
@@ -448,12 +456,13 @@ void main() {
       await rig.measured('s', 412.0);
       await rig.sync.onEnergyAttached(_session('s'));
 
-      expect(rig.platform.events.sublist(2), ['delete', 'write', 'attach']);
-      expect(rig.platform.attached, hasLength(2));
+      expect(rig.platform.events.sublist(2), ['delete', 'write']);
+      expect(rig.platform.attached, hasLength(1));
       expect(rig.platform.written.last.energyKcal, 412.0);
     });
 
-    test('a failed rewrite attach nothing and leaves the session free', () async {
+    test('a failed rewrite leaves the workout without a route and nothing '
+        'throws', () async {
       final rig = await _Rig.create();
       await storeRoute(rig, 's', startedAtMs: _at(0).millisecondsSinceEpoch, offsets: const [5000, 15000, 25000]);
       await rig.sync.onSessionCompleted(_session('s'));
@@ -470,8 +479,8 @@ void main() {
 
       await rig.sync.onRouteAttached(_session('s', endMinute: 40));
 
-      expect(rig.platform.events.last, 'attach');
-      expect(rig.platform.attached, hasLength(2));
+      expect(rig.platform.events.sublist(2), ['delete', 'write', 'write']);
+      expect(rig.platform.attached, hasLength(1));
     });
 
     test('a rewrite for a session with no route writes without an attach', () async {
