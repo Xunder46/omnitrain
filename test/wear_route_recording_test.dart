@@ -379,5 +379,85 @@ void main() {
 
       expect(recorder.takeRoute(), isNull);
     });
+
+    test('S-32702 routeFor answers while measuring, after stop, and is taken once',
+        () async {
+      await recorder.start(session);
+      await emit(fix(0.0, 0.0, 5));
+      await emit(fix(30.0, 0.00027, 15));
+      await emit(fix(60.0, 0.00054, 25));
+
+      final peeked = recorder.routeFor(session.sessionId);
+      expect(peeked, hasLength(3));
+      expect(peeked![0].latitude, 51.5);
+
+      await emit(fix(70.0, 0.00063, 35));
+      expect(recorder.routeFor(session.sessionId), hasLength(4));
+
+      await recorder.stop();
+      expect(recorder.routeFor(session.sessionId), hasLength(4));
+
+      final taken = recorder.takeRoute();
+      expect(taken, hasLength(4));
+      expect(recorder.routeFor(session.sessionId), isNull);
+    });
+
+    test('S-32702 routeFor is null for any other session id', () async {
+      await recorder.start(session);
+      await emit(fix(0.0, 0.0, 5));
+      await emit(fix(30.0, 0.00027, 15));
+      await emit(fix(60.0, 0.00054, 25));
+
+      expect(recorder.routeFor('another-session'), isNull);
+    });
+
+    test('S-32702 a standing run answers null through routeFor', () async {
+      await recorder.start(session);
+      await emit(fix(0.0, 0.0, 5));
+      await emit(fix(5.0, 0.00004, 15));
+      await emit(fix(9.0, 0.00008, 25));
+      expect(recorder.routeFor(session.sessionId), isNull);
+
+      await recorder.stop();
+      expect(recorder.routeFor(session.sessionId), isNull);
+    });
+
+    test('S-32702 a session that never measures answers null through routeFor',
+        () async {
+      final liftEngine = WatchSessionEngine(
+        InMemoryWatchSessionStore(),
+        clock: clock.call,
+      );
+      final liftOnly = await liftEngine.createSession(
+        modality: null,
+        exercises: [
+          _slot('sx-a', ['reps', 'sets', 'load']),
+        ],
+      );
+      final liftRecorder = WatchSensorRecorder(
+        engine: liftEngine,
+        source: source,
+        clock: clock.call,
+      );
+
+      await liftRecorder.start(liftOnly);
+      expect(liftRecorder.routeFor(liftOnly.sessionId), isNull);
+
+      await liftRecorder.stop();
+      expect(liftRecorder.routeFor(liftOnly.sessionId), isNull);
+    });
+
+    test('S-32702 a new start forgets the old session id', () async {
+      await recorder.start(session);
+      await emit(fix(0.0, 0.0, 5));
+      await emit(fix(30.0, 0.00027, 15));
+      await emit(fix(60.0, 0.00054, 25));
+      await emit(fix(70.0, 0.00063, 35));
+      await recorder.stop();
+      expect(recorder.routeFor(session.sessionId), hasLength(4));
+
+      await recorder.start(session);
+      expect(recorder.routeFor(session.sessionId), isNull);
+    });
   });
 }

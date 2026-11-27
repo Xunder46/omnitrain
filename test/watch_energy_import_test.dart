@@ -41,6 +41,7 @@ Map<String, Object?> _wristEnd(
   String status = 'completed',
   bool followed = false,
   int? heartRate,
+  List<Map<String, Object?>>? route,
 }) => {
   'entryId': 'end-$sessionId',
   'eventId': 'end-$sessionId',
@@ -53,6 +54,7 @@ Map<String, Object?> _wristEnd(
   'avgHeartRateBpm': ?heartRate,
   'maxHeartRateBpm': ?heartRate,
   'activeEnergyKcal': ?energy,
+  'route': ?route,
   if (followed) 'followed': true,
 };
 
@@ -197,6 +199,59 @@ void main() {
               'is attached',
         );
         expect(result.historyChanged, isTrue);
+      });
+
+      test('S-32706 a completed end that also carries a route still imports '
+          'its finish and its energy', () async {
+        await seedExercise(
+          repo,
+          id: 'ex-bench',
+          name: 'Bench',
+          capabilities: ['load'],
+        );
+        await repo.stageWatchInboxEntry(
+          _wristRow('t-set-w-route-1', WatchInboxEntry.kindSet, 'w-route-1', {
+            ..._wristSet('t-set-w-route-1', 'sx-bench-w-route-1'),
+          }),
+        );
+        await repo.stageWatchInboxEntry(
+          _wristRow(
+            'end-w-route-1',
+            WatchInboxEntry.kindSessionEnd,
+            'w-route-1',
+            _wristEnd(
+              'w-route-1',
+              modality: 'resistance_lifting',
+              energy: 412.6,
+              route: [
+                for (final t in [5000, 15000, 25000])
+                  {'tMs': t, 'lat': 51.5, 'lon': -0.1},
+              ],
+            ),
+          ),
+        );
+
+        final result = await WatchSessionImporter(
+          repository: repo,
+        ).apply('w-route-1');
+
+        final session = await repo.getSession('w-route-1');
+        expect(session, isNotNull, reason: 'S-32706 the session is imported');
+        expect(session!.endedAtMs, _start + 3600000);
+        final row = await repo.getSessionEnergy('w-route-1');
+        expect(row, isNotNull, reason: 'S-32706 the measured row is stored');
+        expect(row!.source, SessionEnergy.sourceMeasured);
+        expect(row.activeKcal, closeTo(412.6, 1e-9));
+        expect(result.historyChanged, isTrue);
+        // There is no route store yet in this plan (D-32707): the field must
+        // be ignored without failing, so the import result is S-13460's.
+        expect(
+          result.sensorSummaryAttached,
+          isTrue,
+          reason:
+              'S-32706 an end with a route still says the summary is '
+              'attached',
+        );
       });
 
       test('S-13461 a held session with an estimate: the wrist end replaces '

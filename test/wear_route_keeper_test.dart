@@ -206,11 +206,11 @@ void main() {
 
   group('S-32603 thinning', () {
     test(
-      'S-32603 4000 points thinned to at most 1500, first and last kept',
+      'S-32603 4000 points thinned to at most 1000, first and last kept',
       () {
         final points = route(4000);
         final thinned = WatchRouteKeeper.thin(points);
-        expect(thinned.length, lessThanOrEqualTo(1500));
+        expect(thinned.length, lessThanOrEqualTo(1000));
         expect(identical(thinned.first, points.first), isTrue);
         expect(identical(thinned.last, points.last), isTrue);
         for (var i = 1; i < thinned.length; i++) {
@@ -219,34 +219,102 @@ void main() {
       },
     );
 
-    test('S-32603 1501 points thinned, first and last kept', () {
-      final points = route(1501);
+    test('S-32603 1001 points thinned, first and last kept', () {
+      final points = route(1001);
       final thinned = WatchRouteKeeper.thin(points);
-      expect(thinned.length, lessThanOrEqualTo(1500));
+      expect(thinned.length, lessThanOrEqualTo(1000));
       expect(identical(thinned.first, points.first), isTrue);
       expect(identical(thinned.last, points.last), isTrue);
     });
 
-    test('S-32603 1500 points unchanged; 1499 unchanged', () {
-      final points = route(1500);
+    test('S-32603 1000 points unchanged; 999 unchanged', () {
+      final points = route(1000);
       expect(identical(WatchRouteKeeper.thin(points), points), isTrue);
-      final short = route(1499);
+      final short = route(999);
       expect(identical(WatchRouteKeeper.thin(short), short), isTrue);
     });
 
-    test('S-32603 a 3000-point saved route closes save, thinned to 1500', () {
+    test('S-32603 a 3000-point saved route closes save, thinned to 1000', () {
       final k = opened();
       for (final point in route(3000, stepDegrees: 0.00005)) {
         expect(k.accept(point), isTrue);
       }
       final result = k.close();
       expect(result.verdict, WatchRouteVerdict.save);
-      expect(result.points.length, lessThanOrEqualTo(1500));
+      expect(result.points.length, lessThanOrEqualTo(1000));
       expect(result.points.first.at, began);
       expect(
         result.points.last.at,
         began.add(const Duration(seconds: 2999 * 3)),
       );
+    });
+  });
+
+  group('S-32703 peek', () {
+    test('S-32703 peek answers none with no fix, discard with one fix', () {
+      final empty = opened();
+      final none = empty.peek();
+      expect(none.verdict, WatchRouteVerdict.none);
+      expect(none.points, isEmpty);
+
+      final one = opened()..accept(p(0, 0));
+      final discard = one.peek();
+      expect(discard.verdict, WatchRouteVerdict.discard);
+      expect(discard.points, isEmpty);
+    });
+
+    test('S-32703 peek answers save with both points 50.04 m apart', () {
+      final k = opened()..accept(p(0, 0));
+      expect(k.accept(p(0.00045, 40)), isTrue);
+      final peeked = k.peek();
+      expect(peeked.verdict, WatchRouteVerdict.save);
+      expect(peeked.points.length, 2);
+      expect(peeked.points[0].latitude, base);
+      expect(peeked.points[1].latitude, base + 0.00045);
+    });
+
+    test('S-32703 peek answers discard with no points 10.01 m apart', () {
+      final k = opened()..accept(p(0, 0));
+      expect(k.accept(p(0.00009, 40)), isTrue);
+      final peeked = k.peek();
+      expect(peeked.verdict, WatchRouteVerdict.discard);
+      expect(peeked.points, isEmpty);
+    });
+
+    test('S-32703 peek leaves the keeper open: a later fix is accepted', () {
+      final k = opened()..accept(p(0, 0));
+      expect(k.accept(p(0.00045, 40)), isTrue);
+      final peeked = k.peek();
+      expect(peeked.verdict, WatchRouteVerdict.save);
+      expect(k.accept(p(0.00090, 80)), isTrue);
+      expect(k.acceptedCount, 3);
+      final closed = k.close();
+      expect(closed.verdict, WatchRouteVerdict.save);
+      expect(closed.points.length, 3);
+      expect(closed.points.last.latitude, base + 0.00090);
+    });
+
+    test('S-32703 peek after close answers the closed verdict with no points',
+        () {
+      final k = opened()..accept(p(0, 0));
+      expect(k.accept(p(0.00045, 40)), isTrue);
+      expect(k.close().verdict, WatchRouteVerdict.save);
+      final peeked = k.peek();
+      expect(peeked.verdict, WatchRouteVerdict.save);
+      expect(peeked.points, isEmpty);
+    });
+
+    test('S-32703 peek of a saved route over 1000 accepted answers at most 1000',
+        () {
+      final k = opened();
+      for (final point in route(1100, stepDegrees: 0.00005)) {
+        expect(k.accept(point), isTrue);
+      }
+      final peeked = k.peek();
+      expect(peeked.verdict, WatchRouteVerdict.save);
+      expect(peeked.points.length, lessThanOrEqualTo(1000));
+      // The keeper is still open: nothing was consumed.
+      expect(k.acceptedCount, 1100);
     });
   });
 }

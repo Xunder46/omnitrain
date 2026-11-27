@@ -165,6 +165,36 @@ final class SyncProtocolValidatorTests: XCTestCase {
         )
     }
 
+    /// S-32704 (plan 327): a route carries at most 1000 points; 1000 conform,
+    /// 1001 is refused by the schema's maxItems before any semantic rule.
+    func testS32704ARouteOverOneThousandPointsIsRefused() throws {
+        func routeFixture(points count: Int) throws -> [String: Any] {
+            var fixture = try Fixtures.json("fixtures/valid/observations_up_session_end_route.json")
+            var payload = fixture["payload"] as? [String: Any] ?? [:]
+            var events = payload["events"] as? [[String: Any]] ?? []
+            events[0]["route"] = (0..<count).map { index -> [String: Any] in
+                ["tMs": index * 1000, "lat": 51.5, "lon": -0.1]
+            }
+            payload["events"] = events
+            fixture["payload"] = payload
+            return fixture
+        }
+
+        XCTAssertTrue(validator.validateEnvelope(try routeFixture(points: 1000)).isEmpty)
+
+        let rejections = validator.validateEnvelope(try routeFixture(points: 1001))
+        XCTAssertEqual(
+            rejections.map(\.code),
+            [SyncRejectionCode.constraintViolation],
+            "expected only the schema's maxItems refusal, got \(rejections)"
+        )
+        XCTAssertTrue(rejections.first?.path.hasSuffix(".route") ?? false)
+        XCTAssertTrue(
+            rejections.map(\.message).joined(separator: " | ")
+                .contains("expected at most 1000 items, found 1001")
+        )
+    }
+
     /// S-3834: relaxing `fallbackExercises` to `minItems: 0` opens no coverage
     /// hole. A `routines_down` whose routine names an exercise the empty
     /// fallback list does not carry is still refused: the fallback list is

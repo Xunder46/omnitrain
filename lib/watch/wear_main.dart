@@ -67,11 +67,14 @@ Future<void> main() async {
   // heart rate and distance, and a Health Services exercise as the platform
   // workout. One source serves both, so the permission is asked once.
   final sensorSource = WearSensorSource();
+  final recorder = WatchSensorRecorder(engine: engine, source: sensorSource);
+  // The session end carries the route the recorder holds (plan 327, D-32706).
+  engine.routeSource = recorder.routeFor;
   final sensors = WatchSessionSensors(
     platform: WatchPlatformWorkout(
       store: WearPlatformWorkoutStore(source: sensorSource),
     ),
-    recorder: WatchSensorRecorder(engine: engine, source: sensorSource),
+    recorder: recorder,
   );
   // The wrist's routines request says what it holds and what it wants (series
   // 87c, plan 94): the bests flag is read on every request.

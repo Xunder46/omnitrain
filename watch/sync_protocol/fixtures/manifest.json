@@ -85,6 +85,12 @@
       "scenario": "S-10117"
     },
     {
+      "path": "valid/observations_up_session_end_route.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "note": "A completed wrist end carries the GPS route the wrist recorded: three points, tMs from the entry's startedAt, coordinates to 6 decimals (plan 327 D-32701)."
+    },
+    {
       "path": "valid/session_snapshot_session_capture.json",
       "type": "session_snapshot",
       "scenario": "S-203"
@@ -996,6 +1002,54 @@
       "expectedCode": "constraint_violation",
       "expectedReasonContains": "expected at least 0, found -1",
       "note": "The schema's `minimum: 0` on `activeEnergyKcal` refuses a negative total; a zero total is never sent because the receiver treats it as absent (plan D-13460, D-13462). Both validators phrase the minimum as this message, so the reason names it verbatim."
+    },
+    {
+      "path": "invalid/observations_up_route_on_timed.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "semantic_violation",
+      "expectedReasonContains": "route is carried only by session_end entries",
+      "note": "`route` summarises a completed session, so only a `session_end` entry may carry it: on a `timed` entry it is the kind gate's refusal (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_lat_out_of_range.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at most 90, found 91",
+      "note": "A route point's `lat` is degrees from -90 to 90: 91 is not on the Earth (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_negative_time.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 0, found -1",
+      "note": "A route point's `tMs` is milliseconds after the entry's `startedAt`, so it cannot be negative (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_single_point.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 2 items, found 1",
+      "note": "A route is at least two fixes — one fix is not a path — so a one-point array trips the schema's `minItems` (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_extra_key.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "unexpected_field",
+      "expectedReasonContains": "altitude",
+      "note": "A route point carries only `tMs`, `lat` and `lon`: `altitude` is not part of the wire contract (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_missing_lon.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "missing_required_field",
+      "expectedReasonContains": "lon",
+      "note": "A route point is a location: without `lon` the fix is not a fix (plan 327 D-32701)."
     },
     {
       "path": "invalid/exercises_down_unknown_recommended_for.json",

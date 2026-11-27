@@ -382,6 +382,13 @@
           "items": { "$ref": "#/$defs/setBlockHeartRate" },
           "description": "On a session_end entry only: one heart-rate summary per set block — the sets logged for one sessionExerciseId and exerciseId pair."
         },
+        "route": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/routePoint" },
+          "description": "On a session_end entry only: the GPS route the wrist recorded for a completed session, oldest point first, at most 1000 points. Absent when the session had no route worth keeping (a treadmill, no fix, a standing workout)."
+        },
         "glassChange": {
           "enum": ["add", "remove"],
           "description": "On a water_glass entry only: one glass added to or removed from the day's water. A closed string, never a signed number."
@@ -425,6 +432,28 @@
         },
         "maxHeartRateBpm": {
           "$ref": "#/$defs/heartRateBpm"
+        }
+      }
+    },
+    "routePoint": {
+      "type": "object",
+      "description": "One GPS fix of a session's route: milliseconds since the entry's startedAt, and the coordinates in degrees, rounded to 6 decimals.",
+      "required": ["tMs", "lat", "lon"],
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
         }
       }
     },

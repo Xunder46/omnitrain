@@ -25,6 +25,7 @@ import '../../core/services/diagnostics_log.dart';
 import '../../core/sync_protocol/end_skew.dart';
 import '../../core/sync_protocol/message_validator.dart';
 import '../sensors/watch_platform_workout.dart';
+import '../sensors/watch_route_keeper.dart';
 import 'watch_records.dart';
 import 'watch_sensor_summaries.dart';
 import 'watch_session_store.dart';
@@ -91,6 +92,11 @@ class WatchSessionEngine {
 
   /// The wrist's diagnostics log; notes a held position (D-31704).
   final DiagnosticsLog? diagnostics;
+
+  /// The route the wrist recorded for a session, asked for when the session's
+  /// end is captured (plan 327, D-32703). Set by the shell once the recorder
+  /// exists; null means no route is ever sent.
+  List<WatchRoutePoint>? Function(String sessionId)? routeSource;
 
   final SyncProtocolValidator? _validator;
   final DateTime Function() _clock;
@@ -876,6 +882,11 @@ class WatchSessionEngine {
         ...pair.fields,
       });
     }
+    // The route the recorder holds for this session, only for a completed one
+    // (plan 327, D-32703): an abandoned or discarded session sends none.
+    final route = status == WatchSessionStatus.completed
+        ? _routeOnWire(routeSource?.call(sessionId), creation.startedAt)
+        : null;
     return {
       'entryId': id,
       'eventId': id,
@@ -891,7 +902,29 @@ class WatchSessionEngine {
       'activeEnergyKcal': ?kcal,
       if (sessionHeartRate != null) ...sessionHeartRate.fields,
       if (blocks.isNotEmpty) 'setBlockHeartRates': blocks,
+      'route': ?route,
     };
+  }
+
+  /// [points] as the wire's `route`: milliseconds from [startedAt], coordinates
+  /// to 6 decimals, in order. A point before the start, or a route of fewer than
+  /// 2 points left over, is not sent at all: the schema refuses a negative time
+  /// or a short route, and a refused frame would cost the whole batch.
+  static List<Map<String, Object?>>? _routeOnWire(
+    List<WatchRoutePoint>? points,
+    DateTime startedAt,
+  ) {
+    if (points == null) return null;
+    final wire = <Map<String, Object?>>[
+      for (final point in points)
+        if (!point.at.isBefore(startedAt))
+          {
+            'tMs': point.at.difference(startedAt).inMilliseconds,
+            'lat': double.parse(point.latitude.toStringAsFixed(6)),
+            'lon': double.parse(point.longitude.toStringAsFixed(6)),
+          },
+    ];
+    return wire.length >= 2 ? wire : null;
   }
 
   /// Captures the end of [sessionId] as an observation (D-16002), called at

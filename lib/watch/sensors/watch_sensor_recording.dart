@@ -175,6 +175,10 @@ class WatchSensorRecorder {
   /// and the workout still saves, with no map.
   List<WatchRoutePoint>? _savedRoute;
 
+  /// The session the keeper was opened for, so [routeFor] answers only for it
+  /// (plan 327, D-32704).
+  String? _routeSessionId;
+
   StreamSubscription<double>? _beats;
   StreamSubscription<WatchLocationFix>? _fixes;
   StreamSubscription<double>? _energy;
@@ -232,6 +236,7 @@ class WatchSensorRecorder {
   /// ([sessionChanged]).
   Future<void> start(WatchSessionRecord session) async {
     _savedRoute = null;
+    _routeSessionId = null;
     _heartRateAccess = null;
     _locationAccess = null;
     _locationAnswered = false;
@@ -263,6 +268,7 @@ class WatchSensorRecorder {
 
     _measuringDistance = true;
     _route.open(session.startedAt);
+    _routeSessionId = session.sessionId;
     _fixes = _source.location().listen(_onFix);
   }
 
@@ -358,6 +364,20 @@ class WatchSensorRecorder {
     final route = _savedRoute;
     _savedRoute = null;
     return route;
+  }
+
+  /// The route [sessionId] has so far, for the session end the engine captures
+  /// (plan 327, D-32704): while distance is being measured, the keeper's points
+  /// if they qualify (nothing is closed, a later fix still counts); after
+  /// [stop], the route [stop] saved. Null for any other session, a route that
+  /// does not qualify, and after [takeRoute] took it.
+  List<WatchRoutePoint>? routeFor(String sessionId) {
+    if (sessionId != _routeSessionId) return null;
+    if (_measuringDistance) {
+      final peeked = _route.peek();
+      return peeked.verdict == WatchRouteVerdict.save ? peeked.points : null;
+    }
+    return _savedRoute;
   }
 
   /// Stores one reading. Deliberately not awaited: the subscription must not

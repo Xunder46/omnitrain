@@ -78,7 +78,7 @@ class WatchRouteKeeper {
   static const double minimumSpreadMeters = 50.0;
 
   /// A saved route longer than this is thinned.
-  static const int maxPoints = 1500;
+  static const int maxPoints = 1000;
 
   final WatchRouteDistance _distance;
 
@@ -151,20 +151,36 @@ class WatchRouteKeeper {
     final earlier = _closed;
     if (earlier != null) return WatchRouteResult(earlier, const []);
     _open = false;
-    final WatchRouteVerdict verdict;
-    if (_points.isEmpty) {
-      verdict = WatchRouteVerdict.none;
-    } else if (_points.length >= 2 && _farthest >= minimumSpreadMeters) {
-      verdict = WatchRouteVerdict.save;
-    } else {
-      verdict = WatchRouteVerdict.discard;
-    }
+    final verdict = _verdictNow();
     _closed = verdict;
     final kept = verdict == WatchRouteVerdict.save
         ? thin(List<WatchRoutePoint>.of(_points))
         : const <WatchRoutePoint>[];
     _points.clear();
     return WatchRouteResult(verdict, kept);
+  }
+
+  /// What [close] would answer now, without closing: the keeper stays open and
+  /// a later fix is still accepted (plan 327, D-32705). After a close it answers
+  /// the closed verdict with no points.
+  WatchRouteResult peek() {
+    final earlier = _closed;
+    if (earlier != null) return WatchRouteResult(earlier, const []);
+    final verdict = _verdictNow();
+    return WatchRouteResult(
+      verdict,
+      verdict == WatchRouteVerdict.save
+          ? thin(List<WatchRoutePoint>.of(_points))
+          : const <WatchRoutePoint>[],
+    );
+  }
+
+  WatchRouteVerdict _verdictNow() {
+    if (_points.isEmpty) return WatchRouteVerdict.none;
+    if (_points.length >= 2 && _farthest >= minimumSpreadMeters) {
+      return WatchRouteVerdict.save;
+    }
+    return WatchRouteVerdict.discard;
   }
 
   /// [points] reduced to at most [maxPoints]: the first, the last and every
