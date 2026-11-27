@@ -149,7 +149,7 @@ validator accepts every logged entry` `the entries of S-31105..S-31107 pass
 the shared schemas` and `a round whose pausedMs exceeds its window is
 refused`). Steps are not sent (the Wear wrist has no step source).
 
-## The route (plan 326a)
+## The route (plans 326a and 327)
 
 The Wear wrist now records the GPS route of a run, for the Apple wrist's own
 rules (a port of `WatchRouteKeeper.swift`, plans 68 and 76), in
@@ -169,13 +169,14 @@ rule`). When measuring stops, the route is kept only with at least 2 accepted
 points and one at least 50 metres from the first (exactly 50 counts) — a
 stationary or treadmill workout (any route that never gets that far from its
 first point), a single fix, or no fix saves nothing — and a kept route longer
-than 1,500 points is thinned, first, last and every k-th between
+than 1,000 points is thinned, first, last and every k-th between
 (`test/wear_route_keeper_test.dart`, group `S-32602 verdicts`, each name starting with `S-32602`: `never opened or
 opened with no fix: none`, `one fix: discard, points empty`, `two fixes 48.93 m
 apart: discard`, `injected distance exactly 50.0: save; 49.999: discard`, `a
 second close answers the same verdict with no points`; group `S-32603
-thinning`, each name starting with `S-32603`: `4000 points thinned to at most 1500, first and last kept`, `1500
-points unchanged; 1499 unchanged`).
+thinning`, each name starting with `S-32603`: `4000 points thinned to at most 1000, first and last kept`, `1001
+points thinned, first and last kept`, `1000 points unchanged; 999 unchanged`,
+`a 3000-point saved route closes save, thinned to 1000`).
 
 The location event from the watch app grew from one number (the cumulative
 distance) to a map: `distance`, `latitude`, `longitude`, `accuracy` and
@@ -209,15 +210,38 @@ worse than the accuracy gate never enters the route`). The route is held in
 memory only: a process kill mid-run loses it and the workout still saves, with
 no map.
 
-What this does not do yet: nothing sends, stores or shows the route. It is the
-first of three plans — 326a records it; 326b carries it to the phone and stores
-it with the session; 326c writes it to Health Connect — so a run on a Wear
-watch still shows no map anywhere until the whole series lands, and the wrist
-watch app and the phone show nothing new.
+What this does not do yet: nothing stores or shows the route. The route is now
+sent: when the engine captures a `completed` session's end it asks the
+recorder's `routeFor(sessionId)` — while distance is still being measured the
+answer comes from the keeper's `peek()`, after `stop()` from the saved route —
+and puts the points on the end's optional `route` field (`routeSource`, with a
+point before the start dropped and a route of fewer than 2 points left over not
+sent at all), thinned to the keeper's 1,000-point cap. The phone accepts the
+field and ignores it for now — plan 328 will store it and plan 326c will write
+it to Health Connect — so a Wear run still shows no map anywhere, and the phone
+and watch builds must be installed together: a phone that does not know the
+field refuses a whole frame carrying it as `unexpected_field`.
 
 Verified by `test/wear_route_keeper_test.dart` (S-32601 gates, S-32602
-verdicts, S-32603 thinning) and `test/wear_route_recording_test.dart` (S-32604
-the location event and its source guard on the Kotlin text, S-32605 the
-recorder).
+verdicts, S-32603 thinning, S-32703 peek) and `test/wear_route_recording_test.dart`
+(S-32604 the location event and its source guard on the Kotlin text, S-32605 the
+recorder), `test/wear_route_wire_test.dart` (`S-32701 the engine asks the route
+source for a completed end`: `a completed own session carries the route,
+validator accepted`, `an abandoned session carries no route key`, `a point
+before the start is dropped, a short or empty route none`, `the source is asked
+with the ended session's id`; `S-32705 the recorder and the engine wired as
+wear_main wires them`: `the end carries the route while the sensors are still
+running`, `the route survives the sensors being stopped first`, `a standing run
+sends no route`, `wear_main.dart builds the recorder as a variable and wires
+it`), `test/sync_protocol_route_test.dart` (`S-32704 a route of 1,000 points
+conforms`, `S-32704 a route of 1,001 points is one constraint violation`,
+`S-32704 a route of 2 points conforms; 1 point does not`, `S-32704 the
+unchanged valid route fixture conforms`), `test/sync_protocol_fixtures_test.dart`
+(group `S-001 fixtures`, one test per manifest fixture, including the route
+fixtures) and `test/watch_energy_import_test.dart` (group
+`measured energy through the watch importer (${harness.name})`, test `S-32706 a
+completed end that also carries a route still imports its finish and its
+energy`); the Swift half of the 1,000-point bound is
+`SyncProtocolValidatorTests.testS32704ARouteOverOneThousandPointsIsRefused`.
 
-> **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-25. If a claim here disagrees with the source, the source wins.
+> **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-26. If a claim here disagrees with the source, the source wins.

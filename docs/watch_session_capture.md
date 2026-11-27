@@ -317,6 +317,36 @@ pass reports no summary`) and by the same file (`S-13463 a followed completed
 end replaces the estimate with the measured row`, `S-13463 a followed abandoned
 end stores nothing and keeps the estimate`).
 
+**The route.** A `completed` Wear `session_end` may carry `route`: an array of
+2 to 1,000 points, oldest first, each `{tMs, lat, lon}` — `tMs` the whole
+milliseconds from the entry's `startedAt` (at least 0), `lat` and `lon` in
+degrees to 6 decimals — and no other entry kind may carry it. Only the Wear
+wrist sends it: the Apple wrist hands its route to Apple Health
+(`watch/watchos/Sources/WatchSessionEngine/WatchSensorRecording.swift`) and
+sends nothing to the phone. It is absent for an abandoned end, a treadmill or
+standing workout, and when location was refused. The phone's importer ignores
+the field for now — plan 328 will store it and plan 326c will write it to
+Health Connect — and a receiver that does not know the field refuses the whole
+frame as `unexpected_field`, so the phone and watch builds must be installed
+together. Verified by `test/sync_protocol_route_test.dart` (`S-32704 a route of
+1,000 points conforms`, `S-32704 a route of 1,001 points is one constraint
+violation`, `S-32704 a route of 2 points conforms; 1 point does not`,
+`S-32704 the unchanged valid route fixture conforms`),
+`test/sync_protocol_fixtures_test.dart` (group `S-001 fixtures`, one test per
+manifest fixture, including the route fixtures — among them
+`invalid/observations_up_route_on_timed.json is rejected as
+semantic_violation`), the Swift
+`SyncProtocolValidatorTests.testS32704ARouteOverOneThousandPointsIsRefused`,
+`test/wear_route_keeper_test.dart` (group `S-32602 verdicts`, test
+`S-32602 never opened or opened with no fix: none`),
+`test/wear_route_wire_test.dart` (`S-32701 the engine asks the route source for
+a completed end`: `an abandoned session carries no route key`;
+`S-32705 the recorder and the engine wired as wear_main wires them`:
+`a standing run sends no route`) and `test/watch_energy_import_test.dart`
+(group `measured energy through the watch importer (${harness.name})`, test
+`S-32706 a completed end that also carries a route still imports its finish
+and its energy`).
+
 **Why the end is stored before the row that ends the session.** A kill between
 the two then leaves a session still running with its end already owed, rather
 than an ended session with no end — one the phone would never import.
@@ -621,4 +651,4 @@ Invariants:
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-11-14. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.
+> **Doc freshness** — Last reconciled against source: 2026-11-26. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.

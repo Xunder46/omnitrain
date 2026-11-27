@@ -1,6 +1,6 @@
 # Plan 327 — The Wear wrist sends a run's route on its session end, and the wire accepts it (series 326, PR 326b part 1 of 2)
 
-Status: seeded 2026-11-26, not built. Base commit: `a8e0d3bb`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Index plan: `docs/plans/2026-11-25-326-wear-route-to-health-connect-plan/` (decisions D-32601..D-32608 stand; D-32608's "326b" is split here into plan 327, this one, and plan 328, the phone storing the route). Owner defaults carried from plan 326: route only in Health Connect, nothing drawn in OmniTrain (D-32601, owner to confirm).
+Status: built, reviewed (APPROVE, one Minor fixed) and committed 2026-11-26; seeded 2026-11-26. Base commit: `a8e0d3bb`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Index plan: `docs/plans/2026-11-25-326-wear-route-to-health-connect-plan/` (decisions D-32601..D-32608 stand; D-32608's "326b" is split here into plan 327, this one, and plan 328, the phone storing the route). Owner defaults carried from plan 326: route only in Health Connect, nothing drawn in OmniTrain (D-32601, owner to confirm).
 
 ## What the audit found
 
@@ -50,7 +50,7 @@ Fixtures: a session created at `DateTime.utc(2026, 11, 25, 10)` on the wrist eng
 |---|---|---|---|
 | S-32701 | the engine with a `routeSource` returning those points: a completed own session; an abandoned session; `routeSource` unset; `routeSource` returning null; a followed completed session | the completed end's stored payload has `route` exactly the three wire points in order; abandoned: no `route` key; unset and null: no `route` key; followed: `route` present and `followed: true` | the engine never reads a route source |
 | S-32702 | the recorder with the fake source: three qualifying fixes while measuring, then `routeFor(id)`, then one more fix and `routeFor(id)` again; `stop()` then `routeFor(id)`; the wrong id; a standing run (fixes within 10 m); a never-measuring session | the first answer holds 3 points, the second 4 (peek did not close); after `stop` the saved route; wrong id, standing run, never measuring: null | the method does not exist |
-| S-32703 | the keeper: `peek` after 1, 2 qualifying and 2 standing fixes; then another fix then `close`; thinning of 4,000, 1,001, 1,000 and 999 points | `peek` is `none`/`discard`/`save`/`discard` with points only for `save`; the later fix is accepted and appears in `close`; thinned to at most 1,000 (4,000 and 1,001), unchanged at 1,000 and 999, first and last kept | `peek` does not exist and the cap is 1,500 |
+| S-32703 | the keeper: `peek` after 0, 1, 2 qualifying and 2 standing fixes; then another fix then `close`; thinning of 4,000, 1,001, 1,000 and 999 points | `peek` is `none`/`discard`/`save`/`discard` for 0 fixes, 1 fix, 2 qualifying, 2 standing, with points only for `save`; the later fix is accepted and appears in `close`; thinned to at most 1,000 (4,000 and 1,001), unchanged at 1,000 and 999, first and last kept | `peek` does not exist and the cap is 1,500 |
 | S-32704 | the shared fixtures: valid `observations_up_session_end_route.json` (the three points on a completed end); invalid: `route` on a `timed` entry, `lat` 91, `tMs` -1, `route` with one point, a point with an extra key, a point with no `lon`; and a code-built 1,001-point route | the valid one passes in Dart and Swift; each invalid one is rejected with the reason the manifest names (the kind rule reads `route is carried only by session_end entries`; the others are constraint violations); 1,001 points is a constraint violation | the schema and both tables do not know the field |
 | S-32705 | the real engine and a real recorder wired the way `wear_main.dart` wires them, fake source, store in memory: a distance exercise, qualifying fixes, `finishSession`; and the order where the sensors are stopped first; and a source guard on `wear_main.dart` | the stored `session_end` payload carries the route in both orders; `wear_main.dart` contains the whole statement `engine.routeSource = recorder.routeFor;` and builds the recorder as a variable passed to `WatchSessionSensors(` | nothing connects the recorder to the engine |
 | S-32706 | the phone importer (Mock AND Hive harness as the energy import test does) given a `completed` `session_end` payload that also carries `route` (3 points) and `activeEnergyKcal` 412.6 | the session finishes as before and the measured energy row stores 412.6; nothing else changes | it guards the receiver: it fails only if the importer starts choking on the field |
@@ -84,11 +84,11 @@ Stale-term sweep (`grep -rIn "nothing sends, stores or shows the route\|route.*s
 
 ## Progress
 
-- [ ] P1 schema, fixtures, Swift validator and test
-- [ ] P2 Dart validator, tests, importer-ignores case
-- [ ] P3 keeper `peek` and cap, recorder `routeFor`
-- [ ] P4 engine emission, wiring, wire tests
-- [ ] P5 PROTOCOL.md, P6 docs, review, full suite, `swift test`, commits
+- [x] P1 schema, fixtures, Swift validator and test
+- [x] P2 Dart validator, tests, importer-ignores case
+- [x] P3 keeper `peek` and cap, recorder `routeFor`
+- [x] P4 engine emission, wiring, wire tests
+- [x] P5 PROTOCOL.md, P6 docs, review, full suite, `swift test`, commits
 - [ ] Owner check 43 (with plan 328/329; install the phone and watch builds together)
 
 ## Assumption Log
