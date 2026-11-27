@@ -623,6 +623,16 @@ Methods:
   `S-32802 getSessionRoute of an unknown session is null`.
 - `getSessionRoute(String) -> Future<SessionRoute?>`: the stored row, or null
   when none.
+- `deleteSessionRoute(String) -> Future<void>`: removes the session's row; a
+  session with no stored row, or an unknown id, is a no-op. From plan 341
+  `HealthSyncService._attachRoute` calls it as soon as an attach answers true,
+  so a row whose route Health Connect took is gone. Verified by
+  `test/session_route_repository_test.dart` (group
+  `Session route — ${harness.name}`:
+  `S-34105 deleteSessionRoute removes the stored route`,
+  `S-34105 deleteSessionRoute removes only that session's route`,
+  `S-34105 deleting a session without a route, or an unknown one, does not
+  throw`).
 - The watch importer stores the route a `completed` wrist `session_end`
   carried, right after the measured energy; an invalid route is no route, an
   abandoned end stores none and a re-delivered end changes nothing
@@ -647,7 +657,11 @@ collection empties it, because the restored sessions replaced the ones its
 routes belonged to (`test/session_route_repository_test.dart`:
 `S-32806 the export carries the route and a restore into a second repository
 returns it`, `S-32806 a snapshot without the collection empties the box and
-one that carries it keeps the route`). No data-migration step: the box and
+one that carries it keeps the route`). Since plan 341 a backup carries only
+copies not yet attached — the copy is deleted once Health Connect has the
+route, usually leaving none (`test/wear_route_copy_dropped_test.dart`:
+`S-34106 write disabled or a non-sink platform keeps the route`). No
+data-migration step: the box and
 table start empty on existing installs and no existing row changes.
 
 ---
@@ -681,4 +695,4 @@ All repository reads and writes go through the same `WorkoutRepository` interfac
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-07-26. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.

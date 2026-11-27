@@ -1,6 +1,6 @@
 # Plan 341 — OmniTrain stops keeping its own copy of a Wear run's route once Health Connect has it, as the Apple watch keeps none (owner question 2026-11-27)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Owner to confirm: this trades a rare lost map for less stored location data. The default recommended here is to drop the copy.
+Status: built, reviewed and committed 2026-11-27; owner confirmed 2026-11-27 ("Yes, drop it"). Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Owner confirmed 2026-11-27: this trades a rare lost map for less stored location data.
 
 ## What the sweep found
 
@@ -19,10 +19,10 @@ A stored route is deleted right after a successful attach; a route that could no
 | ID | Decision | Backing |
 |---|---|---|
 | D-34101 | `WorkoutRepository` gains `deleteSessionRoute(String sessionId)` (Mock and Hive); `HealthSyncService._attachRoute` calls it after `attachRoute` answers true, best-effort (a failed delete only keeps the copy). | `health_sync_service.dart` `_attachRoute`; `workout_repository.dart` 929-940 |
-| D-34102 | A rewrite whose route was already deleted writes the workout without a route and logs why; no error, no retry (the route is gone by design). The recorded limit of plan 329 for a failed rewrite stays. | `health_sync_service.dart` `_replaceWorkout` |
+| D-34102 | A rewrite whose route was already deleted writes the workout without a route; no error, no retry and no log line (the route is gone by design; an attach with no stored route returns silently). The recorded limit of plan 329 for a failed rewrite stays. | `health_sync_service.dart` `_replaceWorkout` |
 | D-34103 | A route not attached keeps its copy and is attached on the next `onRouteAttached` or rewrite, as today; deleting the session or wiping data still removes it. | plan 328 D-32802 |
 | D-34104 | Backups: the box stays in the backup allowlist (a copy that has not been attached yet is still user data), but a typical backup now carries no routes. | `hive_workout_repository.dart` `_backupMapBoxes` |
-| D-34105 | **Owner to confirm** the rare lost map (the alternative is keeping the copy, today's behaviour). |  |
+| D-34105 | Owner confirmed 2026-11-27: the rare lost map is accepted (the alternative was keeping the copy, today's behaviour). |  |
 
 ## Input-reality checklist
 
@@ -42,7 +42,7 @@ Fixtures: `test/wear_route_health_sync_test.dart`'s recording platform and rig (
 |---|---|---|---|
 | S-34101 | a stored route attached successfully at completion | `getSessionRoute` is then null (the copy was deleted) | the copy stays forever |
 | S-34102 | an attach that answers false | the stored route is still there; a later `onRouteAttached` attaches it and then deletes it | the copy would be lost with the failure |
-| S-34103 | an attach that succeeds and a delete that throws | nothing throws and the next call attaches once more | the delete failure would escape |
+| S-34103 | an attach that succeeds and a delete that throws | nothing throws, the copy is kept and no second attach happens (the route is already in Health Connect) | the delete failure would escape |
 | S-34104 | the end moves later after the route was attached and deleted | the rewrite writes the workout without a route (no attach call) and does not throw | it guards the accepted limit: documents the behaviour |
 | S-34105 | `deleteSessionRoute` on Mock and Hive | removes only that session's route; an unknown session does not throw | the method does not exist |
 | S-34106 | write disabled or the platform not a sink | the stored route is untouched | it guards the copy: passes before and after by design |
@@ -60,13 +60,18 @@ Stale-term sweep (`grep -rIn "session_routes\|keeps the route\|stored route" doc
 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
+| `docs/watch_session_capture.md` | ADDED | - | The stored copy is temporary: once Health Connect has the route the | S-34101 |
+| `docs/wear_os_app_sensors.md` | ADDED | - | The stored copy is temporary: once Health Connect has the route the phone | S-34101 |
+| `docs/db_integration.md` | ADDED | - | `deleteSessionRoute(String) -> Future<void>`: removes the session's row; a | S-34105 |
+| `docs/data_models.md` | ADDED | - | temporary: `WorkoutRepository.deleteSessionRoute` removes it once Health | S-34105 |
+| `docs/state_management/services_and_utils.md` | ADDED | - | phone keeps no copy once Health Connect has the route: when an attach answers | S-34101 |
 | `docs/wear_os_app_parity_checks.md` | ADDED | - | 59. (owner) on a real Wear watch and an Android phone: the route stays in Health Connect | S-34101 (owner check) |
 
 ## Progress
 
-- [ ] Owner decision: drop the copy
-- [ ] P1 delete after attach, tests
-- [ ] P2 docs, review, full suite, commits
+- [x] Owner decision: drop the copy (2026-11-27)
+- [x] P1 delete after attach, tests
+- [x] P2 docs, review, full suite, commits
 - [ ] Owner check 59: after a run, switch the phone offline: the route is still in Health Connect
 
 ## Assumption Log
@@ -74,3 +79,7 @@ Stale-term sweep (`grep -rIn "session_routes\|keeps the route\|stored route" doc
 - A-1: If the owner prefers a middle path (keep the copy for 24 hours, then drop it) the rewrite window closes more safely; it needs a stored attach time and a launch-time sweep, one more small plan.
 - A-2: Dropping the copy does not remove the route from Health Connect: that is the feature and matches Apple Health.
 - A-3: S-34101..S-34106 and D-34101..D-34105 are unused (grep 2026-11-27).
+
+- A-4 (lead, 2026-11-27): the plan 329 tests that assert a rewrite attaches the route again (`test/wear_route_health_sync_test.dart` groups S-32905: a moved end, new energy) describe the old behaviour; they are rewritten to the new one (a rewrite after a successful attach writes without a route) and the assertion strength is kept.
+
+- A-5 (lead, 2026-11-27): a stored route whose points all fall outside the phone session's window never attaches and keeps its copy (an honest fifth case, documented). `test/day_key_repair_test.dart` shows in the working tree as a change by the owner (their separate fix of the failing tests), not part of this plan; it is not committed here.

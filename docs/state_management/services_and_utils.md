@@ -232,7 +232,23 @@ false without starting a builder, a failure after the builder started discards
 it, iOS answers false and calls nothing, and it never throws. Switching Write
 workouts on, on Android, asks Health Connect once more for exercise routes; the
 answer never decides the toggle. The inbox calls `onRouteAttached` right after
-its energy hook, for a pass that reports `routeAttached`.
+its energy hook, for a pass that reports `routeAttached`. From plan 341 the
+phone keeps no copy once Health Connect has the route: when an attach answers
+true, `_attachRoute` deletes the stored route with
+`WorkoutRepository.deleteSessionRoute`, best-effort — a delete that throws
+keeps the copy and is logged (`test/wear_route_copy_dropped_test.dart`:
+`S-34101 a stored route attached at completion leaves no copy`,
+`S-34103 a delete that throws keeps the copy and nothing throws`); an attach
+answered false keeps the copy for a later `onRouteAttached`
+(`S-34102 an attach answered false keeps the copy and a later
+onRouteAttached deletes it`, `S-34106 write disabled or a non-sink platform
+keeps the route`). Accepted limit: a Wear session whose end later moves after
+the copy was dropped is rewritten without a map — the rewrite runs with no
+stored route and writes with no second attach
+(`test/wear_route_health_sync_test.dart`, group `S-32905 the rewrite paths
+after the route copy is dropped (plan 341)`:
+`a moved end deletes and writes, with no second attach`,
+`a rewrite for a session with no route writes without an attach`).
 
 Verified by `test/wear_route_health_sync_test.dart` (group `S-32903
 onSessionCompleted attaches the stored route`: `the whole route goes out as one
@@ -453,4 +469,4 @@ workout are documented in
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-09-20. This page is one part of [State Management & Services](../state_management.md); see that index for the full class list. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This page is one part of [State Management & Services](../state_management.md); see that index for the full class list. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.

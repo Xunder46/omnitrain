@@ -328,7 +328,16 @@ standing workout, and when location was refused. The phone's importer stores
 the route into `session_routes` (plan 328) and the phone writes it into Health Connect (plan 329);
 and a receiver that does not know the field refuses the whole
 frame as `unexpected_field`, so the phone and watch builds must be installed
-together. Verified by `test/sync_protocol_route_test.dart` (`S-32704 a route of
+together. The stored copy is temporary: once Health Connect has the route the
+phone deletes it (`WorkoutRepository.deleteSessionRoute`, plan 341;
+`test/wear_route_copy_dropped_test.dart`:
+`S-34101 a stored route attached at completion leaves no copy`); a route
+Health Connect could not take — the route permission declined, Health Connect
+unavailable, Write workouts off, or a platform with no route support — stays
+stored for a later `onRouteAttached`, and so does a route whose points all fall
+outside the phone session's own window (it never attaches, so its copy stays
+until a rewrite widens the window). Verified by
+`test/sync_protocol_route_test.dart` (`S-32704 a route of
 1,000 points conforms`, `S-32704 a route of 1,001 points is one constraint
 violation`, `S-32704 a route of 2 points conforms; 1 point does not`,
 `S-32704 the unchanged valid route fixture conforms`),

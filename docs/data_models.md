@@ -598,7 +598,11 @@ empty session id, a negative instant, a point count outside the range, a
 decreasing `tMs` and a bad coordinate. `absoluteMs(index)` is
 `startedAtMs + tMs`; `hasSameRoute` compares the session, the start and the
 points and ignores `updatedAtMs`; the points list is unmodifiable. Storage:
-[DB Integration](db_integration.md#session-route-storage). Verified by
+[DB Integration](db_integration.md#session-route-storage). The row is
+temporary: `WorkoutRepository.deleteSessionRoute` removes it once Health
+Connect has the route, so an attached run leaves none behind (plan 341;
+`test/session_route_repository_test.dart`:
+`S-34105 deleteSessionRoute removes the stored route`). Verified by
 `test/session_route_repository_test.dart` (group
 `S-32801 SessionRoute refuses what the contract refuses`: tests
 `toMap and fromMap round-trip the route, its points and its absolute times`,
@@ -765,4 +769,4 @@ owns the two windows, the qualification test and the card's copy builder; it tak
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-07-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.

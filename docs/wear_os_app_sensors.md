@@ -225,6 +225,16 @@ the phone and watch builds must be installed together: a phone that
 does not know the field refuses a whole frame carrying it as
 `unexpected_field`.
 
+The stored copy is temporary: once Health Connect has the route the phone
+deletes it (`WorkoutRepository.deleteSessionRoute`, plan 341;
+`test/wear_route_copy_dropped_test.dart`:
+`S-34101 a stored route attached at completion leaves no copy`); a route
+Health Connect could not take — the route permission declined, Health Connect
+unavailable, Write workouts off, or a platform with no route support — stays
+stored for a later `onRouteAttached`, and so does a route whose points all fall
+outside the phone session's own window (it never attaches, so its copy stays
+until a rewrite widens the window).
+
 Verified by `test/wear_route_keeper_test.dart` (S-32601 gates, S-32602
 verdicts, S-32603 thinning, S-32703 peek) and `test/wear_route_recording_test.dart`
 (S-32604 the location event and its source guard on the Kotlin text, S-32605 the
@@ -250,7 +260,12 @@ The phone's stored route is verified by `test/watch_route_import_test.dart`
 (group `the wrist's route through the watch importer (${harness.name})`:
 `S-32804 a completed wrist-created end with the route and the measured energy
 stores both`, `S-32805 an end that carries only a route stores the route
-without the summary`).
+without the summary`); the copy's life after the attach is verified by
+`test/wear_route_copy_dropped_test.dart` (`S-34102 an attach answered false
+keeps the copy and a later onRouteAttached deletes it`,
+`S-34103 a delete that throws keeps the copy and nothing throws`,
+`S-34104 a moved end after the copy was dropped writes without a route`,
+`S-34106 write disabled or a non-sink platform keeps the route`).
 
 43. (owner) on a real Wear watch with GPS and an Android phone, the phone and
 watch builds installed together: switch Write workouts off and on once after
