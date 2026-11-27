@@ -1,0 +1,75 @@
+# Plan 339 — The Wear watch asks for Health access up front and says when it is off, instead of interrupting the first workout (parity sweep 2, gap I)
+
+Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Dart on the wrist plus one product call the owner already left open: the notifications prompt. The Wear prompts themselves are Android's.
+
+## What the sweep found
+
+Apple asks once, when the Start screen first shows (`ContentView.swift` 564: one HealthKit sheet for workouts, calories, distance and route) and then Location at the first distance exercise; a refused Health shows 'Health access is off. Turn it on in Health on your iPhone.' on Start (`WatchStartView.swift` 255, `WatchHealthAccess.swift` 22). Wear asks at the first workout's begin (`wear_sensor_source.dart` 187-200): heart rate, then physical activity (calories), then notifications, mid-flow, then location at the first distance exercise: up to four system prompts after the user has already tapped Start, and a refused heart rate is explained nowhere on Start. The notifications prompt exists only for the watch-face chip of plan 309; Apple has no counterpart, and keeping or removing it is an owner call left open since plan 309.
+
+## What the user will see
+
+A new Wear watch asks for heart rate and physical activity the first time the app opens (before any workout), the workout then starts without interruptions, and when heart rate access is off the Start screen says so and where to turn it on. The notifications prompt follows the owner's decision below.
+
+## Goal and acceptance
+
+The prompts move to launch and the missing line exists. Acceptance: S-33901..S-33906 green and each guard red without its change; `flutter analyze` at most 174 issues, 0 errors; Docs delta applied. Not provable here: the real prompt sequence (owner check 57).
+
+## Decision Ledger
+
+| ID | Decision | Backing |
+|---|---|---|
+| D-33901 | At the first Start screen the shell asks heart rate then physical activity (one after the other, each only if not already decided), once per install; a refusal is remembered in the existing per-process latches and persisted as a small preference so the Start line can show after a restart. The workout's `begin` no longer asks them (it still checks and skips what is refused). | `wear_sensor_source.dart` 187-200, 77-96; `ContentView.swift` 564 |
+| D-33902 | The Start screen shows `Health access is off. Turn it on in the phone's Health settings.` (Apple's sentence adapted: no 'iPhone') when heart rate access was refused; it hides when granted. The Apple wording lives in `WatchHealthAccessCopy`; the Dart copy mirrors it with the one platform word changed, and the sentence is pinned by a copy test. | `WatchStartView.swift` 255-256; `WatchHealthAccess.swift` 22 |
+| D-33903 | Location stays at the first exercise with `distance` (Apple the same; plan 319). | `watch_sensor_recording.dart` 190-205 |
+| D-33904 | Notifications: **owner to confirm**. Default: keep it, asked with the first workout's begin as today (it exists only for the watch-face chip, and asking at launch would add a prompt with no workout to explain it). If the owner drops the chip, this prompt is removed with it. | plan 309; `wear_sensor_source.dart` 210-216 |
+
+## Input-reality checklist
+
+- **Writers/units.** as the decisions say; no new unit on the wire.
+- **Lifecycle.** the behaviour must hold across an app kill and relaunch and a session ended on the phone.
+- **Settings changing while open.** the phone toggles (units, rest ping, accent) do not change this behaviour.
+- **Time edges.** instants are UTC arithmetic; a clock jump or DST change moves nothing.
+- **Load cost.** no new work per tick beyond what the decisions name.
+- **Wording.** only the words Apple uses; none invented.
+- **Slot competition.** no screen gains or loses a control other than the ones named.
+
+## Scenarios
+
+Fixtures: the Dart shell with a fake `WatchSensorSource` counting permission questions; the existing Start-screen rigs. Plain `test()` and `testWidgets` with explicit pumps.
+
+| ID | Fixture | Expect | Fails without the change because |
+|---|---|---|---|
+| S-33901 | a first launch | heart rate and activity are asked once, in that order, before any session exists | they are asked at the first begin |
+| S-33902 | a first workout after both were granted | no question is asked at begin (except notifications and a distance exercise's location) | begin asks again |
+| S-33903 | heart rate refused at launch | the Start screen shows the Health-access line; after a restart the line still shows (the preference) | no line exists |
+| S-33904 | heart rate granted | no line | it guards the hidden half: passes before and after by design |
+| S-33905 | the sentence | equals the pinned copy `Health access is off. Turn it on in the phone's Health settings.` | the copy does not exist |
+| S-33906 | a refusal of activity only | calories are skipped, the workout and heart rate run, no Start line (Apple's line is for the workout-level refusal) | the two refusals are conflated |
+
+## Phases
+
+| Phase | Agent | Scope | Marks |
+|---|---|---|---|
+| P1 | `crew-builder-watch` | `lib/watch/sensors/wear_sensor_source.dart`, `lib/watch/sensors/watch_sensor_notice_copy.dart`, `lib/watch/start/watch_start_screen.dart`, `lib/watch/app/wear_app.dart`, the preferences store, new `test/wear_permissions_up_front_test.dart`; exact code in the brief | serial |
+| P2 | `crew-docs-keeper` | docs, plan evidence | after the lead's mutation pass |
+
+## Docs delta
+
+Stale-term sweep (`grep -rIn "first begin\|asks at the first" docs/wear_os_app*.md | grep -v "docs/plans\|docs/history\|docs/releases"`): the keeper edits live hits in `docs/wear_os_app_sensors.md` and `docs/wear_os_app_calories.md` (MODIFIED rows with exact Old markers added before the build).
+
+| Doc | Change | Old marker | New marker | Backed by |
+|---|---|---|---|---|
+| `docs/wear_os_app_parity_checks.md` | ADDED | - | 57. (owner) on a real Wear watch with a fresh install: the prompts | S-33901 (owner check) |
+
+## Progress
+
+- [ ] P1 prompts, line, tests
+- [ ] P2 docs, review, full suite, commits
+- [ ] Owner decision: notifications prompt
+- [ ] Owner check 57
+
+## Assumption Log
+
+- A-1: Android allows asking runtime permissions at any time while an Activity is in front; asking at launch changes only when the user sees them, not how many.
+- A-2: The count cannot reach Apple's two (Android asks per permission); it drops to two before the first workout (heart rate, activity) plus location at the first distance exercise and, by default, notifications at the first begin.
+- A-3: S-33901..S-33906 and D-33901..D-33904 are unused (grep 2026-11-27).
