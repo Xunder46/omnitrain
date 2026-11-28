@@ -16,6 +16,7 @@ import '../../core/constants/omni_theme.dart';
 import '../session/watch_records.dart';
 import '../start/watch_exercise_picker.dart';
 import '../start/watch_start_screen.dart';
+import 'watch_logging_screen.dart';
 import 'watch_menu_state.dart';
 
 class WatchMenuScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class WatchMenuScreen extends StatefulWidget {
     super.key,
     required this.state,
     required this.onChanged,
+    this.haptics = const SystemWatchHaptics(),
   });
 
   final WatchMenuState state;
@@ -30,6 +32,9 @@ class WatchMenuScreen extends StatefulWidget {
   /// Called after anything the menu did that the shell must redraw: a jump, an
   /// add, an End or a Discard, or the session ending under the menu.
   final VoidCallback onChanged;
+
+  /// Where the Finish tap goes (plan 337); the default is the platform channel.
+  final WatchHaptics haptics;
 
   static const double surfaceInset = 8;
   static const double rowGap = 4;
@@ -115,6 +120,10 @@ class _WatchMenuScreenState extends State<WatchMenuScreen> {
       destructive: !finish,
     );
     if (!confirmed || !mounted) return;
+    // The Finish tap, played when the Finish question is confirmed and before
+    // the rating prompt takes the screen (Apple `WatchMenuView`): a Discard is
+    // silent.
+    if (finish) widget.haptics.playFinished();
     await widget.state.finish();
     if (mounted) _closeToStart();
   }

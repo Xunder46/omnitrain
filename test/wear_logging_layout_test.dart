@@ -494,6 +494,8 @@ void main() {
     expect(slotEntries.single.kind, WatchObservationKind.set);
     expect(slotEntries.single.payload['kind'], 'set');
 
+    // The cue's later taps are timers (plan 337): let the pattern play out.
+    await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
   });
 

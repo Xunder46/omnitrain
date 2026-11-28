@@ -51,6 +51,19 @@ class _Haptics implements WatchHaptics {
 
   @override
   void playPersonalRecord() => records++;
+
+  int logged = 0;
+  int nexts = 0;
+  int finishes = 0;
+
+  @override
+  void playLogged() => logged++;
+
+  @override
+  void playNext() => nexts++;
+
+  @override
+  void playFinished() => finishes++;
 }
 
 Map<String, Object?> _frame(List<Map<String, Object?>> bests) => {

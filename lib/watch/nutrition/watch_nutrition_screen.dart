@@ -16,6 +16,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
+import '../logging/watch_logging_screen.dart';
 import '../widgets/watch_controls.dart';
 import 'watch_food_catalog.dart';
 import 'watch_nutrition_state.dart';
@@ -23,7 +24,12 @@ import 'watch_water_bar.dart';
 import 'watch_water_state.dart';
 
 class WatchNutritionScreen extends StatefulWidget {
-  const WatchNutritionScreen({super.key, required this.state, this.water});
+  const WatchNutritionScreen({
+    super.key,
+    required this.state,
+    this.water,
+    this.haptics = const SystemWatchHaptics(),
+  });
 
   final WatchNutritionState state;
 
@@ -31,6 +37,10 @@ class WatchNutritionScreen extends StatefulWidget {
   /// the screen, under the foods list or the "no foods yet" message; left null
   /// the screen is exactly as it was.
   final WatchWaterState? water;
+
+  /// Where a logged food's tap goes (plan 337, D-33705); the default is the
+  /// platform channel.
+  final WatchHaptics haptics;
 
   /// The primary action, and the two touch controls beside the portion. Rotary
   /// input needs no key: it lands wherever the user is looking.
@@ -67,6 +77,7 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
   Future<void> _log() async {
     if (_state.selected == null) return;
     await _state.logSelected();
+    widget.haptics.playLogged();
     if (mounted) setState(() {});
   }
 

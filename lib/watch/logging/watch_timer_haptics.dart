@@ -36,15 +36,32 @@ class WatchTimerMilestone {
   String toString() => 'WatchTimerMilestone($kind at ${at.toIso8601String()})';
 }
 
+/// The cue a countdown's end is owed, by kind (Apple `WatchHapticCue`).
+enum WatchHapticCue { roundEnd, holdEnd, targetReached }
+
 /// Decides which countdowns the user is owed a haptic for.
 class WatchTimerHaptics {
   WatchTimerHaptics(this._engine);
 
   final WatchSessionEngine _engine;
 
-  /// Timer rows already announced. Keyed on the record rather than the kind, so
-  /// the next round's countdown — a new row — is owed its own haptic.
-  final Set<String> _announced = {};
+  /// The key a countdown is announced under (plan 337, D-33704; Apple
+  /// `countdownKey`): the session, the kind and the instant it started. Keyed
+  /// on the countdown, not on the stored row: pausing or stopping it appends a
+  /// row with a new `recordId` but the same start, and a period that expired
+  /// and was then logged is exactly that row. The next round's countdown starts
+  /// at a new instant, so it is owed its own haptic.
+  static String countdownKey(WatchTimerRecord timer) =>
+      '${timer.sessionId}|${timer.kind}|${timer.startedAt.millisecondsSinceEpoch}';
+
+  /// The cue a countdown kind is owed, or null for the kinds owed none: a rest
+  /// is a count-up (`poll` skips it) and an unknown kind has no cue of its own.
+  static WatchHapticCue? cue(String kind) => switch (kind) {
+    WatchTimerKind.round => WatchHapticCue.roundEnd,
+    WatchTimerKind.hold => WatchHapticCue.holdEnd,
+    WatchTimerKind.elapsed => WatchHapticCue.targetReached,
+    _ => null,
+  };
 
   /// The countdowns that reached zero as of [now] and have not been announced.
   ///
@@ -61,7 +78,7 @@ class WatchTimerHaptics {
       final timer = _engine.timerFor(kind);
       if (timer == null) continue;
       if (remainingMs(timer, now) != 0) continue;
-      if (!_announced.add(timer.recordId)) continue;
+      if (!_engine.announcedCountdownKeys.add(countdownKey(timer))) continue;
 
       milestones.add(
         WatchTimerMilestone(kind: kind, at: completionInstant(timer) ?? now),

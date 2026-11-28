@@ -125,6 +125,11 @@ class WatchSessionEngine {
   /// question is not asked again (plan 284, D-28403).
   final Set<String> _acknowledgedIds = {};
 
+  /// The countdowns already announced with a haptic (plan 337, D-33704; Apple
+  /// `announcedCountdownKeys`): kept on the engine so a rebuilt screen's fresh
+  /// `WatchTimerHaptics` does not repeat one already given. In memory only.
+  final Set<String> announcedCountdownKeys = {};
+
   /// The phone's corrections to entries the watch holds, keyed by `entryId`,
   /// and the ones it deleted. The stored row is never rewritten — these are
   /// what [entries] folds in.

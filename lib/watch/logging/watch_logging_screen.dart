@@ -28,10 +28,12 @@ import '../widgets/watch_spoken_text.dart';
 import 'watch_logging_state.dart';
 import 'watch_timer_haptics.dart';
 
-/// How the wrist is told a countdown ended, and how it is told a rest pinged.
-/// The ping is its own entry point, not a [WatchTimerMilestone]: a rest has no
-/// length, so nothing about it ends (D-251).
+/// How the wrist is told a countdown ended, a rest pinged, and an effort, a
+/// Next or a Finish happened (plan 337; Apple `WatchHaptics`). The ping is its
+/// own entry point, not a [WatchTimerMilestone]: a rest has no length, so
+/// nothing about it ends (D-251).
 abstract interface class WatchHaptics {
+  /// A countdown ended: the kind chooses the cue ([WatchTimerHaptics.cue]).
   void play(WatchTimerMilestone milestone);
 
   /// The rest's ping: a repeating nudge at each multiple of the phone's Rest
@@ -41,26 +43,113 @@ abstract interface class WatchHaptics {
   /// The tap a set that beat the standing best is owed (plan 289, D-28905): one
   /// tap of its own, distinct from a countdown's and from the rest ping.
   void playPersonalRecord();
+
+  /// A log the wrist recorded (an effort or a food): the one cue a normal log
+  /// is owed. A record plays [playPersonalRecord] instead, never both.
+  void playLogged();
+
+  /// Next on the rest screen: lighter than the log's tap.
+  void playNext();
+
+  /// The session's Finish tap, played when the Finish question is confirmed.
+  void playFinished();
+}
+
+/// One tap of a pattern: [effect] fires [afterMs] after the pattern began.
+class _Tap {
+  const _Tap(this.afterMs, this.effect);
+
+  final int afterMs;
+  final Future<void> Function() effect;
 }
 
 /// The platform haptic channel, which Flutter already exposes on Wear OS: no
-/// plugin, and the same call works on the phone during development.
+/// plugin, and the same call works on the phone during development. Wear has no
+/// named system effects like watchOS's, so each cue is a short pattern of the
+/// impacts Flutter exposes (plan 337, D-33703); a native `VibrationEffect` step
+/// is open if the owner finds them too faint (owner check 55).
 class SystemWatchHaptics implements WatchHaptics {
   const SystemWatchHaptics();
 
+  /// The rest ping's burst: seven light taps, 0.1 s apart (Apple
+  /// `restPingTaps` / `restPingSpacing`).
+  static const int restPingTaps = 7;
+  static const int restPingSpacingMs = 100;
+
+  /// Fires every tap of a pattern at its offset from now. Not awaited: a cue is
+  /// a side effect and never holds the screen.
+  static void _play(List<_Tap> taps) {
+    for (final tap in taps) {
+      if (tap.afterMs <= 0) {
+        tap.effect();
+      } else {
+        Timer(Duration(milliseconds: tap.afterMs), tap.effect);
+      }
+    }
+  }
+
   @override
   void play(WatchTimerMilestone milestone) {
-    HapticFeedback.mediumImpact();
+    switch (WatchTimerHaptics.cue(milestone.kind)) {
+      case WatchHapticCue.roundEnd:
+        // Three medium taps, 150 ms apart.
+        _play([
+          _Tap(0, HapticFeedback.mediumImpact),
+          _Tap(150, HapticFeedback.mediumImpact),
+          _Tap(300, HapticFeedback.mediumImpact),
+        ]);
+      case WatchHapticCue.holdEnd:
+        // Two heavy taps, 200 ms apart.
+        _play([
+          _Tap(0, HapticFeedback.heavyImpact),
+          _Tap(200, HapticFeedback.heavyImpact),
+        ]);
+      case WatchHapticCue.targetReached:
+        // One long vibration.
+        _play([_Tap(0, HapticFeedback.vibrate)]);
+      case null:
+        _play([_Tap(0, HapticFeedback.mediumImpact)]);
+    }
   }
 
   @override
   void playRestPing() {
-    HapticFeedback.mediumImpact();
+    _play([
+      for (var tap = 0; tap < restPingTaps; tap++)
+        _Tap(tap * restPingSpacingMs, HapticFeedback.lightImpact),
+    ]);
   }
 
   @override
   void playPersonalRecord() {
-    HapticFeedback.vibrate();
+    // A long vibration, then a heavy tap: unlike the log's and every countdown's.
+    _play([
+      _Tap(0, HapticFeedback.vibrate),
+      _Tap(120, HapticFeedback.heavyImpact),
+    ]);
+  }
+
+  @override
+  void playLogged() {
+    // One heavy tap, then a light one.
+    _play([
+      _Tap(0, HapticFeedback.heavyImpact),
+      _Tap(80, HapticFeedback.lightImpact),
+    ]);
+  }
+
+  @override
+  void playNext() {
+    _play([_Tap(0, HapticFeedback.selectionClick)]);
+  }
+
+  @override
+  void playFinished() {
+    // Two heavy taps, 100 ms apart.
+    _play([
+      _Tap(0, HapticFeedback.heavyImpact),
+      _Tap(100, HapticFeedback.heavyImpact),
+    ]);
   }
 }
 
@@ -154,8 +243,13 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
 
   Future<void> _log() async {
     await widget.state.log();
+    // The one cue a recorded log is owed: the record's own tap when the set
+    // beat the standing best, the logged tap otherwise, never both (plan 337,
+    // D-33702; Apple plan 87b D-6).
     if (widget.state.lastLogWasPersonalRecord) {
       widget.haptics.playPersonalRecord();
+    } else {
+      widget.haptics.playLogged();
     }
     _refresh();
   }

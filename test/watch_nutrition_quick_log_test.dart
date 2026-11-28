@@ -1689,6 +1689,8 @@ void main() {
         engine.nutritionLog.map((row) => row.payload['foodId']),
         contains('food-oatmeal'),
       );
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('with nothing synced it says who fixes that', (tester) async {

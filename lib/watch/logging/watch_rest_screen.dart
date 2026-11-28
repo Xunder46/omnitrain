@@ -109,6 +109,8 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
 
   Future<void> _next() async {
     await widget.state.leaveRest(advance: widget.advance);
+    // Apple's order: the rest is left, then the tap, then the screen moves on.
+    widget.haptics.playNext();
     if (mounted) setState(() {});
     widget.onNext();
   }

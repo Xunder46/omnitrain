@@ -106,6 +106,19 @@ class _RecordingHaptics implements WatchHaptics {
   void playPersonalRecord() {
     personalRecords++;
   }
+
+  int logged = 0;
+  int nexts = 0;
+  int finishes = 0;
+
+  @override
+  void playLogged() => logged++;
+
+  @override
+  void playNext() => nexts++;
+
+  @override
+  void playFinished() => finishes++;
 }
 
 /// The sensor hardware, with the answers a test sets per case: location
@@ -899,6 +912,8 @@ void main() {
       final logged = _emittedEvent(emitted);
       expect(logged.rejections, isEmpty);
       expect(logged.event, containsPair('reps', reps.toInt()));
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('the surface reads in the phone\'s terms', (tester) async {
@@ -975,6 +990,8 @@ void main() {
         reason: 'a rest has no length, so there is no remaining time to show',
       );
       expect(find.text('Log'), findsOneWidget, reason: 'the surface stays up');
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('a due countdown reaches the injected haptic channel', (

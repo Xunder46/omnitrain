@@ -89,6 +89,19 @@ class _RecordingHaptics implements WatchHaptics {
 
   @override
   void playPersonalRecord() {}
+
+  int logged = 0;
+  int nexts = 0;
+  int finishes = 0;
+
+  @override
+  void playLogged() => logged++;
+
+  @override
+  void playNext() => nexts++;
+
+  @override
+  void playFinished() => finishes++;
 }
 
 /// Counts the `rest_ping` lines the log already holds at the instant the ping
@@ -443,6 +456,8 @@ void main() {
       );
 
       await tester.pumpWidget(const SizedBox());
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }
