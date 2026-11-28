@@ -82,6 +82,17 @@
 - `test/wear_sensors_shell_test.dart` — the shell's sensor wiring: start, stop, a
   restored session, an abandoned one, denial, a throwing source, two sessions in
   a row, a stop that never answers, and the entry point.
+- `test/wear_permissions_up_front_test.dart` — the two Health questions asked
+  when the app opens, before any workout (plan 339): heart rate then activity at
+  a first launch, a begin after both were granted asking only notifications, a
+  launch restoring an active session asking nothing of its own, the Start
+  screen's Health line after a heart-rate refusal — again after a relaunch, in
+  both layouts, and drawn by itself when the answer comes late — hidden when
+  heart rate is granted or only activity was refused, the pinned sentence, the
+  real source's refusal latch with `unavailable` not remembered, a
+  never-answering or throwing source leaving the launch standing, the
+  recorder's `askHealthAccess` keeping the heart-rate answer, and the launch
+  wiring (S-33901..S-33914).
 - `test/wear_sensor_notices_state_test.dart` — the logging state's notice lines:
   the refused location naming the distance line on a distance exercise and
   nothing on a lift, the workout failure first even with no recorder, a refused

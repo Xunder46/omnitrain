@@ -195,6 +195,24 @@ Sync that got no answer`; transport `S-33504 the link problem follows the
 platform status`). Owner checks 51 and 52 are in
 [the parity checks](wear_os_app_parity_checks.md).
 
+## The Health line (plan 339)
+
+When heart rate access was refused at the up-front question the Start
+screen ends its list with `Health access is off. Turn it on in the
+phone's Health settings.` (`WatchSensorNoticeCopy.healthAccessOff`,
+key `wear-start-health-access`, read from
+`WatchSessionSensors.healthAccessOff`) after the status, problem and
+entries-waiting lines, in both layouts
+(`test/wear_permissions_up_front_test.dart`: S-33903 `a heart-rate
+refusal shows the line, launch after launch`, S-33912 `the Health line
+is reachable in both layouts`, the sentence S-33905 `the Start screen
+sentence is the pinned copy`). It hides when heart rate is granted,
+unavailable on the hardware, or refused only as physical activity —
+that refusal only skips the calories (S-33906 `an activity-only refusal
+skips the calories, not the beat`); a refusal answered after the screen
+is up draws the line by itself (S-33913 `a late refusal draws the
+Health line by itself`).
+
 ## What a screen reader says
 
 A screen reader on the wrist hears the Start screen's food button as

@@ -1,6 +1,6 @@
 # Plan 339 — The Wear watch asks for Health access up front and says when it is off, instead of interrupting the first workout (parity sweep 2, gap I)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Dart on the wrist plus one product call the owner already left open: the notifications prompt. The Wear prompts themselves are Android's.
+Status: built 2026-11-28 (committed; owner check 57 open). Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Dart on the wrist plus one product call the owner already left open: the notifications prompt. The Wear prompts themselves are Android's.
 
 ## What the sweep found
 
@@ -12,16 +12,17 @@ A new Wear watch asks for heart rate and physical activity the first time the ap
 
 ## Goal and acceptance
 
-The prompts move to launch and the missing line exists. Acceptance: S-33901..S-33906 green and each guard red without its change; `flutter analyze` at most 174 issues, 0 errors; Docs delta applied. Not provable here: the real prompt sequence (owner check 57).
+The prompts move to launch and the missing line exists. Acceptance: S-33901..S-33914 green and each guard red without its change; `flutter analyze` at most 174 issues, 0 errors; Docs delta applied. Not provable here: the real prompt sequence (owner check 57).
 
 ## Decision Ledger
 
 | ID | Decision | Backing |
 |---|---|---|
-| D-33901 | At the first Start screen the shell asks heart rate then physical activity (one after the other, each only if not already decided), once per install; a refusal is remembered in the existing per-process latches and persisted as a small preference so the Start line can show after a restart. The workout's `begin` no longer asks them (it still checks and skips what is refused). | `wear_sensor_source.dart` 187-200, 77-96; `ContentView.swift` 564 |
+| D-33901 | At the first Start screen the shell asks heart rate then physical activity (one after the other, each only if not already decided), once per install; a refusal is remembered for the run by the source's latch (a new heart-rate one beside the calories and notifications ones); nothing is stored (D-33905). The workout's `begin` no longer asks them (it still checks and skips what is refused). | `wear_sensor_source.dart` 187-200, 77-96; `ContentView.swift` 564 |
 | D-33902 | The Start screen shows `Health access is off. Turn it on in the phone's Health settings.` (Apple's sentence adapted: no 'iPhone') when heart rate access was refused; it hides when granted. The Apple wording lives in `WatchHealthAccessCopy`; the Dart copy mirrors it with the one platform word changed, and the sentence is pinned by a copy test. | `WatchStartView.swift` 255-256; `WatchHealthAccess.swift` 22 |
 | D-33903 | Location stays at the first exercise with `distance` (Apple the same; plan 319). | `watch_sensor_recording.dart` 190-205 |
-| D-33904 | Notifications: **owner to confirm**. Default: keep it, asked with the first workout's begin as today (it exists only for the watch-face chip, and asking at launch would add a prompt with no workout to explain it). If the owner drops the chip, this prompt is removed with it. | plan 309; `wear_sensor_source.dart` 210-216 |
+| D-33904 | Notifications: **owner confirmed 2026-11-28 (default kept)**. Keep it, asked with the first workout's begin as today (it exists only for the watch-face chip, and asking at launch would add a prompt with no workout to explain it). If the owner drops the chip, this prompt is removed with it. | plan 309; `wear_sensor_source.dart` 210-216 |
+| D-33905 | **Deviation from the seed (D-33901 as first written): no stored preference.** Android's own prompt is the memory: it stops showing after a second "Don't allow", and the native question reads the permission live, so a launch simply asks again. A stored refusal would go stale when the user switches the permission on in the system settings (the line would stay and the workout would skip heart rate), and the wrist has no no-prompt status query without Kotlin. Observable difference from Apple: a user who refused once may see the prompt once more at a later launch, never more than Android allows and never mid-workout (the run's latch). Owner to confirm. | `WearSensorSource` latch; `WearApp._askHealthAccess` |
 
 ## Input-reality checklist
 
@@ -41,10 +42,18 @@ Fixtures: the Dart shell with a fake `WatchSensorSource` counting permission que
 |---|---|---|---|
 | S-33901 | a first launch | heart rate and activity are asked once, in that order, before any session exists | they are asked at the first begin |
 | S-33902 | a first workout after both were granted | no question is asked at begin (except notifications and a distance exercise's location) | begin asks again |
-| S-33903 | heart rate refused at launch | the Start screen shows the Health-access line; after a restart the line still shows (the preference) | no line exists |
+| S-33903 | heart rate refused at launch | the Start screen shows the Health-access line; after a restart the line still shows (the next launch asks again and is refused again) | no line exists |
 | S-33904 | heart rate granted | no line | it guards the hidden half: passes before and after by design |
 | S-33905 | the sentence | equals the pinned copy `Health access is off. Turn it on in the phone's Health settings.` | the copy does not exist |
 | S-33906 | a refusal of activity only | calories are skipped, the workout and heart rate run, no Start line (Apple's line is for the workout-level refusal) | the two refusals are conflated |
+| S-33907 | the real `WearSensorSource` over a mocked channel: heart rate answers `denied`, then the same source is asked again | the second call does not reach the channel and reads denied; a new source asks again and a `granted` answer reads granted; `unavailable` is not remembered | the refusal is not remembered, so the workout's begin and the recorder re-prompt after the launch's refusal |
+| S-33908 | a launch that restores an ACTIVE session | the launch asks nothing of its own (heart rate is asked once, by the session's start) | the launch asks even though the workout's start asks |
+| S-33909 | the heart-rate question never answers, then a source that throws | the Start screen is on screen while the question is open, and a throwing source leaves the app standing with no line | the launch awaits the question, or a failure escapes |
+| S-33910 | `wear_app.dart` text | `_boot` starts `unawaited(_askHealthAccess());` before `await widget.transport.start();`, the method skips an active session and awaits `sensors.askHealthAccess()`, and the Start screen is handed `healthAccessOff` | no such wiring exists |
+| S-33911 | the recorder's `askHealthAccess` with heart rate `denied`, and with activity throwing | activity is still asked after a heart-rate refusal (order heart, activity), the heart-rate answer is kept, and nothing throws | the questions are skipped after a refusal, or a failure escapes |
+| S-33912 | heart rate refused, at the roomy size and under 260 dp | the line is reachable on the Start screen in both layouts | the compact list or the roomy list lacks the line |
+| S-33913 | the heart-rate question answers `denied` only after the surface has been up for a while | the Health line appears by itself, with no other redraw | the shell does not redraw when the late answer arrives |
+| S-33914 | the up-front question throws past the recorder's own guard | the app stays standing, no line, no exception | the launch lets the failure escape |
 
 ## Phases
 
@@ -55,17 +64,21 @@ Fixtures: the Dart shell with a fake `WatchSensorSource` counting permission que
 
 ## Docs delta
 
-Stale-term sweep (`grep -rIn "first begin\|asks at the first" docs/wear_os_app*.md | grep -v "docs/plans\|docs/history\|docs/releases"`): the keeper edits live hits in `docs/wear_os_app_sensors.md` and `docs/wear_os_app_calories.md` (MODIFIED rows with exact Old markers added before the build).
+Stale-term sweep (`grep -rIn "first begin\|asks at the first\|right after the heart-rate one" docs | grep -v "docs/plans\|docs/history\|docs/releases"`, 2026-11-28): one live hit, in `docs/wear_os_app_calories.md` (MODIFIED row below). `docs/state_management/watch_sensors.md` line ~109 is the Apple wrist's own sentence and stays.
 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
+| `docs/wear_os_app_calories.md` | MODIFIED | asks that question right after the heart-rate one and before it starts the exercise | the app asks it when it opens, so begin finds it decided | S-33901, S-33902 |
+| `docs/wear_os_app_sensors.md` | ADDED | - | ## Health access is asked when the app opens (plan 339) | S-33901, S-33907, S-33908 |
+| `docs/wear_os_app_start.md` | ADDED | - | ## The Health line (plan 339) | S-33903, S-33905 |
+| `docs/wear_os_app_verification.md` | ADDED | - | `test/wear_permissions_up_front_test.dart` | S-33901..S-33914 |
 | `docs/wear_os_app_parity_checks.md` | ADDED | - | 57. (owner) on a real Wear watch with a fresh install: the prompts | S-33901 (owner check) |
 
 ## Progress
 
-- [ ] P1 prompts, line, tests
-- [ ] P2 docs, review, full suite, commits
-- [ ] Owner decision: notifications prompt
+- [x] P1 prompts, line, tests
+- [x] P2 docs, review, full suite, commits
+- [x] Owner decision: notifications prompt (2026-11-28: keep at first begin, not at launch)
 - [ ] Owner check 57
 
 ## Assumption Log

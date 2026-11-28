@@ -92,6 +92,23 @@ Not done: live heart rate or calories in the chip, a paused state, the rest coun
 
 Verified by `test/wear_ongoing_activity_test.dart` (plan 309): the dependencies (wear flavor only), the service's builder, activity, status and order, the words, the extra, the icon, the store's asking order and the remembered refusal, and source guards on the Kotlin answer and the manifest (there is no Kotlin test harness). Owner check 24 in [The Wear OS App](wear_os_app.md) "Checks on a watch".
 
+## Health access is asked when the app opens (plan 339)
+
+When the app first opens with no workout running it asks two questions,
+heart rate then physical activity, and the first workout then begins
+with no prompt for either (`test/wear_permissions_up_front_test.dart`,
+`S-33901 a first launch asks heart rate then activity`); a launch
+restoring a running workout asks nothing of its own (S-33908 `a launch
+restoring an active session asks nothing of its own`). A question that
+fails or throws never stops the app (S-33909 `a source that throws
+leaves the launch standing`, S-33914 `an up-front question that throws
+leaves the app standing`); a refused heart rate is remembered for the
+run (S-33907 `the real source remembers a refusal and not an
+unavailable`, same file). Nothing is stored (D-33905): the next launch
+asks again, which Android allows until a second refusal, and a
+permission switched on in the watch's settings is found. Owner check 57
+in [the parity checks](wear_os_app_parity_checks.md) runs the real prompts.
+
 ## A workout survives the app being killed (plan 331)
 
 If the watch kills the app mid-workout (the system does it under memory
