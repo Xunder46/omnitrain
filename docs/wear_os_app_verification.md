@@ -66,6 +66,16 @@
   client and the service: the permission gate, the type table and its generic
   default, the config, the service only after a successful start and stopped
   after the end, and the manifests.
+- `test/wear_continue_on_kill_test.dart` — the workout that survives the app
+  being killed (plan 331): an active stored session adopting the stranded
+  exercise with no second exercise begun (S-33101a, S-33101b), the Wear store
+  asking the native half to adopt and reading every other answer as refused
+  (S-33101c), a store that cannot continue ending it as before (S-33102), only
+  an active stored session adopting (S-33103), recovery running once per open
+  workout (S-33104), the adoption consumed once and tied to its session
+  (S-33105a), the peek of the stored session before the restore (S-33107), the
+  shell recovering before the engine restores (S-33108), and source guards on
+  the Kotlin adopt path (S-33106).
 - `test/wear_sensor_access_test.dart` — the recorder keeping the two permission
   answers across start and stop (S-31901, S-31902), the platform workout's
   failed start and its reporting (S-31904), and the four notice words (S-31908).
