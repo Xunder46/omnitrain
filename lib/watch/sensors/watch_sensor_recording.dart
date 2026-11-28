@@ -201,8 +201,9 @@ class WatchSensorRecorder {
   WatchSensorPermission? _heartRateAccess;
   WatchSensorPermission? _locationAccess;
 
-  /// What the platform answered when this session asked for heart rate: null
-  /// until it was asked (plan 319, D-31901). Kept after [stop] until the next
+  /// What the platform answered when this session, or the app's launch
+  /// question (plan 339), asked for heart rate: null until it was asked (plan
+  /// 319, D-31901). Kept after [stop] until the next
   /// [start], because the workout summary is built after the session ends.
   WatchSensorPermission? get heartRateAccess => _heartRateAccess;
 
@@ -228,6 +229,28 @@ class WatchSensorRecorder {
           newest[WatchSensorKind.gps]?.value,
       activeEnergyKcal: newest[WatchSensorKind.activeEnergy]?.value,
     );
+  }
+
+  /// The two Health questions, asked up front (plan 339, D-33901; Apple
+  /// `askHealthAccess`): heart rate, then physical activity (the calories), one
+  /// after the other, so a workout's own start finds both decided. Heart rate's
+  /// answer is [heartRateAccess], which the Start screen's Health line reads; a
+  /// refusal of activity only skips the calories. Never throws: a question that
+  /// failed reads as unavailable and logging never depends on a sensor.
+  Future<void> askHealthAccess() async {
+    try {
+      _heartRateAccess = await _source.heartRatePermission();
+    } on Object {
+      _heartRateAccess = WatchSensorPermission.unavailable;
+    }
+    // Tested as an Object: the two interfaces are unrelated.
+    final Object source = _source;
+    if (source is! WatchEnergySource) return;
+    try {
+      await source.activeEnergyPermission();
+    } on Object {
+      // A workout without calories is still a workout.
+    }
   }
 
   /// Starts listening to what the exercise [session] is on calls for.
@@ -431,6 +454,16 @@ class WatchSessionSensors {
   /// Whether the platform workout failed to start for the session now or last
   /// running (plan 319, D-31903).
   bool get workoutOpenFailed => _platform.openFailed;
+
+  /// Asks the Health questions up front (plan 339): heart rate, then physical
+  /// activity. See [WatchSensorRecorder.askHealthAccess].
+  Future<void> askHealthAccess() => _recorder.askHealthAccess();
+
+  /// Whether heart rate access is off: the one fact the Start screen's Health
+  /// line rests on (plan 339, D-33902). False until a question was answered,
+  /// and false for hardware that cannot give it ("unavailable" is not a refusal).
+  bool get healthAccessOff =>
+      _recorder.heartRateAccess == WatchSensorPermission.denied;
 
   /// Registers the session with the platform and starts its sensors.
   Future<void> start(WatchSessionRecord session) async {

@@ -291,7 +291,7 @@ void main() {
     await harness.startSession();
     await harness.poke(tester);
 
-    expect(harness.source.permissionAsks, 1);
+    expect(harness.source.permissionAsks, 2); // plan 339: the launch asks too
     expect(harness.source.controllers, isEmpty);
     expect(harness.storedBeat, isNull);
     expect(find.text('Log'), findsOneWidget);
@@ -306,7 +306,7 @@ void main() {
     await harness.startSession();
     await harness.poke(tester);
 
-    expect(harness.source.permissionAsks, 1);
+    expect(harness.source.permissionAsks, 2); // plan 339: the launch asks too
     expect(harness.source.controllers, isEmpty);
     expect(find.text('Log'), findsOneWidget);
     expect(find.text('Menu'), findsOneWidget);
@@ -348,7 +348,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await harness.poke(tester);
 
-    expect(harness.source.permissionAsks, 1);
+    expect(harness.source.permissionAsks, 2); // plan 339: the launch asks too
     expect(harness.source.controllers, hasLength(1));
   });
 

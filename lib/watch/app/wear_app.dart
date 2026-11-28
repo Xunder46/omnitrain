@@ -181,6 +181,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   Timer? _ticker;
   bool _ready = false;
 
+  /// Whether the up-front Health questions were put this run (plan 339): once
+  /// per launch, whatever number of times the shell boots.
+  bool _askedHealthAccess = false;
+
   /// The id of the session the sensors were started for, or null when they are
   /// stopped (plan 297 D-29704): a session is started once, whatever number of
   /// times the shell asks.
@@ -326,6 +330,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
         });
       }
     }
+    unawaited(_askHealthAccess());
     await widget.transport.start();
     if (!mounted) return;
     _trackReachability();
@@ -342,6 +347,25 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     } on Object catch (error, stack) {
       debugPrint('OmniTrain wrist prune failed: $error\n$stack');
     }
+  }
+
+  /// Asks heart rate, then physical activity, when the app first opens (plan
+  /// 339, D-33901; Apple `ContentView` asks when the Start screen first shows).
+  /// Not awaited by the launch: the user may take as long as they like to
+  /// answer. A workout restored as still running asked when it started, so a
+  /// launch with one asks nothing. Notifications and location keep their own
+  /// moments (D-33903, D-33904).
+  Future<void> _askHealthAccess() async {
+    final sensors = widget.sensors;
+    if (sensors == null || _askedHealthAccess || !mounted) return;
+    _askedHealthAccess = true;
+    if (widget.engine.session?.status == WatchSessionStatus.active) return;
+    try {
+      await sensors.askHealthAccess();
+    } on Object catch (error) {
+      debugPrint('OmniTrain wrist health access: $error');
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _onFrame(Map<String, Object?> frame) async {
@@ -694,6 +718,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
           ? WatchStartConnectionCopy.syncNoAnswerLabel
           : null,
       syncNotice: _syncNotice,
+      healthAccessOff: widget.sensors?.healthAccessOff ?? false,
       onOpenDiagnostics: widget.diagnostics != null && kDiagnosticsEntryVisible
           ? _openDiagnostics
           : null,

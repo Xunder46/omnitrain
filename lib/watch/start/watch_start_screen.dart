@@ -13,6 +13,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
+import '../sensors/watch_sensor_notice_copy.dart';
 import '../session/watch_records.dart';
 import '../widgets/watch_controls.dart';
 import 'watch_exercise_picker.dart';
@@ -36,6 +37,7 @@ class WatchStartScreen extends StatefulWidget {
     this.isSyncing = false,
     this.phoneProblem,
     this.syncNotice,
+    this.healthAccessOff = false,
   });
 
   final WatchSessionStartPaths paths;
@@ -78,9 +80,14 @@ class WatchStartScreen extends StatefulWidget {
   /// The "N entries waiting for your phone" line, or null (plan 322, D-32207).
   final String? syncNotice;
 
+  /// Whether heart rate access is off: the screen says so, as the Apple Start
+  /// screen does (plan 339, D-33902). False hides the line.
+  final bool healthAccessOff;
+
   static const Key syncingKey = Key('wear-start-syncing');
   static const Key phoneProblemKey = Key('wear-start-phone-problem');
   static const Key syncNoticeKey = Key('wear-start-sync-notice');
+  static const Key healthAccessKey = Key('wear-start-health-access');
 
   /// The key of the status line, for tests.
   static const Key phoneStatusKey = Key('wear-start-phone-status');
@@ -209,6 +216,18 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
     );
   }
 
+  /// The Health line, one centred secondary line at the end of the list after
+  /// the entries-waiting line, or nothing (plan 339).
+  Widget? _healthAccessLine(BuildContext context) {
+    if (!widget.healthAccessOff) return null;
+    return Text(
+      WatchSensorNoticeCopy.healthAccessOff,
+      key: WatchStartScreen.healthAccessKey,
+      style: Theme.of(context).textTheme.bodySmall,
+      textAlign: TextAlign.center,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -253,6 +272,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
       ?_statusLine(context),
       ?_problemLine(context),
       ?_syncNoticeLine(context),
+      ?_healthAccessLine(context),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,6 +360,7 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
       ?_statusLine(context),
       ?_problemLine(context),
       ?_syncNoticeLine(context),
+      ?_healthAccessLine(context),
       if (_paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(

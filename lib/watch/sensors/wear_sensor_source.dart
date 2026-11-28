@@ -51,9 +51,20 @@ class WearSensorSource
   final EventChannel _locationEvents;
   final EventChannel _energyEvents;
 
+  /// A refusal is remembered for the life of the process, like the calories one
+  /// (plan 339, D-33901): the app asks at launch, and the workout and the
+  /// recorder ask again, so one "Don't allow" must not show the prompt a second
+  /// and a third time. A new run asks again, so a permission switched on in the
+  /// system settings is found.
+  bool _heartRateRefused = false;
+
   @override
-  Future<WatchSensorPermission> heartRatePermission() =>
-      _permission('heartRatePermission');
+  Future<WatchSensorPermission> heartRatePermission() async {
+    if (_heartRateRefused) return WatchSensorPermission.denied;
+    final answer = await _permission('heartRatePermission');
+    if (answer == WatchSensorPermission.denied) _heartRateRefused = true;
+    return answer;
+  }
 
   @override
   Future<WatchSensorPermission> locationPermission() =>

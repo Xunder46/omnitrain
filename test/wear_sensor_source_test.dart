@@ -58,12 +58,14 @@ void main() {
   );
 
   test('S-29701 a permission answer maps to the three states', () async {
-    final source = WearSensorSource();
     for (final entry in const {
       'granted': WatchSensorPermission.granted,
       'denied': WatchSensorPermission.denied,
       'unavailable': WatchSensorPermission.unavailable,
     }.entries) {
+      // Plan 339: a denied heart-rate answer latches for the run, so each
+      // answer goes through its own source.
+      final source = WearSensorSource();
       _answer((_) async => entry.key);
 
       expect(

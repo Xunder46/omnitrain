@@ -10,4 +10,9 @@ abstract final class WatchSensorNoticeCopy {
   static const String noWorkout = "Workout didn't start";
   static const String noHeartRateNoWorkout =
       'No heart rate, the workout did not start';
+
+  /// The Start screen's Health line (plan 339, D-33902): Apple's sentence
+  /// (`WatchHealthAccessCopy`) with the one platform word changed.
+  static const String healthAccessOff =
+      "Health access is off. Turn it on in the phone's Health settings.";
 }
