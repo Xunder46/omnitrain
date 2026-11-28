@@ -6,7 +6,7 @@
 //   S-29901 the location question: GPS, shortcut, request
 //   S-29902 the prompt's answer reaches every waiting location caller
 //   S-29903 the stream: permission gate, request, filters, post, cleanup
-//   S-29904 the distance tracker's rules
+//   S-29904 the distance tracker is not native any more (plan 334: Dart)
 //   S-29905 the manifests and the dependency
 
 import 'dart:io';
@@ -20,7 +20,6 @@ String _read(String path) =>
 
 const String _dir = 'android/app/src/wear/kotlin/dev/sasha/omnitrain/';
 final String _sensors = _read('${_dir}WearSensors.kt');
-final String _tracker = _read('${_dir}DistanceTracker.kt');
 
 /// The member of [source] that starts with [signature], up to the next member
 /// or comment block at the same indentation.
@@ -121,7 +120,6 @@ void main() {
     expect(listen, contains('if (!locationGranted()) {'));
     expect(listen, contains('events?.endOfStream()'));
     expect(listen, contains('stopLocation()'));
-    expect(listen, contains('tracker.reset()'));
     expect(
       listen,
       contains(
@@ -138,19 +136,16 @@ void main() {
         'SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos > MAX_FIX_AGE_NANOS) continue',
       ),
     );
-    expect(
-      listen,
-      contains('val accuracy = if (fix.hasAccuracy()) fix.accuracy else null'),
-    );
-    expect(listen, contains('fix.elapsedRealtimeNanos,'));
+    expect(listen, contains('if (!fix.hasAccuracy()) continue'));
     expect(listen, contains('val event = mapOf('));
-    expect(listen, contains('"distance" to total,'));
+    expect(listen, isNot(contains('"distance" to')));
+    expect(listen, isNot(contains('tracker')));
     expect(listen, contains('main.post { locationSink?.success(event) }'));
     expect(listen, isNot(contains('main.post { locationSink?.success(total) }')));
     expect(
-      listen.indexOf('tracker.accept('),
+      listen.indexOf('MAX_FIX_AGE_NANOS) continue'),
       lessThan(listen.indexOf('val event = mapOf(')),
-      reason: 'the accuracy gate runs before the event is built',
+      reason: 'the age gate runs before the event is built',
     );
     expect(
       listen.indexOf('locationGranted()'),
@@ -160,7 +155,6 @@ void main() {
 
     expect(cancel, contains('stopLocation()'));
     expect(cancel, contains('locationSink = null'));
-    expect(cancel, contains('tracker.reset()'));
 
     final stop = _body(_sensors, 'private fun stopLocation(');
     expect(stop, contains('val updates = locationUpdates ?: return'));
@@ -188,45 +182,12 @@ void main() {
     );
   });
 
-  test('S-29904 the distance tracker rules', () {
-    expect(_tracker, contains('const val MAX_ACCURACY_M = 50f'));
-    expect(_tracker, contains('const val MAX_SPEED_MPS = 15.0'));
-
-    final accept = _body(_tracker, 'fun accept(');
-    expect(
-      accept,
-      contains(
-        'if (accuracy == null || accuracy > MAX_ACCURACY_M) return null',
-      ),
-    );
-    expect(accept, contains('val seconds = (elapsedNanos - lastNanos) / 1e9'));
-    expect(accept, contains('if (seconds <= 0.0) return null'));
-    expect(
-      accept,
-      contains(
-        'Location.distanceBetween(previousLatitude, previousLongitude, latitude, longitude, step)',
-      ),
-    );
-    expect(
-      accept,
-      contains('if (step[0] / seconds <= MAX_SPEED_MPS) total += step[0]'),
-    );
-    expect(accept, contains('lastLatitude = latitude'));
-    expect(accept, contains('lastLongitude = longitude'));
-    expect(accept, contains('lastNanos = elapsedNanos'));
-    expect(accept, contains('return total'));
-    expect(
-      accept.indexOf('total += step[0]'),
-      lessThan(accept.indexOf('lastLatitude = latitude')),
-      reason:
-          'the step is measured from the previous fix, then the anchor moves',
-    );
-
-    final reset = _body(_tracker, 'fun reset(');
-    expect(reset, contains('lastLatitude = null'));
-    expect(reset, contains('lastLongitude = null'));
-    expect(reset, contains('lastNanos = 0L'));
-    expect(reset, contains('total = 0.0'));
+  test('S-29904 the distance tracker is not native any more', () {
+    // Plan 334 moved the rules (30 m accuracy, 20 m/s, the movement floor) to
+    // `WatchDistanceTracker` in Dart, tested by `wear_distance_tracker_test`.
+    expect(File('${_dir}DistanceTracker.kt').existsSync(), isFalse);
+    expect(_sensors, isNot(contains('DistanceTracker')));
+    expect(_sensors, isNot(contains('distanceBetween')));
   });
 
   test('S-29905 the manifests and the dependency', () {

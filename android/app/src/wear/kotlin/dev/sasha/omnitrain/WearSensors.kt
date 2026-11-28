@@ -66,7 +66,6 @@ class WearSensors(
     private val waitingActivity = mutableListOf<MethodChannel.Result>()
     private val waitingNotifications = mutableListOf<MethodChannel.Result>()
 
-    private val tracker = DistanceTracker()
     private var locationSink: EventChannel.EventSink? = null
     private var locationUpdates: LocationCallback? = null
 
@@ -337,24 +336,16 @@ class WearSensors(
                 return
             }
             stopLocation()
-            tracker.reset()
             val updates = object : LocationCallback() {
                 override fun onLocationResult(result: LocationResult) {
                     for (fix in result.locations) {
                         if (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos > MAX_FIX_AGE_NANOS) continue
-                        val accuracy = if (fix.hasAccuracy()) fix.accuracy else null
-                        val total = tracker.accept(
-                            fix.latitude,
-                            fix.longitude,
-                            accuracy,
-                            fix.elapsedRealtimeNanos,
-                        ) ?: continue
-                        // The route needs the fix itself, not only the total
-                        // (plan 326a): the same fix the tracker accepted, so the
-                        // 50 m accuracy gate is shared. `timeMillis` is the
-                        // fix's own UTC wall-clock time.
+                        // The wrist judges the fix (plan 334): the platform only
+                        // passes it on, with its own accuracy and UTC wall-clock
+                        // time. A fix that cannot say how accurate it is cannot
+                        // be judged, so it is not sent.
+                        if (!fix.hasAccuracy()) continue
                         val event = mapOf(
-                            "distance" to total,
                             "latitude" to fix.latitude,
                             "longitude" to fix.longitude,
                             "accuracy" to fix.accuracy.toDouble(),
@@ -379,7 +370,6 @@ class WearSensors(
         override fun onCancel(arguments: Any?) {
             stopLocation()
             locationSink = null
-            tracker.reset()
         }
     }
 

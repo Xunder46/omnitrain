@@ -3,7 +3,7 @@
 //   S-29701 a permission answer maps to the three states, per method
 //   S-29702 every failure reads as unavailable
 //   S-29703 the heart-rate stream yields numbers only and survives an error
-//   S-29704 the location stream yields cumulative metres
+//   S-29704 the location stream yields raw fixes, never a total (plan 334)
 //   (S-29705, the no-op workout store, was replaced by plan 300's real store)
 
 import 'package:flutter/services.dart';
@@ -154,24 +154,31 @@ void main() {
     },
   );
 
-  test('S-29704 the location stream yields cumulative metres', () async {
+  test('S-29704 the location stream yields raw fixes, never a total', () async {
     _messenger.setMockStreamHandler(
       _location,
       MockStreamHandler.inline(
         onListen: (arguments, events) {
           events.success(10);
           events.success(25.5);
+          events.success({
+            'latitude': 52.0,
+            'longitude': 5.0,
+            'accuracy': 6.5,
+            'timeMillis': 1764064800000,
+          });
         },
       ),
     );
-    final fixes = <double>[];
+    final fixes = <WatchLocationFix>[];
 
-    final subscription = WearSensorSource().location().listen(
-      (fix) => fixes.add(fix.distanceMeters),
-    );
+    final subscription = WearSensorSource().location().listen(fixes.add);
     await _settle();
     await subscription.cancel();
 
-    expect(fixes, [10.0, 25.5]);
+    expect(fixes, hasLength(1), reason: 'a bare number is not a fix any more');
+    expect(fixes.single.distanceMeters, isNull);
+    expect(fixes.single.latitude, 52.0);
+    expect(fixes.single.accuracyMeters, 6.5);
   });
 }

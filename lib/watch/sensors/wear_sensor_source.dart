@@ -11,9 +11,9 @@
 ///   undetermined; the native half owns the prompt.
 /// - `EventChannel('omnitrain/wear_sensors/heart_rate')`: numbers, beats per
 ///   minute.
-/// - `EventChannel('omnitrain/wear_sensors/location')`: a map `{distance,
-///   latitude, longitude, accuracy, timeMillis}` (plan 326a), or a bare number
-///   for a total with no coordinates.
+/// - `EventChannel('omnitrain/wear_sensors/location')`: a map `{latitude,
+///   longitude, accuracy, timeMillis}` for every fix the platform reports (plan
+///   334): the wrist measures the distance itself.
 ///
 /// Until the native half exists every call fails with a `MissingPluginException`
 /// and reads as `unavailable`, so the wrist behaves as it did before sensors.
@@ -99,35 +99,27 @@ class WearSensorSource
         return fix == null ? const <WatchLocationFix>[] : [fix];
       });
 
-  /// One location event as a fix. The platform sends a map (`distance`,
-  /// `latitude`, `longitude`, `accuracy`, `timeMillis`, plan 326a); a bare
-  /// number is the total with no coordinates, and anything else is dropped. The
-  /// coordinates are used only when all four arrive.
+  /// One location event as a raw fix: a map with `latitude`, `longitude`,
+  /// `accuracy` and `timeMillis` (all numbers). Anything else is dropped,
+  /// including a bare number: the platform no longer sends a total (plan 334).
   static WatchLocationFix? _fixFrom(Object? event) {
-    if (event is num) return WatchLocationFix(distanceMeters: event.toDouble());
     if (event is! Map) return null;
-    final distance = event['distance'];
-    if (distance is! num) return null;
     final latitude = event['latitude'];
     final longitude = event['longitude'];
     final accuracy = event['accuracy'];
     final timeMillis = event['timeMillis'];
-    if (latitude is num &&
-        longitude is num &&
-        accuracy is num &&
-        timeMillis is num) {
-      return WatchLocationFix(
-        distanceMeters: distance.toDouble(),
-        latitude: latitude.toDouble(),
-        longitude: longitude.toDouble(),
-        accuracyMeters: accuracy.toDouble(),
-        at: DateTime.fromMillisecondsSinceEpoch(
-          timeMillis.toInt(),
-          isUtc: true,
-        ),
-      );
+    if (latitude is! num ||
+        longitude is! num ||
+        accuracy is! num ||
+        timeMillis is! num) {
+      return null;
     }
-    return WatchLocationFix(distanceMeters: distance.toDouble());
+    return WatchLocationFix(
+      latitude: latitude.toDouble(),
+      longitude: longitude.toDouble(),
+      accuracyMeters: accuracy.toDouble(),
+      at: DateTime.fromMillisecondsSinceEpoch(timeMillis.toInt(), isUtc: true),
+    );
   }
 
   /// The platform's answer, with every failure read as "nothing to ask".

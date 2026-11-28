@@ -22,6 +22,7 @@ import 'dart:async';
 
 import '../session/watch_records.dart';
 import '../session/watch_session_engine.dart';
+import 'watch_distance_tracker.dart';
 import 'watch_platform_workout.dart';
 import 'watch_route_keeper.dart';
 
@@ -37,30 +38,30 @@ enum WatchSensorPermission {
   unavailable,
 }
 
-/// One location fix: how far the user has covered in total, and, when the
-/// platform sent them, where the fix was.
+/// One location fix. The Wear platform sends the fix itself (latitude,
+/// longitude, accuracy, time) and the wrist measures the distance from it (plan
+/// 334, D-33402): the same raw fixes feed the distance tracker and the route
+/// keeper (plan 326a), as on the Apple wrist.
 ///
-/// The total is what the logging screen and the summary use. The coordinates
-/// feed the route keeper (plan 326a): the watch shows no map, but a run's route
-/// is handed on to the platform's health store when the session ends, as the
-/// Apple wrist hands it to Apple Health.
+/// A source that already knows the running total (a test, a debug surface) may
+/// send only [distanceMeters]; the recorder then stores that total as it is.
 class WatchLocationFix {
   const WatchLocationFix({
-    required this.distanceMeters,
+    this.distanceMeters,
     this.latitude,
     this.longitude,
     this.accuracyMeters,
     this.at,
   });
 
-  /// Metres covered since the session started, cumulative — the platform
-  /// already tracks the running total, and the wrist only has to carry it.
-  final double distanceMeters;
+  /// Metres covered since the session started, cumulative, when the source
+  /// already computed it; null for a raw fix.
+  final double? distanceMeters;
 
-  /// Degrees; null when the platform sent only the total.
+  /// Degrees; null when the source sent only the total.
   final double? latitude;
 
-  /// Degrees; null when the platform sent only the total.
+  /// Degrees; null when the source sent only the total.
   final double? longitude;
 
   /// The fix's horizontal accuracy in metres; null when not sent.
@@ -69,8 +70,8 @@ class WatchLocationFix {
   /// When the fix was taken (UTC wall clock); null when not sent.
   final DateTime? at;
 
-  /// The route point this fix gives: null unless all four of latitude,
-  /// longitude, accuracy and time came with it.
+  /// The raw fix as a point: null unless all four of latitude, longitude,
+  /// accuracy and time came with it.
   WatchRoutePoint? get routePoint {
     final latitude = this.latitude;
     final longitude = this.longitude;
@@ -179,6 +180,9 @@ class WatchSensorRecorder {
   /// (plan 327, D-32704).
   String? _routeSessionId;
 
+  /// Measures the distance from raw fixes (plan 334); one per measured session.
+  WatchDistanceTracker _tracker = WatchDistanceTracker();
+
   StreamSubscription<double>? _beats;
   StreamSubscription<WatchLocationFix>? _fixes;
   StreamSubscription<double>? _energy;
@@ -267,6 +271,7 @@ class WatchSensorRecorder {
     if (answer != WatchSensorPermission.granted) return;
 
     _measuringDistance = true;
+    _tracker = WatchDistanceTracker();
     _route.open(session.startedAt);
     _routeSessionId = session.sessionId;
     _fixes = _source.location().listen(_onFix);
@@ -352,9 +357,19 @@ class WatchSensorRecorder {
       _record(WatchSensorKind.heartRate, beatsPerMinute);
 
   void _onFix(WatchLocationFix fix) {
-    _record(WatchSensorKind.gps, fix.distanceMeters);
     final point = fix.routePoint;
-    if (point != null) _route.accept(point);
+    if (point != null) {
+      // A raw fix: the route keeper and the distance tracker each judge it by
+      // their own rules (the route keeps fixes up to 50 m accuracy, the
+      // distance up to 30 m), and the recorded total is the tracker's, so a fix
+      // it refuses stores nothing (plan 334, D-33402).
+      _route.accept(point);
+      final total = _tracker.accept(point);
+      if (total != null) _record(WatchSensorKind.gps, total);
+      return;
+    }
+    final total = fix.distanceMeters;
+    if (total != null) _record(WatchSensorKind.gps, total);
   }
 
   /// The route the last measured session saved, once: a second call, and a
