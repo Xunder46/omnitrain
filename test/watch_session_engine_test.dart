@@ -713,7 +713,7 @@ void main() {
 
   group('S-004 append-only enforcement at the storage API', () {
     test('the store contract is append-only, and the engine keeps to it', () async {
-      // Exactly eight names are deliberate. `pruneConfirmed`,
+      // Exactly nine names are deliberate. `pruneConfirmed`,
       // `pruneSensorSamples`, `pruneBests`, `pruneWater`, `pruneWaterTaps`
       // (plan 302, drops confirmed water taps older than a cutoff) and
       // `pruneExerciseBatches` (plan 312, drops the batches of every version
@@ -722,8 +722,10 @@ void main() {
       // observations for the first, for the second a session that is over whose
       // numbers the phone has already recorded in full, and for `pruneBests`
       // and `pruneWater` every frame but the newest one the wrist applied
-      // (plans 288 and 290). A further prune, or a wider gate, has to be added
-      // here on purpose.
+      // (plans 288 and 290). `pruneSettledSessions` (plan 338, retires settled
+      // workouts beyond the newest 20 whose entries the phone has in full) is
+      // the launch retire of whole workouts. A further prune, or a wider gate,
+      // has to be added here on purpose.
       const allowed = {
         'append',
         'readAll',
@@ -733,6 +735,7 @@ void main() {
         'pruneWater',
         'pruneExerciseBatches',
         'pruneWaterTaps',
+        'pruneSettledSessions',
       };
 
       final sessionLayer =

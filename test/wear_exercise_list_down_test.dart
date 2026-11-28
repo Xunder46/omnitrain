@@ -291,6 +291,10 @@ class _GatedStore implements WatchSessionStore {
       _inner.pruneSensorSamples(sessionIds);
 
   @override
+  Future<List<String>> pruneSettledSessions({required int keepingNewest}) =>
+      _inner.pruneSettledSessions(keepingNewest: keepingNewest);
+
+  @override
   Future<List<String>> pruneBests({required String keepingRecordId}) =>
       _inner.pruneBests(keepingRecordId: keepingRecordId);
 

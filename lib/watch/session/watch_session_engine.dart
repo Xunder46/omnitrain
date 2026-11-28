@@ -11,8 +11,10 @@
 ///    an OS kill, or a reboot costs the user nothing (S-001, S-002).
 /// 2. **The watch never edits or deletes.** The engine appends new rows; it
 ///    cannot rewrite one. Position and timer state advance by appending, and
-///    data is dropped only through [pruneConfirmed], which is gated on the
-///    phone's receipt (S-004, S-005, S-006).
+///    data is dropped only through [pruneConfirmed], [pruneSettledSessions] and
+///    [pruneSettledSensorSamples], which are gated on the phone's receipt —
+///    the readings prune's 14-day retention of readings the phone never took
+///    excepted (plan 338, D-33803) (S-004, S-005, S-006).
 ///
 /// Messages are built from persisted rows, not from transient state, which is
 /// why a replay after a crash re-sends the same events — the identifiers the
@@ -140,6 +142,16 @@ class WatchSessionEngine {
   /// the two devices' clocks; 10 s is far above their drift (D-31702).
   static const int kPositionEchoWindowMs = 10000;
   static const int _positionMovesKept = 8;
+
+  /// The newest settled workouts the wrist keeps; older ones are retired at
+  /// launch (plan 338, Apple plan 207).
+  static const int settledSessionsKept = 20;
+
+  /// How long an ended session the phone has not taken keeps its raw readings
+  /// (plan 338, Apple D-15602): long enough for a phone that was off or out of
+  /// range to come back, short enough that a wrist whose phone never comes does
+  /// not carry every workout forever.
+  static const Duration _unacknowledgedReadingsRetention = Duration(days: 14);
 
   /// Slots the wrist moved away from, newest last, for [_positionMovesSession]
   /// only (D-31703): in memory, forgotten on relaunch.
@@ -2481,12 +2493,24 @@ class WatchSessionEngine {
   /// session still running, or one with an entry still awaiting a receipt, keeps
   /// its log — which is what makes the live readout and the settled distance
   /// survive a kill.
+  ///
+  /// A session the wrist created is held one step longer: until its
+  /// `session_end` is acknowledged (Apple D-129), because the summaries are
+  /// computed from these readings. The phone never coming is the one case that
+  /// would hold them forever, so time ends it (plan 338, D-15602): an ended
+  /// session keeps its readings for 14 days after its newest row and releases
+  /// them after that, acknowledged or not.
   Future<List<String>> pruneSettledSensorSamples() async {
+    final now = _clock();
+    final awaiting = _awaitsReceipt;
     final settled = [
       for (final session in _newestSessionRows().values)
         if (session.status != WatchSessionStatus.active &&
-            !_awaitsReceipt.contains(session.sessionId) &&
-            _sensorSamples.any((row) => row.sessionId == session.sessionId))
+            _sensorSamples.any((row) => row.sessionId == session.sessionId) &&
+            ((!awaiting.contains(session.sessionId) &&
+                    _isEndAcknowledgedWhereOwed(session.sessionId)) ||
+                now.difference(session.recordedAt) >=
+                    _unacknowledgedReadingsRetention))
           session.sessionId,
     ];
     if (settled.isEmpty) return const [];
@@ -2495,6 +2519,23 @@ class WatchSessionEngine {
     final dropped = pruned.toSet();
     _sensorSamples.removeWhere((row) => dropped.contains(row.recordId));
     return pruned;
+  }
+
+  /// Retires every settled workout beyond the newest [settledSessionsKept]
+  /// (plan 338, Apple plan 207). Meant to run at launch BEFORE [restore], so the
+  /// engine never holds rows the store no longer has; the store decides from its
+  /// own rows and writes nothing when there is nothing to retire.
+  Future<List<String>> pruneSettledSessions() =>
+      _store.pruneSettledSessions(keepingNewest: settledSessionsKept);
+
+  /// Whether [sessionId]'s end is no longer owed: always for a session the phone
+  /// started, and for one the wrist created once its `end-<sessionId>` is
+  /// acknowledged (Apple `isEndAcknowledgedWhereOwed`).
+  bool _isEndAcknowledgedWhereOwed(String sessionId) {
+    if (_creationRow(sessionId)?.source != 'watch') return true;
+    return _acknowledgedIds.contains(
+      WatchSessionCapture.sessionEndId(sessionId),
+    );
   }
 
   /// The session ids with an observation the phone has not acknowledged. A
@@ -2624,7 +2665,12 @@ class WatchSessionEngine {
     final entryIds = [
       for (final id in payload['entryIds']! as List) id! as String,
     ];
-    return (await confirmObservations(entryIds)).isNotEmpty;
+    final acknowledged = (await confirmObservations(entryIds)).isNotEmpty;
+    // D-33802 (Apple D-15601): the receipt that clears a finished workout's last
+    // owed entry is what makes its readings safe to drop, so the release rides
+    // on the phone's own receipt instead of waiting for the next launch.
+    if (acknowledged) await pruneSettledSensorSamples();
+    return acknowledged;
   }
 
   WatchSessionRecord _requireSession() {

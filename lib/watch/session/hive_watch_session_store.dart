@@ -152,6 +152,52 @@ class HiveWatchSessionStore implements WatchSessionStore {
   }
 
   @override
+  Future<List<String>> pruneSettledSessions({required int keepingNewest}) async {
+    // The gate reads sessions, observations and confirmations only; the heavy
+    // sensor-sample box is decoded only when something is retiring.
+    final gate = [
+      ...await _rowsOfType(WatchSessionRecord.type),
+      ...await _rowsOfType(WatchObservationRecord.type),
+      ...await _rowsOfType(WatchConfirmationRecord.type),
+    ];
+    final retiring = retiredSessionIds(gate, keepingNewest: keepingNewest);
+    if (retiring.isEmpty) return const [];
+
+    final rows = [
+      ...gate,
+      ...await _rowsOfType(WatchTimerRecord.type),
+      ...await _rowsOfType(WatchRatingPromptRecord.type),
+      ...await _rowsOfType(WatchSensorSampleRecord.type),
+    ];
+    final dropped = retiredRows(rows, retiring: retiring);
+    if (dropped.isEmpty) return const [];
+
+    final byType = <String, List<String>>{};
+    for (final row in dropped) {
+      byType.putIfAbsent(row.recordType, () => []).add(row.recordId);
+    }
+    // The session boxes go LAST (review of plan 338): the retire rule reads
+    // session rows, so a crash between two boxes leaves a session the next
+    // launch still sees as settled and finishes retiring. Confirmations follow
+    // the observations they name, never precede them: a receipt deleted first
+    // would make a surviving observation read as unsynced.
+    for (final type in const [
+      WatchTimerRecord.type,
+      WatchRatingPromptRecord.type,
+      WatchSensorSampleRecord.type,
+      WatchObservationRecord.type,
+      WatchConfirmationRecord.type,
+      WatchSessionRecord.type,
+    ]) {
+      final ids = byType[type];
+      if (ids == null) continue;
+      final box = await _boxFor(type);
+      await box.deleteAll(ids);
+    }
+    return [for (final row in dropped) row.recordId];
+  }
+
+  @override
   Future<List<String>> pruneBests({required String keepingRecordId}) async {
     final box = await _boxFor(WatchBestsRecord.type);
     if (!box.containsKey(keepingRecordId)) return const [];
@@ -193,6 +239,15 @@ class HiveWatchSessionStore implements WatchSessionStore {
     ];
     if (dropped.isNotEmpty) await box.deleteAll(dropped);
     return dropped;
+  }
+
+  /// Every stored row of one record type, decoded.
+  Future<List<WatchRecord>> _rowsOfType(String recordType) async {
+    final box = await _boxFor(recordType);
+    return [
+      for (final encoded in box.values)
+        WatchRecord.fromJson(asJsonObject(jsonDecode(encoded))),
+    ];
   }
 
   /// Every row the store holds, in append order. Rows written in the same

@@ -11,7 +11,9 @@
 /// wrist applied. [WatchSessionStore.pruneWater] does the same for the day's
 /// water frames. [WatchSessionStore.pruneExerciseBatches] drops the
 /// exercise-list batches of every catalog version but the one the wrist
-/// activated (plan 312).
+/// activated (plan 312). [WatchSessionStore.pruneSettledSessions] retires every
+/// settled workout beyond the newest N whose entries the phone has recorded in
+/// full (plan 338).
 ///
 /// `test/watch_session_engine_test.dart` (S-004) fails the build if a mutating
 /// method is added to this contract or if the engine reaches for a store method
@@ -125,6 +127,16 @@ abstract class WatchSessionStore {
   /// reading it has taken, which is what makes the live readout kill-safe.
   Future<List<String>> pruneSensorSamples(Iterable<String> sessionIds);
 
+  /// Retires every settled workout beyond the newest [keepingNewest], returning
+  /// the record ids that were dropped (plan 338, Apple plan 207).
+  ///
+  /// The gate is the rows, never the clock: a session retires when its newest
+  /// row is terminal, every entry the phone must receipt is acknowledged, and a
+  /// wrist-created session's end is acknowledged too (see [retiredSessionIds]).
+  /// An unsynced workout is kept for as long as it is unsynced. A prune that
+  /// finds nothing writes nothing.
+  Future<List<String>> pruneSettledSessions({required int keepingNewest});
+
   /// Drops every bests frame except [keepingRecordId], returning the record ids
   /// that were dropped (plan 288, D-28802). The gate is the newest frame: a
   /// frame the wrist has applied makes every older one dead weight. When
@@ -201,6 +213,137 @@ List<String> confirmedWaterTapIds(
     final loggedAt = raw is String ? DateTime.tryParse(raw) : null;
     if (loggedAt == null || !loggedAt.isBefore(loggedBefore)) continue;
     dropped.add(observation.recordId);
+  }
+  return dropped;
+}
+
+/// The observation kinds the phone must receipt before a session may retire;
+/// water taps and food quick-logs have their own cutoff and are not owed here
+/// (plan 96 D-43).
+const Set<String> _owedKinds = {
+  WatchObservationKind.set,
+  WatchObservationKind.timed,
+  WatchObservationKind.round,
+  WatchObservationKind.hold,
+  WatchObservationKind.rest,
+  WatchObservationKind.sessionEnd,
+  WatchObservationKind.effortRating,
+};
+
+/// The session ids a retire drops (plan 338, as Swift's `retiredSessionIds`):
+/// settled sessions whose every owed observation is synced, beyond the newest
+/// [keepingNewest]. One rule for both stores, so they cannot drift apart.
+///
+/// A session is settled when its newest session row is `completed` or
+/// `abandoned`. Every observation of it whose kind is owed must be synced (it
+/// carries a receipt, or a confirmation row names it). A session the wrist
+/// created (its lowest-sequence session row has `source == 'watch'`) is held
+/// one step longer: its `end-<sessionId>` observation must exist and be synced
+/// too. Survivors are ordered newest first by the newest session row's
+/// `sequence`.
+Set<String> retiredSessionIds(
+  Iterable<WatchRecord> rows, {
+  required int keepingNewest,
+}) {
+  final newest = <String, WatchSessionRecord>{};
+  final creation = <String, WatchSessionRecord>{};
+  final observations = <WatchObservationRecord>[];
+  final confirmations = <WatchConfirmationRecord>[];
+  for (final row in rows) {
+    switch (row) {
+      case final WatchSessionRecord session:
+        final latest = newest[session.sessionId];
+        if (latest == null || session.sequence > latest.sequence) {
+          newest[session.sessionId] = session;
+        }
+        final first = creation[session.sessionId];
+        if (first == null || session.sequence < first.sequence) {
+          creation[session.sessionId] = session;
+        }
+      case final WatchObservationRecord observation:
+        observations.add(observation);
+      case final WatchConfirmationRecord confirmation:
+        confirmations.add(confirmation);
+      default:
+        break;
+    }
+  }
+
+  final synced = {
+    for (final observation in applyConfirmations(observations, confirmations))
+      if (observation.confirmedAt != null) observation.recordId,
+  };
+  final owed = <String, List<WatchObservationRecord>>{};
+  for (final observation in observations) {
+    if (_owedKinds.contains(observation.kind)) {
+      owed.putIfAbsent(observation.sessionId, () => []).add(observation);
+    }
+  }
+
+  final candidates = <({String id, int sequence})>[];
+  for (final entry in newest.entries) {
+    final session = entry.value;
+    if (session.status != WatchSessionStatus.completed &&
+        session.status != WatchSessionStatus.abandoned) {
+      continue;
+    }
+    final unsynced = (owed[entry.key] ?? const []).any(
+      (observation) => !synced.contains(observation.recordId),
+    );
+    if (unsynced) continue;
+    if (creation[entry.key]?.source == 'watch') {
+      final endId = WatchSessionCapture.sessionEndId(entry.key);
+      final ended = observations.any((row) => row.recordId == endId);
+      if (!ended || !synced.contains(endId)) continue;
+    }
+    candidates.add((id: entry.key, sequence: session.sequence));
+  }
+
+  candidates.sort((a, b) => b.sequence.compareTo(a.sequence));
+  return {
+    for (final candidate in candidates.skip(keepingNewest)) candidate.id,
+  };
+}
+
+/// The rows a retire drops for the [retiring] sessions (plan 338, as Swift's
+/// `retiredRecordIds`): every session, timer, rating-prompt and sensor-sample
+/// row of them, every observation row of them except water taps and nutrition
+/// quick-logs (they have their own cutoff and the water and food counts read
+/// them), and every confirmation whose ids are all among the dropped
+/// observations. A confirmation that also names a kept observation stays whole.
+/// Nothing else is touched.
+List<WatchRecord> retiredRows(
+  Iterable<WatchRecord> rows, {
+  required Set<String> retiring,
+}) {
+  if (retiring.isEmpty) return const [];
+  final dropped = <WatchRecord>[];
+  final droppedObservations = <String>{};
+  for (final row in rows) {
+    switch (row) {
+      case final WatchObservationRecord observation:
+        if (!retiring.contains(observation.sessionId) ||
+            observation.kind == WatchObservationKind.waterGlass ||
+            observation.kind == WatchObservationKind.nutritionQuickLog) {
+          continue;
+        }
+        dropped.add(observation);
+        droppedObservations.add(observation.recordId);
+      case WatchSessionRecord() ||
+          WatchTimerRecord() ||
+          WatchRatingPromptRecord() ||
+          WatchSensorSampleRecord():
+        if (retiring.contains(row.sessionId)) dropped.add(row);
+      default:
+        break;
+    }
+  }
+  for (final row in rows) {
+    if (row is! WatchConfirmationRecord) continue;
+    if (row.observationIds.isNotEmpty &&
+        row.observationIds.every(droppedObservations.contains)) {
+      dropped.add(row);
+    }
   }
   return dropped;
 }

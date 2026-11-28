@@ -299,7 +299,13 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   Future<void> _boot() async {
     try {
       await widget.sensors?.recoverInProgress();
+      // Plan 338 (Apple plan 207): a workout that is over and fully synced,
+      // beyond the newest 20, leaves the store before the engine reads it.
+      await _pruneAtLaunch(widget.engine.pruneSettledSessions);
       await widget.engine.restore();
+      // The launch prune of raw readings the phone has taken in full (Apple
+      // D-15601); the receipt handler does the same as receipts arrive.
+      await _pruneAtLaunch(widget.engine.pruneSettledSensorSamples);
       await widget.paths.restore();
       await widget.nutrition.restore();
       await widget.preferences?.restore();
@@ -324,6 +330,16 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     widget.paths.phoneReachable = widget.transport.isPhoneReachable;
     setState(() {});
     await _catchUp();
+  }
+
+  /// One launch prune; a failed one is logged and never keeps the wrist from
+  /// opening (plan 338).
+  Future<void> _pruneAtLaunch(Future<List<String>> Function() prune) async {
+    try {
+      await prune();
+    } on Object catch (error, stack) {
+      debugPrint('OmniTrain wrist prune failed: $error\n$stack');
+    }
   }
 
   Future<void> _onFrame(Map<String, Object?> frame) async {

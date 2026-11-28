@@ -140,6 +140,16 @@ class InMemoryWatchSessionStore implements WatchSessionStore {
   }
 
   @override
+  Future<List<String>> pruneSettledSessions({required int keepingNewest}) async {
+    final retiring = retiredSessionIds(_rows, keepingNewest: keepingNewest);
+    final dropped = retiredRows(_rows, retiring: retiring);
+    if (dropped.isEmpty) return const [];
+    final drop = Set<WatchRecord>.identity()..addAll(dropped);
+    _rows.removeWhere(drop.contains);
+    return [for (final row in dropped) row.recordId];
+  }
+
+  @override
   Future<List<String>> pruneBests({required String keepingRecordId}) async {
     final held = _rows.any(
       (row) => row is WatchBestsRecord && row.recordId == keepingRecordId,
