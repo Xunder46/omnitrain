@@ -32,6 +32,8 @@
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <!-- Calories of a workout a watch measured (plan 307): written with the workout. -->
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+    <!-- Distance of a workout a Wear watch measured (plan 332): written with the workout. -->
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
     <!--
       The GPS route of a run a Wear watch recorded (plan 329): written onto the
       workout. The route is attached by reading the workout back, which needs

@@ -200,11 +200,14 @@ class HealthPluginPlatformService
   Future<bool> requestWritePermission() async {
     await _invokeEffort('requestAuthorization');
     // Health Connect inserts the exercise session and its calories in one call
-    // (plan 307 D-30705), so the calories permission is asked with the
-    // workout's; iOS has no such type here.
+    // (plan 307 D-30705), so the calories and distance permissions are asked
+    // with the workout's; iOS has no such type here.
     final granted = await _requestPermission([
       HealthDataType.WORKOUT,
       if (!_isIOS) HealthDataType.TOTAL_CALORIES_BURNED,
+      // The measured distance of a Wear run (plan 332 D-33203), written in the
+      // same Health Connect call as the session and its calories.
+      if (!_isIOS) HealthDataType.DISTANCE_DELTA,
     ], write: true);
     // The route of a Wear run (plan 329 D-32902): a second, Android-only request
     // after the workout write was granted. Its answer never decides the toggle.
@@ -288,13 +291,20 @@ class HealthPluginPlatformService
     final kcal = energy == null || !energy.isFinite || energy <= 0
         ? null
         : energy.round();
-    // Health Connect writes the session and its calories in one all-or-nothing
-    // call, so a missing calories permission fails the whole write; the
-    // workout is then written without them (plan 307 D-30705).
-    if (kcal != null && kcal > 0) {
-      if (await _writeWorkoutOnce(workout, kcal)) return true;
+    final metres = workout.distanceMeters;
+    // Whole metres, Android only: iOS reads the Apple watch's own workout.
+    final distance =
+        _isIOS || metres == null || !metres.isFinite || metres < 0.5
+        ? null
+        : metres.round();
+    // Health Connect writes the session, its calories and its distance in one
+    // all-or-nothing call, so a missing calories or distance permission fails
+    // the whole write; the workout is then written without them (plan 307
+    // D-30705, widened by plan 332 D-33201).
+    if ((kcal != null && kcal > 0) || distance != null) {
+      if (await _writeWorkoutOnce(workout, kcal, distance)) return true;
     }
-    return _writeWorkoutOnce(workout, null);
+    return _writeWorkoutOnce(workout, null, null);
   }
 
   /// The wrist's own type on Android when the draft names one the table maps
@@ -308,13 +318,18 @@ class HealthPluginPlatformService
     return pluginActivityTypeFor(workout.activityKind, isIOS: Platform.isIOS);
   }
 
-  Future<bool> _writeWorkoutOnce(HealthWorkoutDraft workout, int? kcal) async {
+  Future<bool> _writeWorkoutOnce(
+    HealthWorkoutDraft workout,
+    int? kcal,
+    int? distance,
+  ) async {
     try {
       return await _health.writeWorkoutData(
         activityType: _activityTypeOf(workout),
         start: workout.start,
         end: workout.end,
         totalEnergyBurned: kcal,
+        totalDistance: distance,
         title: workout.title,
       );
     } catch (e) {

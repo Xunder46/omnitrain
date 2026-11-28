@@ -490,14 +490,18 @@ void main() {
       final end = source.indexOf('Future<bool> _writeWorkoutOnce(');
       final body = source.substring(start, end);
 
+      // Plan 332 widened the retry: the first write carries the calories and
+      // the measured distance, the second neither.
       expect(
         body,
-        contains('if (await _writeWorkoutOnce(workout, kcal)) return true;'),
+        contains(
+          'if (await _writeWorkoutOnce(workout, kcal, distance)) return true;',
+        ),
       );
-      expect(body, contains('return _writeWorkoutOnce(workout, null);'));
+      expect(body, contains('return _writeWorkoutOnce(workout, null, null);'));
       expect(
-        body.indexOf('_writeWorkoutOnce(workout, kcal)'),
-        lessThan(body.indexOf('_writeWorkoutOnce(workout, null)')),
+        body.indexOf('_writeWorkoutOnce(workout, kcal, distance)'),
+        lessThan(body.indexOf('_writeWorkoutOnce(workout, null, null)')),
       );
     });
 
@@ -560,8 +564,12 @@ void main() {
             .where((c) => c.method == 'requestAuthorization')
             .toList();
         final args = Map<Object?, Object?>.from(asks.first.arguments as Map);
-        expect(args['types'], ['WORKOUT', 'TOTAL_CALORIES_BURNED']);
-        expect(args['permissions'], [1, 1], reason: 'WRITE for each type');
+        expect(args['types'], [
+          'WORKOUT',
+          'TOTAL_CALORIES_BURNED',
+          'DISTANCE_DELTA',
+        ]);
+        expect(args['permissions'], [1, 1, 1], reason: 'WRITE for each type');
         expect(asks, hasLength(2), reason: 'the second is the route request');
       },
     );

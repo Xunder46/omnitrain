@@ -23,6 +23,11 @@ class HealthWorkoutDraft {
   /// (plan 307). Null when nothing was measured: an estimate is never written.
   final double? energyKcal;
 
+  /// The distance the wrist measured by GPS, in metres (plan 332). Null when
+  /// nothing was measured: a distance typed by hand or estimated is never
+  /// written as if it had been measured.
+  final double? distanceMeters;
+
   /// The Health Connect exercise name the wrist's own rule gives this session
   /// (`exercise_type_running`), set only for a session a Wear wrist ran (plan
   /// 308). The Android gateway prefers it to the coarse [activityKind]; any
@@ -35,6 +40,7 @@ class HealthWorkoutDraft {
     required this.end,
     this.title,
     this.energyKcal,
+    this.distanceMeters,
     this.activityTypeName,
   });
 }

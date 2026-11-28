@@ -32,6 +32,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../constants/health_constants.dart';
+import '../constants/metric_ids.dart';
 import '../constants/profile_measurements.dart';
 import '../../watch/sensors/watch_platform_workout.dart';
 import '../utils/watch_reference_sync.dart';
@@ -104,6 +105,10 @@ class HealthSyncService {
       if (await _ledgerContains(session.id)) return;
 
       final energyKcal = await _measuredEnergyKcal(session.id);
+      final distanceMeters = await _measuredDistanceMeters(
+        session,
+        wristRan: wristRan,
+      );
       final written = await _platform.writeWorkout(
         HealthWorkoutDraft(
           activityKind: await _activityKindOf(session),
@@ -111,6 +116,7 @@ class HealthSyncService {
           end: DateTime.fromMillisecondsSinceEpoch(endedAtMs),
           title: session.title,
           energyKcal: energyKcal,
+          distanceMeters: distanceMeters,
           activityTypeName: await _wristTypeNameOf(session, wristRan: wristRan),
         ),
       );
@@ -282,6 +288,41 @@ class HealthSyncService {
     }
   }
 
+  /// The distance a wrist measured by GPS for [session], in whole metres, or
+  /// null for none (plan 332 D-33202): the sum of the distance rows of its
+  /// efforts whose source is `gps`, only for a session a wrist ran. A distance
+  /// typed on the phone (`entered`) or estimated is never written as measured.
+  Future<double?> _measuredDistanceMeters(
+    TrainingSession session, {
+    bool wristRan = false,
+  }) async {
+    try {
+      if (!await _wasRanOnWrist(session.id, wristRan: wristRan)) return null;
+      final segments =
+          (await _repository.getSegmentsBySession())[session.id] ?? const [];
+      final effortsBySegment = await _repository.getEffortsBySegment();
+      final observations = await _repository.getObservationsByEffort();
+      var total = 0.0;
+      for (final segment in segments) {
+        for (final effort in effortsBySegment[segment.id] ?? const []) {
+          for (final row in observations[effort.id] ?? const []) {
+            if (row.metricId != MetricIds.distance ||
+                row.valueSource != EffortObservation.sourceGps) {
+              continue;
+            }
+            final metres = row.valueReal;
+            if (metres != null && metres.isFinite && metres > 0) {
+              total += metres;
+            }
+          }
+        }
+      }
+      return total > 0 ? total.roundToDouble() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// The delete-then-write at the heart of [rewriteWorkout], with the energy
   /// the session now carries (D-15404: a write that fails writes the previous
   /// span back).
@@ -293,6 +334,7 @@ class HealthSyncService {
     final endedAtMs = session.endedAtMs;
     if (endedAtMs == null) return;
     energyKcal ??= await _measuredEnergyKcal(session.id);
+    final distanceMeters = await _measuredDistanceMeters(session);
     try {
       if (!await _ledgerContains(session.id)) return;
 
@@ -329,6 +371,7 @@ class HealthSyncService {
             end: end,
             title: session.title,
             energyKcal: energyKcal,
+            distanceMeters: distanceMeters,
             activityTypeName: typeName,
           ),
         );
@@ -393,6 +436,16 @@ class HealthSyncService {
     }
   }
 
+  /// Whether a wrist ran [sessionId]: the caller says so, this run was told so
+  /// earlier, or the phone holds a watch-origin inbox row for it (the later
+  /// paths after a restart).
+  Future<bool> _wasRanOnWrist(String sessionId, {bool wristRan = false}) async {
+    if (wristRan || _wristRan.contains(sessionId)) return true;
+    return (await _repository.getWatchInboxEntriesForSession(
+      sessionId,
+    )).any((row) => row.origin == WatchInboxEntry.originWatch);
+  }
+
   /// The Health Connect exercise name the wrist's own rule gives a session a
   /// wrist ran, or null for a session it did not run (plan 308 D-30804).
   ///
@@ -408,13 +461,7 @@ class HealthSyncService {
     bool wristRan = false,
   }) async {
     try {
-      var ran = wristRan || _wristRan.contains(session.id);
-      if (!ran) {
-        ran = (await _repository.getWatchInboxEntriesForSession(
-          session.id,
-        )).any((row) => row.origin == WatchInboxEntry.originWatch);
-      }
-      if (!ran) return null;
+      if (!await _wasRanOnWrist(session.id, wristRan: wristRan)) return null;
 
       // Both repositories return a session's segments and a segment's efforts in
       // the session's own order, which is the order the wrist's rule reads.

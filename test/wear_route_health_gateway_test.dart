@@ -372,8 +372,12 @@ void main() {
         final asks = methodCalls('requestAuthorization');
         expect(asks, hasLength(2));
         final first = Map<Object?, Object?>.from(asks[0].arguments as Map);
-        expect(first['types'], ['WORKOUT', 'TOTAL_CALORIES_BURNED']);
-        expect(first['permissions'], [1, 1]);
+        expect(first['types'], [
+          'WORKOUT',
+          'TOTAL_CALORIES_BURNED',
+          'DISTANCE_DELTA',
+        ]);
+        expect(first['permissions'], [1, 1, 1]);
         final second = Map<Object?, Object?>.from(asks[1].arguments as Map);
         expect(second['types'], ['WORKOUT_ROUTE']);
         expect(second['permissions'], [2], reason: 'READ_WRITE');
