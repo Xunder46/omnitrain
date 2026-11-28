@@ -1,6 +1,6 @@
 # Plan 334 — A Wear run measures distance with Apple's filter: the tracker moves into Dart as a port of `WatchDistanceTracker` and the watch app sends raw fixes (parity sweep 2, gap D)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Kotlin edit by the lead (the Mac has no Android SDK); everything else is Dart and testable here.
+Status: built, reviewed and committed 2026-11-28; owner check 50 (a real outdoor walk) and an Android build of the Kotlin change (no SDK on the Mac) are open. Seeded 2026-11-27. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Kotlin edit by the lead (the Mac has no Android SDK); everything else is Dart and testable here.
 
 ## What the sweep found
 
@@ -62,13 +62,17 @@ Stale-term sweep (`grep -rIn "15 m/s\|50 m accuracy\|MAX_ACCURACY\|DistanceTrack
 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
-| `docs/wear_os_app_parity_checks.md` | ADDED | - | 50. (owner) on a real Wear watch with GPS: a 10-minute walk | S-33401 (owner check) |
+| `docs/wear_os_app_parity_checks.md` | ADDED | - | 50. (owner) on a real Wear watch with GPS: a 10-minute outdoor walk | S-33401 (owner check) |
+| `docs/wear_os_app_sensors.md` | MODIFIED | `omnitrain/wear_sensors/location` (cumulative metres) | `omnitrain/wear_sensors/location` (raw fixes | S-33407 |
+| `docs/wear_os_app_sensors.md` | MODIFIED | A fix with no accuracy or worse than 50 metres is ignored | the wrist measures the distance in Dart with Apple's rules | S-33401 |
+| `docs/wear_os_app_sensors.md` | MODIFIED | The location event from the watch app grew from one number (the cumulative | The location event from the watch app is a raw fix (plan 334) | S-33405 |
+| `docs/wear_os_app_verification.md` | ADDED | - | test/wear_distance_tracker_test.dart | S-33401 |
 
 ## Progress
 
-- [ ] P1 Dart tracker, recorder, tests
-- [ ] P1b Kotlin raw event, guards
-- [ ] P2 docs, review, full suite, commits
+- [x] P1 Dart tracker, recorder, tests (builder: production from exact text; lead: tests)
+- [x] P1b Kotlin raw event, guards (lead)
+- [x] P2 docs, review (APPROVE, 2 minors: one not reachable, one documented), full suite, commits
 - [ ] Owner check 50: a 10-minute outdoor walk reads the same distance as an Apple watch walking beside it, within noise; standing still adds nothing
 
 ## Assumption Log
@@ -77,3 +81,4 @@ Stale-term sweep (`grep -rIn "15 m/s\|50 m accuracy\|MAX_ACCURACY\|DistanceTrack
 - A-2: The first-fix rule differs in detail (Kotlin started the total at 0 on the first good fix; Swift sets the reference and returns nothing): the Dart port follows Swift; the total stays 0 until a step is added, the same to the user.
 - A-3: Apple's tracker is the spec by decision (owner: match Apple); if a Wear device's GPS cadence makes the 2 m floor drop real walking, the floor is a one-line constant to revisit after owner check 50.
 - A-4: S-33401..S-33408 and D-33401..D-33404 are unused (grep 2026-11-27).
+- A-5 (review, 2026-11-28): the distance and pace lines now appear from the first accepted step (the old Kotlin stored 0.0 at the first fix); documented in `docs/wear_os_app_sensors.md`. The haversine needs no clamp before `asin`: the one pair found with `h` above 1 (41.62, 72.71 to -41.62, -107.29) still takes `sqrt` to exactly 1.0 in a double, so no NaN can reach the total.

@@ -299,6 +299,14 @@
   running), the roomy 800 dp layout, and the menu's Finish logging a running
   effort first (S-33021..S-33028; the shell arm of S-33027 is in
   `test/wear_menu_screen_test.dart`).
+- `test/wear_distance_tracker_test.dart` — the wrist's distance tracker (plan
+  334), a port of Apple's `WatchDistanceTrackerTests`: the first fix is only an
+  origin and steps add up, a fix worse than 30 m, with a negative or a
+  non-finite value, never adds, a fix not after the last one is ignored, a step
+  above 20 m/s adds nothing and leaves the reference where it was, a still
+  wrist's drift is under the floor and a slow creep over it, and the floor is
+  the larger of 2 m and half the fix's accuracy (S-33401..S-33403). The recorder
+  half is in `test/wear_route_recording_test.dart` (S-33404..S-33407).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

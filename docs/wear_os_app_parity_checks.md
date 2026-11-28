@@ -10,6 +10,8 @@ Checks 44 to 46 run on the plan 330b screen (the Start/Log button, the readout a
 
 46. (owner) on a real Wear watch: a period. Open a sports period on the wrist: it shows its length and counts down after Start. One tap at zero; Log saves the period and returns to Start, and the next period needs Start again. The header names the next one (`Period 2`).
 
+50. (owner) on a real Wear watch with GPS: a 10-minute outdoor walk beside an Apple watch reads the same distance within GPS noise, and standing still adds nothing (the filter is Apple's: `test/wear_distance_tracker_test.dart`; the real fixes are the part no test can show, and the Kotlin raw event needs an Android build on a machine with the SDK).
+
 59. (owner) on a real Wear watch and an Android phone: the route stays in Health Connect. After a run with a route, switch the phone offline or close OmniTrain: the route is still in Health Connect in an app that reads routes, and in OmniTrain nothing shows it. Nothing in OmniTrain keeps a copy of the route any more — the copy is deleted once Health Connect has it (`test/wear_route_copy_dropped_test.dart`: `S-34101 a stored route attached at completion leaves no copy`); the only case that loses a map is a rewrite after the route was attached (the session's end later moving, or new measured energy arriving), which writes the workout without one (`test/wear_route_health_sync_test.dart`, group `S-32905 the rewrite paths after the route copy is dropped (plan 341)`: `a moved end deletes and writes, with no second attach`).
 
 > **Doc freshness** — Derived from the parity sweep's findings (`.work/2026-11-27-parity-sweep/findings.md`) on 2026-11-27. If a claim here disagrees with the source, the source wins.
