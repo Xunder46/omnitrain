@@ -290,6 +290,15 @@
   `roundDurationSecs` or the 3:00 preset never below a second, Start naming
   its slot on the wire, the old dialled-window paths removed, and an expired
   period announced once (S-33001..S-33013).
+- `test/wear_work_clock_screen_test.dart` — the work clock's screen (plan 330b):
+  the button reads Start then Log on a run, a hold and a period and always Log
+  on a set, Start starts the stored clock with no haptic and Log saves the
+  window, the readout counts per second and reads `h:mm:ss` past an hour, the
+  value rows per kind, the period line and the hidden `left` line, readout,
+  button and header inside the view at 227 and 192 dp (before Start and
+  running), the roomy 800 dp layout, and the menu's Finish logging a running
+  effort first (S-33021..S-33028; the shell arm of S-33027 is in
+  `test/wear_menu_screen_test.dart`).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

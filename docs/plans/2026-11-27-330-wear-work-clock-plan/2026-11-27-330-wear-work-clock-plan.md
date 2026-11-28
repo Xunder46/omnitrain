@@ -1,6 +1,6 @@
 # Plan 330 — The Wear wrist runs timed, held and round efforts with a clock: one Start button that turns into Log (parity sweep 2, gap A; index plus 330a the state and 330b the screen)
 
-Status: 330a built, reviewed and committed 2026-11-27; 330b (the screen) not built. **Landing coupling:** until 330b lands the unchanged screen has only a `Log` button, so a timed, hold or round effort cannot be logged from the watch (the tap throws): 330a and 330b must be released together; sets are unaffected. Seeded 2026-11-27. Base commit: `55ca621f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Owner direction 2026-11-27: "everything else should match between the two platforms". This is a user-visible change of how a Wear watch is used for cardio, holds and periods; the owner confirms the words at acceptance, they are Apple's.
+Status: 330a and 330b built, reviewed and committed 2026-11-27/28 (the screen half landed on top of the state half: the Start/Log button, the readout, the period line, Finish logging a running effort first); owner checks 44-46 on a real watch open. Seeded 2026-11-27. Base commit: `55ca621f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Owner direction 2026-11-27: "everything else should match between the two platforms". This is a user-visible change of how a Wear watch is used for cardio, holds and periods; the owner confirms the words at acceptance, they are Apple's.
 
 ## What the sweep found
 
@@ -12,7 +12,7 @@ On a Wear watch, for a run, a ride, a plank or a period: before the effort the s
 
 ## Goal and acceptance
 
-Acceptance: S-33001..S-33013 (330a) and S-33021..S-33027 (330b) green and each guard red without its change; every existing Wear logging test either still passes or is rewritten to the Start-then-Log flow with the same assertion strength (listed per file in the evidence; never loosened); `flutter analyze` at most 174 issues, 0 errors; Docs delta applied; the phone's own `EffortDefaults`, the wire and the schema untouched. Not provable here: how it feels on a real watch (owner checks 44-46 on the new parity-checks page).
+Acceptance: S-33001..S-33013 (330a) and S-33021..S-33028 (330b) green and each guard red without its change; every existing Wear logging test either still passes or is rewritten to the Start-then-Log flow with the same assertion strength (listed per file in the evidence; never loosened); `flutter analyze` at most 174 issues, 0 errors; Docs delta applied; the phone's own `EffortDefaults`, the wire and the schema untouched. Not provable here: how it feels on a real watch (owner checks 44-46 on the new parity-checks page).
 
 ## Decision Ledger
 
@@ -57,7 +57,21 @@ Fixtures: the Dart wrist engine over `InMemoryWatchSessionStore` with the inject
 | S-33012 | the old path (a source guard) | `_windowPayload`'s dialled duration and `_startFollowOnTimer`'s round case are gone; `effort_defaults.dart` is unchanged | the dials remain |
 | S-33013 | a replay of Apple's pinned arms: an expired period announced once across rebuilt states (`testAnExpiredPeriodIsAnnouncedOnceAcrossRebuiltModels`) | the existing Dart haptic poll announces it once | it guards the haptic already built: passes before and after by design |
 
-Scenarios 330b (screen, `testWidgets` with explicit pumps, 227 and 192 dp round viewports as `test/wear_logging_layout_test.dart` does): S-33021 the button reads Start then Log on a timed, a hold and a round slot and always Log on a set; S-33022 tapping Start starts the stored clock and plays no haptic, tapping Log saves the window and returns to Start; S-33023 the readout shows `0:00` before Start (a period its length), counts up or down per second, and reads `h:mm:ss` past an hour; S-33024 the value rows are gone for timed and running round, a hold keeps Extra load, a set keeps its rows; S-33025 the period line and the hidden "N left" line; S-33026 both layouts keep readout, button and header inside the circle at 227 and 192 dp (no overflow, hit targets as the existing layout test pins); S-33027 the menu: Finish with a running clock logs it first, Finish without one finishes as today, the lock caption and pager lock still hold for a wrist-started clock. Each states the Apple test or screen line it ports and why it is red today (the screen never had them).
+### Scenarios 330b (screen; `testWidgets` with explicit pumps at 227 and 192 dp, and the default 800x600 for the roomy layout)
+
+Built in `test/wear_work_clock_screen_test.dart`; the existing screen tests that looked for `Log` on a timed or round slot were adapted with the same assertion strength (`wear_logging_layout_test`, `wear_logging_bezel_test`, `wear_sensor_notices_screen_test`, `wear_set_caption_screen_test`, `watch_logging_surfaces_test`), and `wear_menu_screen_test` gained the shell arm of S-33027.
+
+| ID | Fixture | Expect | Fails without the change because |
+|---|---|---|---|
+| S-33021 | a timed, a hold, a period and a set slot on the logging screen | the button reads Start then Log after a tap on the first three; a set always reads Log | the screen's button is the constant text Log |
+| S-33022 | a run: tap Start, 12:34 later tap Log; a recording haptics fake | the stored elapsed clock runs, no effort and no haptic after Start; one timed effort and a stopped clock after Log; the button is Start again | the button only logs, so Start never starts the clock |
+| S-33023 | a run, then a period with a 90 s slot length | 0:00 then 1:05 then 1:01:05 after an hour; the period reads 1:30 (readout and length row) then 1:10 after 20 s; a set shows no 0:00 | the screen draws no readout |
+| S-33024 | the four kinds, rows counted by their plus icons | a run has none; a hold keeps one; a period has its length row only before Start; a set keeps two | the screen draws every field the state hands it with no readout above them |
+| S-33025 | a period header before and after one logged period; a set with a phone round countdown | the header names Period 1 then Period 2; a running period has no left line; a set keeps its 1:00 left line | the header has no period line and always adds the countdown line |
+| S-33026 | each of the three kinds, before and running, at 227 and 192 dp | no exception; readout, button and name inside the view, readout above the button | the readout does not exist, so the layout was never measured with it |
+| S-33027 | the menu state over a run with its clock running; the shell with the Start tapped then End and Finish; a set; nothing logged | End logs the running effort first then completes; a set finishes with no extra effort; nothing to save still discards; a menu built without the surface never logs | the menu's Finish has no log-first step |
+| S-33028 | the default 800x600 layout | the readout sits between header and button, a period shows its own line under the name, the readout is in tabular figures | the roomy branch has no readout and no period line |
+
 
 Readers of the changed code (grep before each phase, list every file): the ten core files `test/watch_logging_surfaces_test.dart` (33), `watch_logging_timers_test.dart` (22), `watch_dialled_per_exercise_test.dart` (5), `watch_logging_stepping_test.dart` (17), `watch_logged_hold_stays_stopped_test.dart` (24), `wear_calories_test.dart` (41), `wear_heart_rate_per_effort_test.dart` (26), `wear_bodyweight_load_test.dart` (12), `wear_planned_set_values_test.dart` (17), `wear_alert_timing_log_state_test.dart` and `..._screen_test.dart` (6 each) and the peripheral timer, menu, pager and rest tests in the scout sheet (A, lists 1 and 2); `watch_metric_stepping.dart` (duration, round-duration and distance step cases stay for the shared stepping contract), `watch_timer_haptics.dart`, `watch_menu_state.dart`, `watch_pager_state.dart`. Grep `S-330`, `D-330`, `S-3302`, `S-3303` in `test`, `docs`, `watch`, `lib`, `packages`, `android`: empty on 2026-11-27.
 
@@ -83,6 +97,10 @@ Stale-term sweep (`grep -rIn "a timed slot its duration alone\|dialled duration\
 | `docs/wear_os_app_verification.md` | MODIFIED | a timed slot its duration alone | a timed slot no rows until its clock is distance-measured | S-33009 |
 | `docs/state_management/watch_surface_wrist_logging.md` | ADDED | - | The work clock on the Wear wrist (plan 330) | S-33001 |
 | `docs/wear_os_app_parity_checks.md` | ADDED | - | 44. (owner) on a real Wear watch: a run | S-33001 (owner check) |
+| `docs/state_management/watch_surface_wrist_logging.md` | MODIFIED | The screen half of the plan | The screen half of the work clock (plan 330b, | S-33021 |
+| `docs/wear_os_app_parity_checks.md` | MODIFIED | The next three checks need the plan 330b screen, which is not built yet | Checks 44 to 46 run on the plan 330b screen | S-33021 (owner check) |
+| `docs/wear_os_app_verification.md` | ADDED | - | test/wear_work_clock_screen_test.dart | S-33026 |
+| `docs/wear_os_app.md` | MODIFIED | `Log` is 40 dp tall (the large look: 56) and the | the one button (`Start`, then `Log`) is 40 dp tall (large: 56) and the | S-33026 |
 
 A new page `docs/wear_os_app_parity_checks.md` carries owner checks 44 onwards for the whole parity series (this plan: 44 a run, 45 a plank, 46 a period); it is indexed in `docs/README.md` and `docs/wear_os_app.md` gets ONE pointer line under 150 bytes (52,223 of 52,428 bytes today: the keeper reports the byte size).
 
@@ -91,8 +109,8 @@ A new page `docs/wear_os_app_parity_checks.md` carries owner checks 44 onwards f
 - [x] 330a P1 state and engine
 - [x] 330a P2 ported tests
 - [x] 330a P3-P5 existing tests adapted
-- [ ] 330b P1 screen, menu, shell; P2 screen tests
-- [ ] P3 docs, review, full suite, commits
+- [x] 330b P1 screen, menu, shell; P2 screen tests (lead wrote the new test file and adapted the five existing ones)
+- [x] P3 docs, review, full suite, commits (330b review: APPROVE, 3 minors fixed)
 - [ ] Owner checks 44-46
 
 ## Assumption Log

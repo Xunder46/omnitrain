@@ -170,9 +170,21 @@ and period twins, and the source guard
 `S-33012: the dialled window and the round follow-on are removed`). The wire,
 the engine rules and the phone's `EffortDefaults` are unchanged by the plan.
 
-The screen half of the plan — the Start/Log button, the readout, the period
-line, and the menu's Finish logging a running effort — is plan 330b, not built
-yet: until it lands the screen still draws the old controls.
+The screen half of the work clock (plan 330b, `WatchLoggingScreen`) draws it.
+One button reads `Start` until the clock runs and then `Log`; Start is silent
+(no haptic: a haptic is kept for a countdown's end) and a set keeps `Log`. A
+large tabular-figure readout (`m:ss`, `h:mm:ss` past an hour) replaces the
+value rows of a run, a hold and a running period: a hold keeps its Extra load
+row, a period shows its length row only before Start, and a run has no row. The
+header names the next period (`Period 2`; on a round watch it leads the one
+merged status line, on a roomy screen it has its own line), and the small
+`left` line goes while the readout is up (a set still shows it for a countdown
+running from another exercise). The menu's Finish logs a running effort first
+and then finishes (`WatchMenuState.hasRunningEffort`, which the shell feeds
+from the logging state), so `finish()` never takes its discard path while a
+clock runs (the Discard Session row still abandons, as before).
+Tests: `test/wear_work_clock_screen_test.dart` (`S-33021` to `S-33028`) and
+`S-33027` in `test/wear_menu_screen_test.dart` for the shell arm.
 
 **A timed effort shows a Distance tile only while GPS measures it (plan 93).**
 On an exercise with the distance capability, `WatchLoggingState.fields` holds a

@@ -2,7 +2,7 @@
 
 **Scope.** The checks a person with a real Wear OS watch makes for the plans that bring the Wear wrist level with the Apple Watch (parity sweep 2, 2026-11-27). They continue the numbered list in [The Wear OS App](wear_os_app.md) (checks 1 to 43). Each plan adds its own checks here when it lands, starting at 44; none is claimed as run until a person has run it on a watch. What the package tests can show without a watch is listed in [how the wrist is verified without a watch](wear_os_app_verification.md).
 
-The next three checks need the plan 330b screen, which is not built yet: until it lands the wrist still draws the old controls and none of them can be run.
+Checks 44 to 46 run on the plan 330b screen (the Start/Log button, the readout and the period line); the package tests cover its layout at 227 and 192 dp, and what they cannot show is how it feels on a real watch.
 
 44. (owner) on a real Wear watch: a run. Open a cardio exercise on the wrist: the screen shows 0:00 and a Start button. Start begins the clock; Log saves the time since Start. A distance appears only outdoors with GPS; indoors there is none. Start while a rest is running ends the rest.
 

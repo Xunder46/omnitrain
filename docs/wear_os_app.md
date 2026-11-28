@@ -259,7 +259,7 @@ the value rows are tighter — smaller numerals, step buttons 36 dp, and
 the unit joins its label on one line (`Load · kg`,
 `S-28208 a compact row joins its label and unit`); the countdown line
 and the sensor line share one line (`S-28204 the worst compact header
-fits 192x160`); `Log` is 40 dp tall (the large look: 56) and the
+fits 192x160`); the one button (`Start`, then `Log`) is 40 dp tall (large: 56) and the
 shell's `Menu` button 32 dp (the large look: at least 48), with 2 dp
 between them (`S-28202 <kind> at <size> dp: Log and Menu are on
 screen`, run for all four effort kinds at 227 and 192 dp); if a

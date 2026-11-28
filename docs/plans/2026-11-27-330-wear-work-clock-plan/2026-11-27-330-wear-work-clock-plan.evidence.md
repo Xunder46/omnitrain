@@ -41,3 +41,14 @@ CHANGES REQUESTED: 2 Major, 2 Minor. All four handled:
 ## Owner-side
 
 Parity checks 44-46 and 59 (`docs/wear_os_app_parity_checks.md`) need a real watch.
+
+# 330b evidence (the screen)
+
+Observed 2026-11-28 on the Mac.
+
+- **Production:** `watch_logging_screen.dart` (button text from `primaryTitle`, silent Start, readout in both layouts, period line, hidden `left` line), `watch_menu_state.dart` (`logging`, `hasRunningEffort`, log-first in `finish()`), `wear_app.dart` (hands the logging state to the menu). Built by `crew-builder-watch` from exact text (4 min 38 s); it removed the unneeded `dart:ui` import (the analyzer flagged it).
+- **Tests:** new `test/wear_work_clock_screen_test.dart` (39 tests, S-33021..S-33028, written by the lead) plus the shell arm S-33027 in `test/wear_menu_screen_test.dart`. Five existing screen tests (19 cases) that looked for `Log` on a timed or round slot were adapted with the same assertion strength: the layout test's worst-header pair now runs the started period with no rows (S-28204) and the not-started period with its one row (S-28204b).
+- **Full suite** (before the last three small tests): +10123 ~4, all passed; analyze 174 (baseline), 0 errors. The new screen file alone afterwards: +39 passed.
+- **Mutation pass (lead):** 16 mutants over the screen, menu state and shell. 13 killed first time; B07 (roomy period line), B08 (roomy readout) and B14 (tabular figures) survived and were killed by the S-33028 tests; B15 (log after the rating) and B16 (readout label) were added after the review and killed by new arms. None survive.
+- **Review:** `...plan.review-b.md`: APPROVE, 0 blockers, 0 majors, 3 minors (an ambiguous Discard sentence in the doc, an untested readout label, an untested rating-plus-running-clock Finish): all three fixed.
+- **Not proven here:** how it feels on a real watch (owner checks 44-46, `docs/wear_os_app_parity_checks.md`).
