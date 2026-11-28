@@ -160,6 +160,22 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     _refresh();
   }
 
+  /// The one big button (plan 330, D-33006): Start for timed work whose clock
+  /// has not begun, otherwise Log. Starting is silent: the clock is the
+  /// feedback, and a haptic is reserved for a countdown's end.
+  Future<void> _primary() async {
+    if (widget.state.isAwaitingStart) {
+      await widget.state.startWork();
+      _refresh();
+      return;
+    }
+    await _log();
+  }
+
+  /// The big readout's text, or null for a set and when there is no exercise.
+  String? get _readout =>
+      widget.state.canLog ? widget.state.workReadout : null;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -190,6 +206,8 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
                         : Column(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
+                              if (_readout case final readout?)
+                                _readoutText(context, readout, compact: false),
                               for (final field in widget.state.fields)
                                 _row(context, field, compact: false),
                             ],
@@ -225,10 +243,38 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_readout case final readout?)
+                _readoutText(context, readout, compact: true),
               for (final field in widget.state.fields)
                 _row(context, field, compact: true),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The work clock's readout (plan 330, D-33006): one large tabular-figure
+  /// line that replaces the value rows of a run, a hold and a period. Derived
+  /// from the stored timer on every tick, like everything else here.
+  Widget _readoutText(
+    BuildContext context,
+    String readout, {
+    required bool compact,
+  }) {
+    final styles = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: readout,
+      excludeSemantics: true,
+      child: Text(
+        readout,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        style: (compact ? styles.headlineMedium : styles.displaySmall)?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
@@ -239,7 +285,11 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     final slot = widget.state.exerciseName;
 
     // Compact (D-28204): the countdown and the sensor line share one line.
-    final countdown = _countdown();
+    // The small "left" line goes once the big readout is up (plan 330,
+    // D-33006): a set has no readout and keeps it for a countdown still
+    // running from another exercise.
+    final countdown = _readout == null ? _countdown() : null;
+    final period = widget.state.canLog ? widget.state.periodLine : null;
     final sensors = _sensorLine();
     final caption = widget.state.setCaption;
     final notices = widget.state.sensorNotices;
@@ -250,6 +300,7 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     // readings, which the ellipsis then cuts from the end (readings first).
     final status = [?caption, ?sensors].join('  ·  ');
     final merged = [
+      ?period,
       ?caption,
       if (countdown != null) '${OmniDateUtils.formatClock(countdown)} left',
       ?sensors,
@@ -323,6 +374,7 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
               ),
             ),
         ] else ...[
+          if (period != null) Text(period, style: styles.bodySmall),
           if (countdown != null)
             Text(
               '${OmniDateUtils.formatClock(countdown)} left',
@@ -467,8 +519,8 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     );
   }
 
-  /// The primary action, and the largest thing on the screen: a wrist log is
-  /// one glance and one confirm. The height comes from the token as a minimum
+  /// The primary action, Start or Log, and the largest thing on the screen: a
+  /// wrist log is one glance and one confirm. The height comes from the token as a minimum
   /// rather than from a wrapping `SizedBox`, because the button already fills a
   /// stretching column and an extra wrapper would change nothing but the depth.
   Widget _logButton(BuildContext context, {required bool compact}) {
@@ -488,8 +540,8 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
         ),
         tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
       ),
-      onPressed: widget.state.canLog ? _log : null,
-      child: const Text('Log'),
+      onPressed: widget.state.canLog ? _primary : null,
+      child: Text(widget.state.primaryTitle),
     );
   }
 }

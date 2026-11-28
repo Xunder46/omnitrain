@@ -118,7 +118,9 @@ Future<void> _pump(
   await tester.pump();
 }
 
-Finder _logButton() => find.text('Log');
+/// The primary button: the slot is a run, so before its clock starts it reads
+/// Start (plan 330b); the guard is where it sits, not what it says.
+Finder _logButton() => find.widgetWithText(FilledButton, 'Start');
 
 void main() {
   for (final side in const [800.0, 227.0, 192.0]) {

@@ -199,7 +199,11 @@ void main() {
       roundCountdown: true,
     );
 
-    expect(find.text('1:00 left  ·  130 bpm'), findsOneWidget);
+    // The countdown is the big readout now (plan 330b): the header carries the
+    // period and the reading, never a "left" line, and still no caption.
+    expect(find.text('1:00'), findsOneWidget);
+    expect(find.textContaining('left'), findsNothing);
+    expect(find.textContaining('1  ·  130 bpm'), findsOneWidget);
     expect(_textsStartingSet(), findsNothing);
     expect(tester.takeException(), isNull);
 

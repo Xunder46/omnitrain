@@ -913,7 +913,8 @@ void main() {
       expect(fieldOf(surface, WatchMetricKey.roundDuration).label,
           'Period length');
       expect(find.text('Period length'), findsOneWidget);
-      expect(find.text('Log'), findsOneWidget);
+      // A period is timed work: its one button starts the clock (plan 330b).
+      expect(find.text('Start'), findsOneWidget);
       expect(surface.canLog, isTrue);
     });
 

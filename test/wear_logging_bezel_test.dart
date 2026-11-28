@@ -196,7 +196,8 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'no overflow');
       final log = tester.getRect(
         find.ancestor(
-          of: find.text('Log'),
+          // A set reads Log; the other kinds read Start before their clock.
+          of: find.text(kind.$1 == 'set' ? 'Log' : 'Start'),
           matching: find.byWidgetPredicate(
             (widget) => widget is FilledButton || widget is OutlinedButton,
           ),

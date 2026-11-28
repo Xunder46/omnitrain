@@ -160,6 +160,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     engine: widget.engine,
     paths: widget.paths,
     rating: widget.rating,
+    logging: _logging,
   );
 
   /// The summary a workout the wrist ended owes (plan 292): noted on every

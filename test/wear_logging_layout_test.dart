@@ -196,8 +196,9 @@ class _FakeSensorSource implements WatchSensorSource {
 /// S-28204b share. Returns the state so a test can read its fields.
 Future<WatchLoggingState> _pumpWorstHeader(
   WidgetTester tester,
-  double height,
-) async {
+  double height, {
+  bool started = true,
+}) async {
   _setView(tester, 192, height);
   final clock = _Clock(DateTime.utc(2026, 7, 13, 17));
   final source = _FakeSensorSource();
@@ -216,7 +217,9 @@ Future<WatchLoggingState> _pumpWorstHeader(
       },
     ],
   );
-  await engine.startTimer(WatchTimerKind.round, plannedDurationMs: 60000);
+  if (started) {
+    await engine.startTimer(WatchTimerKind.round, plannedDurationMs: 60000);
+  }
   await engine.appendSensorSample(kind: WatchSensorKind.heartRate, value: 128);
   await engine.appendSensorSample(kind: WatchSensorKind.gps, value: 1000);
   clock.advance(const Duration(minutes: 5));
@@ -294,8 +297,12 @@ void main() {
           await _kindSession(harness, kindName, capabilities);
           await _open(tester, harness);
 
+          // A set reads Log; the other kinds read Start before their clock.
           final logRect = tester.getRect(
-            find.widgetWithText(FilledButton, 'Log'),
+            find.widgetWithText(
+              FilledButton,
+              kindName == 'set' ? 'Log' : 'Start',
+            ),
           );
           final menuRect = tester.getRect(
             find.widgetWithText(TextButton, WearApp.menuLabel),
@@ -355,20 +362,21 @@ void main() {
     final state = await _pumpWorstHeader(tester, 160);
 
     expect(find.text('Bag Rounds'), findsOneWidget);
-    // The countdown and the sensors share ONE line (D-28204).
+    // The period and the sensors share ONE line (D-28204); the small "left"
+    // line is gone behind the big readout (plan 330b, D-33006).
     expect(
       find.byWidgetPredicate(
         (widget) =>
             widget is Text &&
             widget.data != null &&
-            widget.data!.contains('left') &&
+            widget.data!.contains(state.periodLine!) &&
             widget.data!.contains('bpm'),
       ),
       findsOneWidget,
     );
-    for (final field in state.fields) {
-      expect(find.text(field.label), findsOneWidget);
-    }
+    expect(find.textContaining('left'), findsNothing);
+    expect(state.fields, isEmpty, reason: 'a running period has no rows');
+    expect(find.text(state.workReadout!), findsOneWidget);
     final logRect = tester.getRect(find.widgetWithText(FilledButton, 'Log'));
     expect(logRect.bottom, lessThanOrEqualTo(160));
 
@@ -381,22 +389,24 @@ void main() {
   testWidgets(
     'S-28204b the rows scale down inside their space when the header is crowded',
     (tester) async {
-      final state = await _pumpWorstHeader(tester, 140);
+      // Before Start a period still has its length row, under the readout.
+      final state = await _pumpWorstHeader(tester, 140, started: false);
 
-      // At 192x140 the two rows (about 88 dp) only get the space between the
-      // merged header line and the Log button (about 62 dp), so the FittedBox
-      // scale-down is what keeps every row inside it.
+      // At 192x140 the readout and the one row only get the space between the
+      // merged header line and the Start button, so the FittedBox scale-down is
+      // what keeps every row inside it.
       final mergedLine = find.byWidgetPredicate(
         (widget) =>
             widget is Text &&
             widget.data != null &&
-            widget.data!.contains('left') &&
+            widget.data!.contains(state.periodLine!) &&
             widget.data!.contains('bpm'),
       );
       final mergedBottom = tester.getRect(mergedLine).bottom;
       final logTop = tester.getRect(
-        find.widgetWithText(FilledButton, 'Log'),
+        find.widgetWithText(FilledButton, 'Start'),
       ).top;
+      expect(state.fields, isNotEmpty);
       for (final field in state.fields) {
         final labelTop = tester.getRect(find.text(field.label)).top;
         expect(labelTop, greaterThanOrEqualTo(mergedBottom));

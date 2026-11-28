@@ -7,6 +7,8 @@
 //   S-28123   End with a logged effort asks Finish Workout?; Cancel keeps the
 //             session; Finish completes it and the start surface shows
 //             → `S-28123 ...`
+//   S-33027   End with the wrist clock running logs that effort first (plan
+//             330b) → `S-33027 ...`
 //   S-28124   End with nothing logged asks Discard session? instead
 //             → `S-28124 ...`
 //   S-28125   Discard Session asks first; Cancel changes nothing; Discard
@@ -378,6 +380,49 @@ void main() {
     await _doneSummary(tester);
     expect(find.byType(WatchStartScreen), findsOneWidget);
     expect(find.byType(WatchMenuScreen), findsNothing);
+  });
+
+  testWidgets('S-33027 End with the wrist clock running logs the effort first',
+      (tester) async {
+    final harness = _Harness();
+    await harness.engine.createSession(
+      modality: 'cardio_endurance',
+      exercises: <Map<String, Object?>>[
+        <String, Object?>{
+          'sessionExerciseId': 'sx-run',
+          'exerciseId': 'ex-run',
+          'name': 'Run',
+          'capabilities': <String>['time', 'distance'],
+          'effortKind': 'timed',
+        },
+      ],
+    );
+    await _open(tester, harness);
+
+    // Start the run on the logging surface, then End from the menu without
+    // logging it (plan 330b, D-33007): the effort must be saved, not lost.
+    await tester.tap(find.widgetWithText(FilledButton, 'Start'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(
+      harness.engine.entries.where(
+        (entry) => WatchObservationKind.efforts.contains(entry.kind),
+      ),
+      isEmpty,
+    );
+    await _openMenu(tester);
+    await tester.tap(find.text(WatchMenuCopy.finishLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await _answerDialog(tester, WatchMenuCopy.confirmFinish);
+
+    expect(harness.engine.session!.status, WatchSessionStatus.completed);
+    final saved = harness.engine.entries
+        .where((entry) => WatchObservationKind.efforts.contains(entry.kind))
+        .toList();
+    expect(saved, hasLength(1), reason: 'the running run was logged first');
+    expect(saved.single.payload['kind'], 'timed');
   });
 
   testWidgets('S-28124 End with nothing logged asks the discard question',

@@ -14,6 +14,7 @@ import '../session/watch_session_engine.dart';
 import '../start/watch_routine_catalog.dart';
 import '../start/watch_session_start_paths.dart';
 import 'watch_effort_rating_state.dart';
+import 'watch_logging_state.dart';
 
 /// The menu's fixed copy, named like the Swift `WatchMenuCopy`.
 abstract final class WatchMenuCopy {
@@ -67,7 +68,12 @@ class WatchMenuRow {
 /// The menu over a live session. A plain class: the screen rebuilds it on its
 /// own one-second refresh, and `rows` is read fresh on every access.
 class WatchMenuState {
-  WatchMenuState({required this.engine, required this.paths, this.rating});
+  WatchMenuState({
+    required this.engine,
+    required this.paths,
+    this.rating,
+    this.logging,
+  });
 
   final WatchSessionEngine engine;
   final WatchSessionStartPaths paths;
@@ -76,6 +82,10 @@ class WatchMenuState {
   /// 285, D-28503): it finishes the session and notes an owed rating. Left null
   /// End is the engine's own `finishSession`, as before.
   final WatchEffortRatingState? rating;
+
+  /// The logging surface, so Finish can log an effort whose clock is still
+  /// running (plan 330, D-33007). Null in tests that build the menu alone.
+  final WatchLoggingState? logging;
 
   bool get _isActive => engine.session?.status == WatchSessionStatus.active;
 
@@ -141,6 +151,10 @@ class WatchMenuState {
   /// the phone's copy (D-28106).
   bool get hasWorkToSave => hasLoggedEfforts || isLocked;
 
+  /// Whether the surface shows an effort whose clock is running, which End
+  /// logs before it finishes so the work is not lost (plan 330, D-33007).
+  bool get hasRunningEffort => logging?.isWorkRunning ?? false;
+
   /// Moves the session to the slot [slotId] names. False, and nothing changes,
   /// when a work clock is running, the session is not active, or the slot is
   /// gone by the time the tap lands.
@@ -167,6 +181,7 @@ class WatchMenuState {
       await discard();
       return;
     }
+    if (hasRunningEffort) await logging!.log();
     final rating = this.rating;
     if (rating != null) {
       await rating.end();
