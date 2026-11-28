@@ -10,6 +10,8 @@ Checks 44 to 46 run on the plan 330b screen (the Start/Log button, the readout a
 
 46. (owner) on a real Wear watch: a period. Open a sports period on the wrist: it shows its length and counts down after Start. One tap at zero; Log saves the period and returns to Start, and the next period needs Start again. The header names the next one (`Period 2`).
 
+48. (owner) on a real Wear watch with GPS and an Android phone: finish an outdoor run on the watch with Write workouts on (switch it off and on once if it was on before this version, so Health Connect asks for distance). The run in Health Connect, or an app that reads it, shows the distance the watch measured; a lift, a hold or a run with no GPS shows none, and a distance typed on the phone is never written.
+
 50. (owner) on a real Wear watch with GPS: a 10-minute outdoor walk beside an Apple watch reads the same distance within GPS noise, and standing still adds nothing (the filter is Apple's: `test/wear_distance_tracker_test.dart`; the real fixes are the part no test can show, and the Kotlin raw event needs an Android build on a machine with the SDK).
 
 51. (owner) on a real Wear watch and phone: walk away from the phone with the watch app open (Start shows `Phone not reachable`), then come back: `Phone connected` returns and the routines refresh without a tap (change a routine on the phone first to see it). Write down how many seconds the watch takes to notice either way.

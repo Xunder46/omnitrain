@@ -315,6 +315,14 @@
   outranks the no-answer line, the orchestrator opens the sync window only for
   a sync that asks for everything, and a source guard on the shell
   (S-33501..S-33506); the transport arm is in `test/wear_watch_transport_test.dart`.
+- `test/wear_health_distance_test.dart` — a Wear run's measured distance in the
+  Health Connect workout (plan 332): the `gps` distances of a wrist-run
+  session's efforts add up in whole metres, an entered, estimated or sourceless
+  distance, a lift, a zero distance and a session no wrist ran carry none, a
+  moved end and energy arriving later keep the distance, the gateway sends
+  `totalDistance` in metres with the calories and retries once without both,
+  asks `DISTANCE_DELTA` with the workout on Android only, and the manifest
+  declares the write (S-33201..S-33206).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

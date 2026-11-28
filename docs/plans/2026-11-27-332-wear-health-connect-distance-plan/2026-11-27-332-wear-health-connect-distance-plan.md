@@ -1,6 +1,6 @@
 # Plan 332 — A Wear run's measured distance reaches the Health Connect workout, as an Apple run's distance reaches Fitness (parity sweep 2, gap C part 1)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Phone-side Dart plus one manifest line (the lead edits `android/`).
+Status: built, reviewed and committed 2026-11-28; owner check 48 (a real outdoor run in Health Connect) and an Android build (manifest) are open. Seeded 2026-11-27. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Phone-side Dart plus one manifest line (the lead edits `android/`).
 
 ## What the sweep found
 
@@ -60,13 +60,15 @@ Stale-term sweep (`grep -rIn "no distance\|carries no distance" docs | grep -v "
 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
-| `docs/wear_os_app_parity_checks.md` | ADDED | - | 48. (owner) on a real Wear watch with GPS and an Android phone: distance | S-33201 (owner check) |
+| `docs/wear_os_app_parity_checks.md` | ADDED | - | 48. (owner) on a real Wear watch with GPS and an Android phone: finish an outdoor run | S-33201 (owner check) |
+| `docs/wear_os_app_calories.md` | ADDED | - | The wrist's measured distance goes into the same workout (plan 332) | S-33201 |
+| `docs/wear_os_app_verification.md` | ADDED | - | test/wear_health_distance_test.dart | S-33201 |
 
 ## Progress
 
-- [ ] P1 service, gateway, tests
-- [ ] P1b manifest
-- [ ] P2 docs, review, full suite, commits
+- [x] P1 service, gateway, tests
+- [x] P1b manifest
+- [x] P2 docs, review, full suite, commits
 - [ ] Owner check 48
 
 ## Assumption Log
@@ -75,3 +77,4 @@ Stale-term sweep (`grep -rIn "no distance\|carries no distance" docs | grep -v "
 - A-2: Apple writes distance as it is measured; Wear writes one total at the end: the same figure, a coarser series.
 - A-3: Whether one write with distance and calories succeeds is read from the plugin's single insert (`HealthDataWriter.kt` 250-275), not run.
 - A-4: S-33201..S-33206 and D-33201..D-33204 are unused (grep 2026-11-27).
+- A-5 (review, 2026-11-28): a distance row that reaches the phone after the workout was written is rewritten only when measured energy also arrives and differs (`onEnergyAttached` returns before a replace when there is no energy); the wrist sends its timed entries as they are logged, before its `completed`, so the usual order carries the distance at completion. A run with a late distance and no measured energy would keep a distance-less workout until another rewrite trigger: left as a known limit, a follow-up plan if the owner's check 48 shows it.
