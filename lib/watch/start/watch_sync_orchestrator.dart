@@ -115,10 +115,17 @@ class WatchSyncOrchestrator {
   /// snapshot when it has no session to converge on (joining a phone session),
   /// and hands over its own when it has one, which is the exchange the protocol
   /// asks of both devices on connect.
+  ///
+  /// [reconnect] asks the phone only for what changed since the last sync (the
+  /// automatic catch-ups of a wrist that holds a catalog); the default asks for
+  /// everything.
   Future<void> sync({bool reconnect = false}) async {
     // The window opens before the first await, so a caller that checks right
-    // after calling this sees it.
-    progress.begin();
+    // after calling this sees it. The Syncing row follows the sync that asks
+    // for everything: the first one (nothing synced yet) and the Sync button,
+    // never an automatic catch-up of a wrist that already holds a catalog
+    // (plan 335, D-33504; the Apple wrist's `beginSyncProgress` rule).
+    if (!reconnect) progress.begin();
     _paths.phoneReachable = _transport.isPhoneReachable;
     await _transport.requestRoutines(since: reconnect ? _paths.syncedAt : null);
     await _sendOwedObservations();

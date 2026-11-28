@@ -194,6 +194,9 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// and a steady answer is none.
   bool? _lastReachable;
 
+  /// The last link-problem answer written to the log (plan 335, D-33503).
+  bool? _lastLinkProblem;
+
   /// The sync window the Start screen follows (plan 322, D-32206): the tick
   /// runs only while a sync is active (at most the 20 s cap), so an idle Start
   /// surface still runs no timer.
@@ -394,11 +397,20 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
 
   /// The platform's answer about the phone changed: redraw (an idle Start
   /// surface has no ticker). `_refresh` also writes the `reachability` log line
-  /// and keeps `paths.phoneReachable` in step.
+  /// and keeps `paths.phoneReachable` in step. A phone back in reach catches the
+  /// wrist up by itself (plan 335, D-33501; Apple `ContentView.swift` 283-293):
+  /// not awaited, and the gate and the in-flight guard live in the
+  /// orchestrator's `catchUp`.
   void _reachabilityChanged() {
     if (mounted) {
+      final wasReachable = _lastReachable == true;
       setState(_refresh);
       _scheduleNoticeCheck();
+      // Only the edge to reachable catches up: a change of the link problem
+      // alone, with the phone already in reach, does not.
+      if (widget.transport.isPhoneReachable && !wasReachable) {
+        unawaited(_catchUp());
+      }
     }
   }
 
@@ -485,7 +497,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   Future<void> _requestSync() async {
     _manualSyncPending = true;
     _syncNoAnswer = false;
-    final syncing = widget.orchestrator.sync(reconnect: true);
+    // The button asks for everything, so it is the way out when the phone's
+    // "nothing changed" answer is wrong; the automatic catch-ups keep asking
+    // for what changed (plan 335, D-33502; Apple plan 62).
+    final syncing = widget.orchestrator.sync(reconnect: false);
     _followSync();
     if (mounted) setState(() {});
     await syncing;
@@ -526,12 +541,18 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// answer written.
   void _trackReachability() {
     final reachable = widget.transport.isPhoneReachable;
-    if (_lastReachable == reachable) return;
-    _lastReachable = reachable;
-    widget.diagnostics?.note(
-      'reachability',
-      detail: reachable ? 'reachable' : 'unreachable',
-    );
+    if (_lastReachable != reachable) {
+      _lastReachable = reachable;
+      widget.diagnostics?.note(
+        'reachability',
+        detail: reachable ? 'reachable' : 'unreachable',
+      );
+    }
+    final problem = widget.transport.isLinkUnavailable;
+    if (_lastLinkProblem != problem) {
+      _lastLinkProblem = problem;
+      widget.diagnostics?.note('link_problem', detail: problem ? 'true' : 'false');
+    }
   }
 
   void _started(WatchSessionRecord session) {
@@ -649,7 +670,9 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       onRequestSync: _requestSync,
       phoneStatus: WatchPhoneStatus(widget.transport.reachability),
       isSyncing: _isSyncing,
-      phoneProblem: _syncNoAnswer
+      phoneProblem: widget.transport.isLinkUnavailable
+          ? WatchStartConnectionCopy.linkUnavailableLabel
+          : _syncNoAnswer
           ? WatchStartConnectionCopy.syncNoAnswerLabel
           : null,
       syncNotice: _syncNotice,

@@ -75,6 +75,7 @@ class WearWatchTransport implements WatchSyncTransport {
   /// Whether the platform has answered about the phone at all (plan 322,
   /// D-32202): a failed read does not count.
   bool _reachabilityKnown = false;
+  bool _linkUnavailable = false;
 
   /// Called when the answer changes (first answer, or a different value), never
   /// for a repeat of the same one. The shell redraws the Start surface on it
@@ -115,12 +116,26 @@ class WearWatchTransport implements WatchSyncTransport {
       ? WatchPhoneReachability.reachable
       : WatchPhoneReachability.unreachable;
 
+  /// True when the platform said its phone link is not supported on this watch
+  /// (the data layer reports `supported: false` without Google Play services):
+  /// the Apple wrist's `linkUnavailable` (plan 335, D-33503).
+  bool get isLinkUnavailable => _linkUnavailable;
+
   /// Records an observed answer and says so when it is news.
-  void _observeReachable(bool reachable) {
+  void _observeReachable(bool reachable, {bool alsoNotify = false}) {
     final changed = !_reachabilityKnown || _reachable != reachable;
     _reachabilityKnown = true;
     _reachable = reachable;
-    if (changed) onReachabilityChanged?.call();
+    if (changed || alsoNotify) onReachabilityChanged?.call();
+  }
+
+  /// Records a whole status: the link problem, then the reachability. A change
+  /// in the link problem alone also tells the shell to redraw.
+  void _observeStatus(WatchLinkStatus status) {
+    final problem = !status.supported;
+    final linkChanged = problem != _linkUnavailable;
+    _linkUnavailable = problem;
+    _observeReachable(status.reachable, alsoNotify: linkChanged);
   }
 
   /// Whether the wrist holds a bests frame, read on every routines request so
@@ -161,7 +176,7 @@ class WearWatchTransport implements WatchSyncTransport {
   Future<void> refreshReachability() async {
     try {
       final status = await _link.status();
-      _observeReachable(status.reachable);
+      _observeStatus(status);
     } on Object catch (error, stack) {
       _report(error, stack);
     }
@@ -175,7 +190,7 @@ class WearWatchTransport implements WatchSyncTransport {
       case WatchLinkReachability(:final reachable):
         _observeReachable(reachable);
       case WatchLinkStateChanged(:final status):
-        _observeReachable(status.reachable);
+        _observeStatus(status);
     }
   }
 

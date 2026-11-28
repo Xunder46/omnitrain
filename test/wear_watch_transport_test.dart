@@ -112,6 +112,57 @@ void main() {
     });
   });
 
+  group('S-33504 the link problem follows the platform status', () {
+    Map<String, Object?> state({required bool supported, bool reachable = false}) =>
+        <String, Object?>{
+          'kind': 'state',
+          'supported': supported,
+          'paired': true,
+          'appInstalled': true,
+          'activated': true,
+          'reachable': reachable,
+        };
+
+    setUp(() {
+      _answer(
+        (call) async => call.method == 'status'
+            ? state(supported: true)
+            : null,
+      );
+    });
+
+    test('a state event with supported false is a link problem, and back', () async {
+      final transport = WearWatchTransport(link: WatchLink());
+      addTearDown(transport.close);
+      await transport.start();
+      expect(transport.isLinkUnavailable, isFalse);
+
+      _sink!.success(state(supported: false));
+      await _settle();
+      expect(transport.isLinkUnavailable, isTrue);
+
+      _sink!.success(state(supported: true));
+      await _settle();
+      expect(transport.isLinkUnavailable, isFalse);
+    });
+
+    test('a link change alone tells the shell to redraw', () async {
+      final transport = WearWatchTransport(link: WatchLink());
+      addTearDown(transport.close);
+      var redraws = 0;
+      transport.onReachabilityChanged = () => redraws++;
+      await transport.start();
+      final before = redraws;
+
+      // Reachability stays false; only the link problem changes.
+      _sink!.success(state(supported: false));
+      await _settle();
+
+      expect(redraws, before + 1);
+      expect(transport.isPhoneReachable, isFalse);
+    });
+  });
+
   group('S-28011 request frames', () {
     test('a routines request carries no type and names the wrist since', () async {
       final transport = WearWatchTransport(link: WatchLink());

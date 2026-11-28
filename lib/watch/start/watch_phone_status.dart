@@ -16,6 +16,11 @@ abstract final class WatchStartConnectionCopy {
   static const String syncNoAnswerLabel =
       'No answer from your phone. Open OmniTrain on it and try again.';
 
+  /// Shown when the platform's phone link cannot be used at all (Google Play
+  /// services missing): the Apple wrist's `linkUnavailableLabel` (plan 335).
+  static const String linkUnavailableLabel =
+      'Phone link unavailable. Restart the watch app.';
+
   /// The line for entries the phone has not acknowledged.
   static String waiting(int count) => count == 1
       ? '1 entry waiting for your phone'
