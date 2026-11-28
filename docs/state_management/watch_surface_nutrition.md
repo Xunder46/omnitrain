@@ -118,7 +118,7 @@ including the ones it could not place, since what a receipt asserts is that the
 phone holds the observation, not that the day log changed. It answers a message
 it refused to read with nothing at all. What the wrist does with the receipt is
 `WatchSessionEngine.confirmObservations` — an append of its own, so a relaunch
-can still tell what it may drop. The Swift wrist does not prune after a
+can still tell what it may drop. On the Wear wrist a receipt that acknowledged something also releases a finished workout's raw readings (`_applyReceipt` → `pruneSettledSensorSamples`, plan 338; see [the sensors page](../wear_os_app_sensors.md)). The Swift wrist does not prune after a
 receipt: `pruneConfirmed` has no production caller there
 (`WatchWaterBarSourceTests.testS94b25aPruneConfirmedHasNoCallerAndOnlyLaunchPrunesTaps`). The receipt, and that a
 confirmed row is then droppable, are exercised by

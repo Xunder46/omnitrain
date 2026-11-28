@@ -193,6 +193,16 @@
 - `test/watch_water_prune_test.dart` — the launch prune of old confirmed taps: the
   receipt and age gate on both stores, nothing written when nothing is old, the
   engine's memory, the retention, and that only restore prunes.
+- `test/wear_store_prune_test.dart` — the launch prune of finished workouts and
+  raw readings: the newest-20 retire and its gates (an unacknowledged session,
+  an active one, the wrist-created end, the newest row deciding recency) over
+  the in-memory store and Hive, a second prune writing nothing, the readings
+  dropped once the phone acknowledges every entry (and the wrist-created end),
+  the 14-day retention of readings the phone never takes, the launch over 25
+  settled sessions under the shell and a relaunch over the same store, the Hive
+  parity with the in-memory store, and the source guard on the launch order
+  (the sessions prune, then restore, then the readings prune) and on the
+  receipt's readings release.
 - `test/watch_water_store_test.dart` — the stored water frame, the prune that keeps
   the newest, and a reopen, under the in-memory store and Hive.
 - `test/watch_water_engine_test.dart` — the tap: the nutrition session id, never a
