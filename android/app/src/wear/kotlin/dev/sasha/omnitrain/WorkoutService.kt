@@ -32,6 +32,13 @@ class WorkoutService : Service() {
         /** The intent extra `WearWorkout` puts the Health Connect type name in. */
         const val EXTRA_ACTIVITY = "activityType"
 
+        /**
+         * Plan 331: the wall-clock instant (epoch milliseconds) the session began, put in
+         * the intent when the workout is ADOPTED after a kill, so the chip's stopwatch keeps
+         * counting from the real start. Absent for a workout that just started.
+         */
+        const val EXTRA_STARTED_AT_MILLIS = "startedAtMillis"
+
         private const val NAME_PREFIX = "exercise_type_"
         private const val FALLBACK_LABEL = "Workout"
 
@@ -62,6 +69,14 @@ class WorkoutService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val label = labelFor(intent?.getStringExtra(EXTRA_ACTIVITY))
+        // A workout adopted after a kill counts from its real start (plan 331); a new one from now.
+        val startedAtMillis = intent?.getLongExtra(EXTRA_STARTED_AT_MILLIS, -1L) ?: -1L
+        val elapsedMillis = if (startedAtMillis > 0) {
+            (System.currentTimeMillis() - startedAtMillis).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val chipStart = SystemClock.elapsedRealtime() - elapsedMillis
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_workout)
             .setContentTitle("OmniTrain")
@@ -73,7 +88,7 @@ class WorkoutService : Service() {
         val status = Status.Builder()
             .addTemplate("#type# #time#")
             .addPart("type", Status.TextPart(label))
-            .addPart("time", Status.StopwatchPart(SystemClock.elapsedRealtime()))
+            .addPart("time", Status.StopwatchPart(chipStart))
             .build()
         OngoingActivity.Builder(applicationContext, NOTIFICATION_ID, builder)
             .setStaticIcon(R.drawable.ic_workout)

@@ -188,11 +188,15 @@ void main() {
     test('type then a stopwatch from the service start', () {
       expect(service, contains('.addTemplate("#type# #time#")'));
       expect(service, contains('.addPart("type", Status.TextPart(label))'));
+      // Plan 331: the stopwatch counts from `chipStart`, which is "now" for a
+      // workout that just started and the real start for an adopted one.
       expect(
         service,
-        contains(
-          '.addPart("time", Status.StopwatchPart(SystemClock.elapsedRealtime()))',
-        ),
+        contains('.addPart("time", Status.StopwatchPart(chipStart))'),
+      );
+      expect(
+        service,
+        contains('val chipStart = SystemClock.elapsedRealtime() - elapsedMillis'),
       );
       expect(service.indexOf('"type"'), lessThan(service.indexOf('"time"')));
     });

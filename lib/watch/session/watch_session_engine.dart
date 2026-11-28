@@ -229,6 +229,18 @@ class WatchSessionEngine {
     }
   }
 
+  /// The session row the store holds as the newest, read WITHOUT restoring: the
+  /// launch's workout recovery needs it before [restore] (plan 331, D-33102;
+  /// Apple passes `storedSession`). Null when the store holds none. Reads only;
+  /// nothing in memory changes.
+  Future<WatchSessionRecord?> peekStoredSession() async {
+    final contents = await _store.readAll();
+    if (contents.sessions.isEmpty) return null;
+    return contents.sessions.reduce(
+      (latest, row) => row.sequence > latest.sequence ? row : latest,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Session state
   // ---------------------------------------------------------------------------

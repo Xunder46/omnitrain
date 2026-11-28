@@ -298,7 +298,9 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// The launch sequence: restore, then take whatever the phone already sent.
   Future<void> _boot() async {
     try {
-      await widget.sensors?.recoverInProgress();
+      await widget.sensors?.recoverInProgress(
+        storedSession: widget.engine.peekStoredSession,
+      );
       // Plan 338 (Apple plan 207): a workout that is over and fully synced,
       // beyond the newest 20, leaves the store before the engine reads it.
       await _pruneAtLaunch(widget.engine.pruneSettledSessions);

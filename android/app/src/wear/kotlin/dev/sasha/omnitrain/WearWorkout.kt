@@ -51,6 +51,11 @@ class WearWorkout(
             "begin" -> begin(call.arguments as? String, result)
             "end" -> end(result)
             "inProgress" -> inProgress(result)
+            "adopt" -> adopt(
+                call.argument<String>("activity"),
+                call.argument<Number>("startedAtMillis")?.toLong(),
+                result,
+            )
             else -> result.notImplemented()
         }
     }
@@ -192,13 +197,66 @@ class WearWorkout(
         )
     }
 
+    /**
+     * Plan 331: takes over the exercise a killed process left running. `true` only when
+     * the platform still holds an exercise OF THIS TYPE that this app owns; the exercise
+     * is never ended here and no new one is begun, so the calories and the chip's
+     * stopwatch carry on from the real start instead of restarting. Anything else
+     * answers `false` and the caller ends the stranded exercise as before.
+     */
+    private fun adopt(name: String?, startedAtMillis: Long?, result: MethodChannel.Result) {
+        if (name == null || !holdsBodySensors()) {
+            result.success(false)
+            return
+        }
+        val type = exerciseTypeFor(name)
+        val future = try {
+            client().getCurrentExerciseInfoAsync()
+        } catch (error: Exception) {
+            result.success(false)
+            return
+        }
+        future.addListener(
+            {
+                val matches = try {
+                    val info = future.get()
+                    info.exerciseTrackedStatus == ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS &&
+                        info.exerciseType == type
+                } catch (error: Exception) {
+                    false
+                }
+                if (!matches) {
+                    result.success(false)
+                } else {
+                    activityName = name
+                    // Calories ride along when the permission is held: an exercise that
+                    // does not report them simply never emits (the callback skips it).
+                    if (holdsActivity()) {
+                        val callback = energyCallback()
+                        updates = callback
+                        try {
+                            client().setUpdateCallback(activity.mainExecutor, callback)
+                        } catch (error: Exception) {
+                            updates = null
+                        }
+                    }
+                    startService(startedAtMillis)
+                    result.success(true)
+                }
+            },
+            activity.mainExecutor,
+        )
+    }
+
     /** The service keeps the process alive while the exercise runs. */
-    private fun startService() {
+    private fun startService(startedAtMillis: Long? = null) {
         try {
-            activity.startForegroundService(
-                Intent(activity, WorkoutService::class.java)
-                    .putExtra(WorkoutService.EXTRA_ACTIVITY, activityName),
-            )
+            val intent = Intent(activity, WorkoutService::class.java)
+                .putExtra(WorkoutService.EXTRA_ACTIVITY, activityName)
+            if (startedAtMillis != null) {
+                intent.putExtra(WorkoutService.EXTRA_STARTED_AT_MILLIS, startedAtMillis)
+            }
+            activity.startForegroundService(intent)
         } catch (error: Exception) {
             // The exercise still runs; only the process priority is lost.
         }

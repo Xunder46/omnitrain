@@ -445,6 +445,12 @@ void main() {
     final ticker = app.indexOf('void _syncTicker() {');
     final body = app.substring(ticker, app.indexOf('}', ticker + 40));
     expect(body, contains('_syncSensors();'));
-    expect(app, contains('await widget.sensors?.recoverInProgress();'));
+    final collapsed = app.replaceAll(RegExp(r'\s+'), ' ');
+    expect(
+      collapsed,
+      contains(
+        'await widget.sensors?.recoverInProgress( storedSession: widget.engine.peekStoredSession, );',
+      ),
+    );
   });
 }

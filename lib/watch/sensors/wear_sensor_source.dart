@@ -147,15 +147,18 @@ class WearSensorSource
 
 /// The Wear wrist's platform workout (plan 300, D-30001): a Health Services
 /// exercise, over `MethodChannel('omnitrain/wear_workout/methods')` with
-/// `begin(<Health Connect type name>)`, `end()` and `inProgress()` (a list of
-/// names). The Kotlin half is `WearWorkout`.
+/// `begin(<Health Connect type name>)`, `end()`, `inProgress()` (a list of
+/// names) and `adopt` (plan 331). The Kotlin half is `WearWorkout`.
 ///
 /// Logging never depends on a platform workout: `begin` does nothing unless the
 /// heart-rate permission is held (the exercise needs the body-sensor permission,
 /// and the shell starts the workout before the recorder asks), and every
 /// platform failure reads as "nothing happened".
 class WearPlatformWorkoutStore
-    implements WatchPlatformWorkoutStore, WatchWorkoutOutcomeSource {
+    implements
+        WatchPlatformWorkoutStore,
+        WatchWorkoutOutcomeSource,
+        WatchWorkoutContinuation {
   WearPlatformWorkoutStore({
     required WatchSensorSource source,
     MethodChannel? methods,
@@ -244,6 +247,26 @@ class WearPlatformWorkoutStore
       ];
     } on Object {
       return const [];
+    }
+  }
+
+  /// Plan 331: asks the native half to take over the exercise the killed
+  /// process left running. `true` only when it did; every failure, a missing
+  /// native half and a permission that stops it read as `false`, so the caller
+  /// falls back to ending the stranded workout.
+  @override
+  Future<bool> continueInProgress(
+    String activityType, {
+    required DateTime startedAt,
+  }) async {
+    try {
+      final adopted = await _methods.invokeMethod<bool>('adopt', {
+        'activity': WatchActivityTypes.wearFor(activityType),
+        'startedAtMillis': startedAt.millisecondsSinceEpoch,
+      });
+      return adopted == true;
+    } on Object {
+      return false;
     }
   }
 }

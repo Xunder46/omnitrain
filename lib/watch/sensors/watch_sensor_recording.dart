@@ -450,6 +450,9 @@ class WatchSessionSensors {
   }
 
   /// Ends any workout a previous process left open. Call at launch, before
-  /// anything starts.
-  Future<List<String>> recoverInProgress() => _platform.recoverInProgress();
+  /// anything starts. Given the stored session it continues a workout the
+  /// session still owns (plan 331).
+  Future<List<String>> recoverInProgress({
+    Future<WatchSessionRecord?> Function()? storedSession,
+  }) => _platform.recoverInProgress(storedSession: storedSession);
 }
