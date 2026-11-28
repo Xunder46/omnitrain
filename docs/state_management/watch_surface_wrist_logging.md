@@ -172,7 +172,7 @@ the engine rules and the phone's `EffortDefaults` are unchanged by the plan.
 
 The screen half of the work clock (plan 330b, `WatchLoggingScreen`) draws it.
 One button reads `Start` until the clock runs and then `Log`; Start is silent
-(no haptic: a haptic is kept for a countdown's end) and a set keeps `Log`. A
+(no haptic: Start is silent) and a set keeps `Log`. A
 large tabular-figure readout (`m:ss`, `h:mm:ss` past an hour) replaces the
 value rows of a run, a hold and a running period: a hold keeps its Extra load
 row, a period shows its length row only before Start, and a run has no row. The
@@ -639,3 +639,20 @@ still shows the owed question by
 a re-stated entry holds the phone's new value only until the process ends, and
 the stored first value shows again until the next Sync re-states it (D-50,
 `WatchFileStoreTests.testD50ARestatedSetShowsItsFirstValueAfterARelaunchUntilTheNextSync`).
+
+## The Wear wrist's taps (plan 337)
+
+The Wear wrist taps where the Apple wrist does, through the `WatchHaptics`
+interface that `SystemWatchHaptics` plays over Flutter's haptic calls: a
+logged effort plays one tap, the record tap for a personal best and the
+logged tap otherwise, never both (`S-33701 the log cue rule`); Next on the
+rest screen and the confirmed Finish in the menu each play their own tap
+while a Discard plays none (`S-33702 which taps play`); a round end, a hold
+end and a target countdown each end with their own pattern and an unknown
+kind one medium tap (`S-33703, S-33705 and S-33707 the platform patterns`,
+`S-33707 logged = heavy@0, light@80`); a countdown is announced once under
+the key session, kind and start, so a pause or stop adds no second tap
+while the next round's countdown still announces (`S-33704 the countdown
+key`); the rest ping is seven light taps 100 ms apart (`S-33705 the rest
+ping is seven light taps 100 ms apart`); and Start on a timed effort stays
+silent (`S-33708 Start is silent`). How each tap feels is owner check 55.

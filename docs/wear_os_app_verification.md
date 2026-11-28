@@ -319,6 +319,22 @@
   running), the roomy 800 dp layout, and the menu's Finish logging a running
   effort first (S-33021..S-33028; the shell arm of S-33027 is in
   `test/wear_menu_screen_test.dart`).
+- `test/wear_haptics_parity_test.dart` — the Wear wrist's taps (plan 337), the
+  Dart twin of Apple's cue set: a normal log plays the logged cue and a set
+  that beats the best plays the record cue instead, never both (`S-33701 the
+  log cue rule`), the rest screen's Next plays the Next cue and the menu's
+  confirmed Finish the Finish cue while a Discard plays nothing (`S-33702
+  which taps play`), a round, a hold and an elapsed countdown each end with
+  their own pattern and an unknown kind one medium impact (`S-33703, S-33705
+  and S-33707 the platform patterns`), the countdown key is the session, the
+  kind and the start, so a pause or stop does not announce twice and the next
+  round still does (`S-33704 the countdown key`), the rest ping is seven
+  light taps 100 ms apart, the exact patterns are fixed through the platform
+  channel mock, a logged food plays the logged cue (`S-33706 the nutrition
+  log cue`), Start on a timed effort plays nothing (`S-33708 Start is
+  silent`), and the four cue-bearing screens default to `SystemWatchHaptics`
+  with the nutrition cue after the log lands (`S-33709 the shell defaults`)
+  (S-33701..S-33709).
 - `test/wear_distance_tracker_test.dart` — the wrist's distance tracker (plan
   334), a port of Apple's `WatchDistanceTrackerTests`: the first fix is only an
   origin and steps add up, a fix worse than 30 m, with a negative or a
