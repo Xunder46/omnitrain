@@ -1,6 +1,6 @@
 # Plan 335 — The Wear wrist stays connected like the Apple wrist: it catches up when the phone comes back, Sync asks for everything, and a dead radio says so (parity sweep 2, gap E)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Dart on the wrist; the Wear data layer plugin already reports reachability. No wire change.
+Status: built, reviewed and committed 2026-11-28; owner checks 51 and 52 on a real watch are open. Seeded 2026-11-27. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Dart on the wrist; the Wear data layer plugin already reports reachability. No wire change.
 
 ## What the sweep found
 
@@ -60,11 +60,14 @@ Stale-term sweep (`grep -rIn "reconnect: true\|asks only for what changed" docs 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
 | `docs/wear_os_app_parity_checks.md` | ADDED | - | 51. (owner) on a real Wear watch and phone: walk away from the phone | S-33501 (owner check) |
+| `docs/wear_os_app_start.md` | MODIFIED | catch-up opens the same window, so the row shows for it too | catch-up of a wrist with no catalog yet opens the same window | S-33505 |
+| `docs/wear_os_app_start.md` | MODIFIED | What is NOT built here: the same notice on the exercise menu, the | Staying connected like the Apple wrist (plan 335) | S-33501 |
+| `docs/wear_os_app_verification.md` | ADDED | - | test/wear_connection_parity_test.dart | S-33501 |
 
 ## Progress
 
-- [ ] P1 shell, Start screen, tests
-- [ ] P2 docs, review, full suite, commits
+- [x] P1 shell, Start screen, tests
+- [x] P2 docs, review, full suite, commits
 - [ ] Owner checks 51 and 52
 
 ## Assumption Log

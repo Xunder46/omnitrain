@@ -124,9 +124,13 @@ ends the sync two seconds later (S-8502)`, `a sync with no reply at all ends
 at the cap (S-8504)`, `catchUp begins the window only when the phone is
 reachable`; the row itself S-32205 `test/wear_start_connection_screen_test.dart`,
 group `S-32205 the Syncing row and the no-answer line (plan 322b)`). A launch
-catch-up opens the same window, so the row shows for it too (shell S-32206: `a
-launch catch-up never says no answer`); a resume catch-up runs the same
-`catchUp` path (by code identity; no test drives a resume). After a manual Sync that got no reply of any kind — the cap
+catch-up of a wrist with no catalog yet opens the same window, so the row shows
+for it (shell S-32206: `a launch catch-up never says no answer`); a catch-up of
+a wrist that already holds a catalog opens none, as on the Apple wrist (plan
+335, S-33505: `reconnect true opens no window, the default does`, `a launch with
+a catalog held shows no Syncing row`, `a first launch with none shows it`); a
+resume catch-up runs the same `catchUp` path (by code identity; no test drives a
+resume). After a manual Sync that got no reply of any kind — the cap
 ran out without the routines — the screen says `No answer from your phone.
 Open OmniTrain on it and try again.`; any sync reply clears it, and a new Sync
 clears it at once (progress `endedWithoutAnswer: true only after the cap with
@@ -169,10 +173,27 @@ S-32208: `300dp the line reads the count and sits after the problem line`,
 The words are the Apple wrist's, copied verbatim (plan 322; the rules are the
 Apple plans' — the 90 s grace and the rest-window rule from plan 51d, the
 quiet-2 s / cap-20 s window from plan 55, the no-answer sentence from plan 60).
-What is NOT built here: the same notice on the exercise menu, the
-`Phone link unavailable` message, and the owner check on a real watch —
-whether a real Wear watch reports the phone going away within seconds is
-[check 39](wear_os_app.md).
+What is NOT built here: the same notice on the exercise menu, and the owner
+check on a real watch — whether a real Wear watch reports the phone going away
+within seconds is [check 39](wear_os_app.md).
+
+**Staying connected like the Apple wrist (plan 335).** With the app open, the
+phone coming back in range catches the wrist up by itself: the shell runs the
+same gated catch-up the resume path runs, not awaited (`test/wear_connection_parity_test.dart`,
+S-33501: `with no catalog: one request for everything and the Syncing row`,
+`with a catalog: one request for what changed, no Syncing row`, `the phone
+going out of reach asks for nothing`). The Sync button asks for everything (no
+`since`: the way out when the phone's "nothing changed" answer is wrong), while
+the automatic catch-ups of a wrist holding a catalog ask only for what changed
+(S-33502 `a held catalog, the tap carries no since`, S-33503 `the launch
+catch-up with a catalog carries since`). When the platform says its phone link
+is unsupported (the data layer's `supported: false`, no Google Play services)
+the Start screen says `Phone link unavailable. Restart the watch app.`, which
+outranks the no-answer line, and the log notes `link_problem`
+(`S-33504 supported false shows the Apple sentence`, `the link line outranks a
+Sync that got no answer`; transport `S-33504 the link problem follows the
+platform status`). Owner checks 51 and 52 are in
+[the parity checks](wear_os_app_parity_checks.md).
 
 ## What a screen reader says
 

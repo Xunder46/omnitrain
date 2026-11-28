@@ -307,6 +307,14 @@
   wrist's drift is under the floor and a slow creep over it, and the floor is
   the larger of 2 m and half the fix's accuracy (S-33401..S-33403). The recorder
   half is in `test/wear_route_recording_test.dart` (S-33404..S-33407).
+- `test/wear_connection_parity_test.dart` — the wrist stays connected like the
+  Apple wrist (plan 335): the phone becoming reachable catches the wrist up
+  (the Syncing row only for a wrist with no catalog), out of reach asks for
+  nothing, the Sync button carries no `since` while the automatic catch-ups do,
+  a platform status with `supported: false` shows the link sentence and
+  outranks the no-answer line, the orchestrator opens the sync window only for
+  a sync that asks for everything, and a source guard on the shell
+  (S-33501..S-33506); the transport arm is in `test/wear_watch_transport_test.dart`.
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of
