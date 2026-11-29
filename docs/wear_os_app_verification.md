@@ -93,6 +93,17 @@
   never-answering or throwing source leaving the launch standing, the
   recorder's `askHealthAccess` keeping the heart-rate answer, and the launch
   wiring (S-33901..S-33914).
+- `test/wear_rest_alarm_test.dart` — the wrist's native rest ping (plan 336):
+  the plan the logging state derives from the running rest (S-33601), the
+  alarm arming and disarming once per change and re-arming on an interval or
+  a new rest (S-33602, S-33603), the retries two seconds apart with a cap of
+  five (S-33611), the rest screen silent while the native half holds the ping
+  and pinging once it is let go (S-33607), the real channel client over a
+  mocked `omnitrain/wear_rest` (S-33608), the native fires written into the
+  timing log as `path=native` lines (S-33609), and the shell keeping the
+  alarm in step and disarming on dispose (S-33610). The Kotlin half cannot
+  be compiled on the Mac, so its behaviour is guarded as source text in
+  `test/wear_rest_alarm_native_test.dart` (S-33604).
 - `test/wear_sensor_notices_state_test.dart` — the logging state's notice lines:
   the refused location naming the distance line on a distance exercise and
   nothing on a lift, the workout failure first even with no recorder, a refused

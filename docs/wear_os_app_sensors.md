@@ -109,6 +109,34 @@ asks again, which Android allows until a second refusal, and a
 permission switched on in the watch's settings is found. Owner check 57
 in [the parity checks](wear_os_app_parity_checks.md) runs the real prompts.
 
+## The rest ping with the wrist down (plan 336)
+
+With the wrist down during a rest nothing ticks the rest screen, so the rest
+ping no longer depends on it: while a workout runs the app keeps a native
+scheduler in step with the running rest — its row, its effective start and
+the phone's Rest Ping interval — and the watch taps at each multiple of the
+interval, on time, with the screen off. No rest, a paused rest, an ended
+session or the interval Off leaves the scheduler unarmed
+(`test/wear_rest_alarm_test.dart`, group `S-33601 restAlarmPlan`, test
+`S-33601 a running rest with a pause gives row, effective start, interval`).
+While the native half holds the ping the screen's tick stays silent, so
+nothing taps twice, and the screen pings as before when the native half is
+missing or refuses (group `S-33607 the rest screen while the alarm is
+armed`, test `S-33607 armed: nothing plays, and letting go does not owe the
+old boundary`); a plan the native half did not accept (the workout service
+may not be up yet after a relaunch) is asked again, at most five more times
+two seconds apart, then the screen's own ping stays (group `S-33611
+retries`). The diagnostics log keeps both paths: the native taps are
+written as `rest_ping` lines with `boundary=Ns late=Xms path=native`
+(group `S-33609 native fires into the log`, test `S-33609 two native fires
+write two path=native lines in order`), the screen's own lines look as
+before. The wake and vibrate policy is the owner's to confirm: a wake lock
+capped at 30 minutes keeps the timer on time (a wrist-down rest longer than
+that loses its taps until the next arming), the tap is the on-screen
+ping's pattern played with notification usage, so do-not-disturb silences
+it, and no exact-alarm permission is used (owner check 53 in [the parity
+checks](wear_os_app_parity_checks.md)).
+
 ## A workout survives the app being killed (plan 331)
 
 If the watch kills the app mid-workout (the system does it under memory
