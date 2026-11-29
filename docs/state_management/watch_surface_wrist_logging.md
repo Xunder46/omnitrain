@@ -501,8 +501,10 @@ view's redraw: the host owns one `WatchRestPingScheduler` (`restPings`) whose
 `arm()` asks the rule once — so a boundary crossed while nobody was looking is
 caught up with one tap — and then sleeps to just after the next boundary of
 the persisted rest row (`nextWait` adds a 50 ms margin so the wake never lands
-before the boundary), repeating until the rest closes or the interval is Off.
-The host arms it on every `revision` bump (every rest start/end, frame
+before the boundary), repeating until the rest closes or the interval is
+Off — or until the rest has run 30 minutes, when the host stops pinging 30 minutes into a rest and the loop ends, as on Wear
+(`WatchRestPingSchedulerTests`, S-33613: at and past the limit `step()`
+returns nil and taps nothing). The host arms it on every `revision` bump (every rest start/end, frame
 receipt, interval change) and when the app becomes active
 (`catchUpOnActivation`); the workout session is what keeps the app running
 with the wrist down. The rest view only shows the clock: dimmed (Always On,
@@ -513,8 +515,10 @@ wait table, `step()` at and around a boundary, a gap taps once, Off and a
 mid-rest interval, the arm loop, disarm and re-arm, no rest, the dimmed clock)
 and the source guards `WatchRestPingWiringSourceTests` (S-9109: the view shows
 the dimmed clock and asks no ping; the host owns the scheduler and arms it on
-every rest change). The Dart twin `lib/watch` has no scheduler and is
-unchanged.
+every rest change). The Dart twin `lib/watch` carries its own wrist-down
+path since plan 336: the shell keeps `WatchRestAlarm` in step with the
+running rest and the rest screen's ping is the fallback
+(`docs/wear_os_app_sensors.md`, the plan 336 section).
 
 **Food is reachable with or without a workout, and the phone's rest arrives.**
 The watch app builds one `WatchNutritionState` for its life — `WatchAppHost`'s

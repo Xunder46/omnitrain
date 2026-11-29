@@ -251,7 +251,8 @@ hardware yet.
     taps mean the phone's own rest notification mirrors to the watch as a
     second tap, tell the lead. The scheduler, the catch-up and the dimmed
     minutes clock are held off-device by `WatchRestPingSchedulerTests`
-    (S-9101..S-9108) and `WatchRestPingWiringSourceTests` (S-9109); whether
+    (S-9101..S-9108; the 30-minute ping limit too, S-33613) and
+    `WatchRestPingWiringSourceTests` (S-9109); whether
     watchOS lets the app tap with the wrist down, and the dimmed redraw
     cadence, are this step.
 23. **A wrist raise sends nothing when nothing changed — (owner).** Four checks

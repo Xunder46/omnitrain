@@ -104,6 +104,27 @@
   alarm in step and disarming on dispose (S-33610). The Kotlin half cannot
   be compiled on the Mac, so its behaviour is guarded as source text in
   `test/wear_rest_alarm_native_test.dart` (S-33604).
+- `test/wear_ambient_test.dart` — the always-on rest's plumbing (plan 336b):
+  the whole-minute dimmed clock (`WatchLoggingState.dimmedRestClock`,
+  S-33615), the shell-held ambient state over a fake source — starts false,
+  one notification per real change, a throwing answer, a stream value before
+  the answer, no throw after dispose (S-33616) — and the real channel client
+  over a mocked `omnitrain/wear_ambient`: current, native `changed` calls,
+  and any error or non-bool reading as "not ambient" (S-33617). The Kotlin
+  half cannot be compiled on the Mac, so it is guarded as source text in
+  `test/wear_rest_ping_cap_native_test.dart` (S-33620), the same file that
+  guards the 30-minute cap in the native `RestPingScheduler` (S-33614).
+- `test/wear_ambient_screen_test.dart` — the dimmed rest screen and the
+  shell: without ambient the m:ss clock with the filled Next, with it the
+  whole minutes on black with an outlined Next, flipping the flag back
+  restores the clock and the filled button, Next still ends the rest, an
+  ambient redraw only at a minute boundary, the spoken value unchanged, and
+  the shell with a fake source, with none, and with a stream change back
+  (S-33618, S-33619).
+- `test/wear_rest_ping_cap_test.dart` — the rest screen stops pinging 30
+  minutes into a rest (plan 336c): the last boundary under the cap still
+  pings, a boundary exactly at the cap and a rest already past it ping
+  nothing, and the cap constant itself (S-33612).
 - `test/wear_sensor_notices_state_test.dart` — the logging state's notice lines:
   the refused location naming the distance line on a distance exercise and
   nothing on a lift, the workout failure first even with no recorder, a refused

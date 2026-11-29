@@ -1,6 +1,6 @@
 # Plan 336 — The Wear rest keeps pinging with the wrist down and shows a dimmed minute count in ambient mode, as the Apple rest does (parity sweep 2, gap F; index plus two parts)
 
-Status: 336a built, verified and reviewed 2026-11-28 (base `ca7c0843`); 336b not seeded. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch; owner said "Build 336" on 2026-11-28. Dart plus Kotlin (the lead writes the Kotlin: the Mac has no Android SDK and no `kotlinc`, so it is guarded as source text and built on Windows later). 336a first, 336b after; plan 321's owner check 38 (a wrist-down test with the timing log) is the measurement this plan acts on and its result may change the order.
+Status: 336a built, verified and reviewed 2026-11-28 (base `ca7c0843`); 336b and 336c built and verified 2026-11-29 (base `ce41ce90`). Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch; owner said "Build 336" on 2026-11-28. Dart plus Kotlin (the lead writes the Kotlin: the Mac has no Android SDK and no `kotlinc`, so it is guarded as source text and built on Windows later). 336a first, 336b after; plan 321's owner check 38 (a wrist-down test with the timing log) is the measurement this plan acts on and its result may change the order.
 
 ## What the sweep found
 
@@ -50,6 +50,15 @@ Fixtures: the Dart rest state with an injected clock and a fake channel recordin
 | S-33609 | `fires` returns two native fires | two `rest_ping` lines with `path=native`, the boundary and late values, in order, none when the list is empty; collected when the app resumes | the native fires would leave no line |
 | S-33611 | the channel answers false, then true on the third ask; a second plan after five failures | the alarm asks again 2 s apart (an injected clock), `isArmed` turns true on the answer; after 5 retries it stops asking; a new plan starts the count again | a relaunched rest whose workout service is not up yet would stay on the screen's ping for the whole rest |
 | S-33610 | the shell (`WearApp`) with a fake channel: a set is logged with Rest Ping 30; Next; a second rest then Finish; the widget disposed during a rest | `arm` after the log with the rest's start; `disarm` after Next; `arm` then `disarm` at Finish; `disarm` at dispose; with no channel given the shell runs as before | the shell never syncs the alarm |
+| S-33612 | the Wear rest screen, interval 30 or 60, a rest 1798 s old ticked to 1799 and 1801 s, and one 7200 s old | one ping at 1799 s for interval 30 (boundary 1770); none for the 1800 s boundary of interval 60; none at 7200 s; the constant is 1800 | the screen pings at 1800 and 7200 s today |
+| S-33613 | the Apple scheduler over a logged rest: 1799 s (interval 30), 1800.05 s and exactly 1800 s (interval 60), 7200 s | a ping and a wait at 1799 s; `step()` nil and no ping at the others; `maxPingMs` is 1 800 000 | the scheduler pings and keeps waiting for ever |
+| S-33614 | the Kotlin text of `RestPingScheduler.kt` | `MAX_PING_MS`, the stop in `scheduleNext` and in `fire` placed before the wake, the tap and the kept fire; the lock cap stays | a rest past 30 minutes still taps and holds the lock |
+| S-33615 | `WatchLoggingState.dimmedRestClock` over 0, 59, 60, 3599, 3600, -5 | `0 min`, `0 min`, `1 min`, `59 min`, `60 min`, `0 min` | the method does not exist |
+| S-33616 | `WatchAmbientState` over a fake source: start true, stream false, repeats, a throwing answer, a stream value before the answer, dispose | false first; one notification per real change; a throwing answer stays false; the stream value wins over the late answer; no throw after dispose | the class does not exist |
+| S-33617 | `WearAmbientChannel` over a mock method channel and simulated native `changed` calls | true, false, null and an exception read as true, false, false, false; `changed(true)` reaches the stream; `1` and `'yes'` read false | the channel does not exist |
+| S-33618 | the Wear rest screen with and without an ambient notifier, a rest of 125 s, across a minute boundary | `2:05` and a `FilledButton` without it; `2 min`, one `OutlinedButton`, a black Scaffold with it; the clock returns when it turns false; Next still ends the rest; the spoken value is unchanged | the screen has no ambient look |
+| S-33619 | `WearApp` with a fake ambient source (true, none, true then false) in a rest | dimmed, as before, and the clock returns on the change | the shell passes no ambient state |
+| S-33620 | the Kotlin, gradle and manifest text | `WearAmbientChannel.kt` relays enter and exit and answers `current`, the registrar creates it, the dependency and the `uses-library` exist, `wear_main.dart` passes the channel | the ambient state never reaches Dart |
 
 ## Phases
 
@@ -70,12 +79,20 @@ Stale-term sweep (`grep -rIn "rest ping" docs/wear_os_app*.md | grep -v "docs/pl
 | `docs/wear_os_app_sensors.md` | ADDED | - | ## The rest ping with the wrist down (plan 336) | S-33601..S-33604, S-33607..S-33611 |
 | `docs/wear_os_app_verification.md` | ADDED | - | `test/wear_rest_alarm_test.dart` | S-33601..S-33603, S-33607..S-33611 |
 | `docs/wear_os_app_parity_checks.md` | ADDED | - | 53. (owner) on a real Wear watch: rest with the wrist down | S-33604 (owner check) |
+| `docs/wear_os_app_sensors.md` | ADDED | - | a rest pings for its first 30 minutes only | S-33612, S-33614 |
+| `docs/wear_os_app_sensors.md` | ADDED | - | ## The rest screen in the always-on display (plan 336b) | S-33615..S-33619 |
+| `docs/wear_os_app_verification.md` | ADDED | - | `test/wear_ambient_test.dart` | S-33615..S-33619 |
+| `docs/wear_os_app_parity_checks.md` | ADDED | - | 54. (owner) on a real Wear watch: the always-on rest | S-33620 (owner check) |
+| `docs/state_management/watch_surface_wrist_logging.md` | ADDED | - | stops pinging 30 minutes into a rest | S-33613 |
+| `docs/watch-app-qa-wrist-logging.md` | ADDED | - | the 30-minute ping limit too, S-33613 | S-33613 |
+| `docs/wear_os_app_verification.md` | ADDED | - | `test/wear_ambient_screen_test.dart` | S-33618, S-33619 |
+| `docs/wear_os_app_verification.md` | ADDED | - | `test/wear_rest_ping_cap_test.dart` | S-33612 |
 
 ## Progress
 
 - [x] 336a P1 Dart, P1b Kotlin, P1c tests
 - [x] 336a P2 docs, review, full suite, commits
-- [ ] 336b seeded and built
+- [x] 336b seeded and built
 - [ ] Owner checks 53 and 54
 
 ## Assumption Log
@@ -85,3 +102,41 @@ Stale-term sweep (`grep -rIn "rest ping" docs/wear_os_app*.md | grep -v "docs/pl
 - A-3: The Mac cannot compile the Kotlin; guarded as source text, built on Windows later. The Kotlin avoids newer API than minSdk 30 allows, and the deprecated `vibrate(VibrationEffect, AudioAttributes)` overload is used because it exists on every level.
 - A-4: S-33601..S-33610 and D-33601..D-33606 are unused (grep 2026-11-28).
 - A-5: `RestPingScheduler` is a Kotlin `object` (one rest at a time); it answers `arm` false unless `WorkoutService.running` is true, so a rest without a platform workout (the permission refused) keeps the on-screen ping.
+
+## 336b and 336c seed (2026-11-29)
+
+Owner 2026-11-29: "30 minute for both platforms" (a rest left running must not drain the battery) and "Build 336b". Base `ce41ce90`.
+
+### 336c — the rest ping stops 30 minutes into a rest, on both watches
+
+| Id | Decision | Backed by |
+|---|---|---|
+| D-33607 | No rest ping is owed once the rest has run 30 minutes (1800 s): the last ping is the last multiple of the interval before 1800 s; a multiple that is exactly 1800 s is not pinged. Apple: `WatchRestPingScheduler.step()` returns nil (loop ends, no tap) when `elapsedMs >= maxPingMs`. Wear: the same limit in the Dart rest screen's ping (`WatchRestPing.maxPingSeconds`, checked in `_pingIfOwed` after the rule; the rule and its shared contract table stay unchanged) and in the Kotlin `RestPingScheduler` (the wrist-down path; the 30-minute wake-lock cap stays as the battery bound). Resuming from a pause does not reset it: the rest's elapsed already excludes pauses. | `WatchRestPingScheduler.swift` `step`, `watch_rest_ping.dart` `isOwed`, `RestPingScheduler.kt` `scheduleNext`/`fire` |
+
+Scenarios: S-33612 Dart rest screen (haptics fake, rest started 1799 s before an injected clock, interval 30): one tick plays one ping and writes one `rest_ping` line; with the rest 1800 s old and interval 60 (the 1800 s boundary) a tick plays nothing and writes no line; with the rest 7200 s old nothing (fails without the change: the 1800 and 7200 cases ping today). The constant is 1800. S-33613 Apple scheduler: a rest at 1800 s with interval 30: `step()` returns nil and plays no ping; at 1799 s it pings once (boundary 1770). S-33614 Kotlin source guard: `MAX_PING_MS = 30 * 60 * 1000L`, `scheduleNext` stops (no `postDelayed`, lock released) when the due instant is at or past `startedAtMs + MAX_PING_MS`, `fire` ends without a tap when the reached multiple is at or past it.
+
+### 336b — the always-on rest screen shows a dimmed `N min` (Apple's `dimmedRestClock`)
+
+What a user sees: with the wrist down and the watch in its always-on (ambient) display, the rest shows the effort name, `N min` (whole minutes) and the next line in muted colour on black; the Next button is an outline (no lit fill, burn-in). Raise the wrist and it is the usual `m:ss` clock again. Only the rest screen changes (Apple's other screens are dimmed by the OS).
+
+| Id | Decision | Backed by |
+|---|---|---|
+| D-33608 | Countdown-end taps through the scheduler are NOT built: on Apple they come from the logging model's own 1 s `Timer` (`WatchLoggingModel.start`), kept alive by the workout session, not from `WatchRestPingScheduler`; Wear has the same shape (`watch_logging_screen.dart` `_refresh`) under the foreground service. Whether Wear needs a native timer for them waits for owner checks 38 and 53. | `WatchLoggingModel.swift` 85-103 |
+| D-33609 | Ambient state comes from `androidx.wear` `AmbientLifecycleObserver` (dependency `androidx.wear:wear:1.3.0`, manifest `uses-library com.google.android.wearable required=false`), attached to the activity's lifecycle, relayed over the channel `omnitrain/wear_ambient`: native calls Dart `changed(bool)`; Dart asks `current` once at start. Kotlin is lead-written and guarded as source text (no SDK on the Mac). | `SensorsRegistrar.kt`, `WearRestChannel.kt` pattern |
+| D-33610 | Dart: `lib/watch/ambient/watch_ambient.dart` — `WatchAmbientSource` (interface: `Future<bool> current()`, `Stream<bool> changes()`), `WearAmbientChannel` (the real one over the method channel; any error answers "not ambient"), `WatchAmbientState extends ChangeNotifier` (`bool ambient`, `start()`, `dispose()`; ignores duplicate values). `WearApp` takes `ambient: WatchAmbientSource?`, owns the state, passes `ambient: ValueListenable<bool>` (new optional param, default never ambient) to `WatchRestScreen`. | `wear_app.dart` `restAlarm` pattern |
+| D-33611 | `WatchRestScreen` ambient look: background black; every text colour `onSurfaceVariant`; clock text `WatchLoggingState.dimmedRestClock(seconds)` (new static in Dart, `"${max(0, s) ~/ 60} min"`); the burned line stays; the Next button is an `OutlinedButton` with the same shape/height/handler. The 1 s tick and the ping stay unchanged; a rebuild is requested in ambient only when the whole-minute count changed or the ambient flag flipped. The spoken label/value are unchanged. | `WatchRestView.swift` 69, 142; `watch_rest_screen.dart` |
+
+Scenarios: S-33615 `dimmedRestClock`: 0→`0 min`, 59→`0 min`, 60→`1 min`, 3599→`59 min`, 3600→`60 min`, -5→`0 min` (fails without the change: method missing). S-33616 `WatchAmbientState`: starts false; `start()` with `current()` true → true and one notification; a `changes()` false after true → false; a repeated value does not notify; `current()` throwing → stays false; after `dispose` a change does not throw. S-33617 `WearAmbientChannel` against a mock method channel: `current` true → true; a native `changed(true)` call → stream true; a non-bool/`PlatformException` → false. S-33618 rest screen (widget, Mock state): ambient false shows `m:ss` and a `FilledButton`; ambient true shows `N min` (a rest of 125 s shows `2 min`), no `FilledButton` and one `OutlinedButton` labelled Next, Scaffold background black; flipping the notifier back restores the clock; Next still ends the rest in ambient. S-33619 shell: `WearApp` with a fake source answering true shows the dimmed rest; with no source the rest looks as before. S-33620 Kotlin source guard: `AmbientLifecycleObserver` used in a new `WearAmbientChannel.kt`, channel name `omnitrain/wear_ambient`, `changed` invoked on enter and exit, registered in `SensorsRegistrar.kt`; gradle `androidx.wear:wear:1.3.0`; manifest `uses-library`.
+
+Input-reality: writers/units: ambient bool from the OS only; seconds are whole. Lifecycle: the state is created with the shell and disposed with it; ambient flips while a rest is open and while none is (the rest screen listens only while mounted). Settings changing: none. Time edges: a rest crossing a minute in ambient redraws once. Load: one rebuild a minute in ambient (none per second). Slot competition: none.
+
+| Phase | Agent | Scope | Marks |
+|---|---|---|---|
+| 336c-A | `crew-builder-watch` | Swift: `WatchRestPingScheduler.swift`, `WatchRestPingSchedulerTests.swift` | parallel |
+| 336c-B | lead edit (done, 2 lines in `watch_rest_ping.dart`, `watch_rest_screen.dart`); `crew-builder-watch` writes the test | new `test/wear_rest_ping_cap_test.dart` | parallel |
+| 336c-K | lead | `RestPingScheduler.kt` cap; guard in new `test/wear_rest_ping_cap_native_test.dart` text | parallel |
+| 336b-D | `crew-builder-watch` | `lib/watch/ambient/watch_ambient.dart` (new), `watch_rest_screen.dart`, `watch_logging_state.dart` (one static), `wear_app.dart`, `wear_main.dart` | parallel to the above |
+| 336b-K | lead | `WearAmbientChannel.kt` (new), `SensorsRegistrar.kt`, `build.gradle.kts`, wear `AndroidManifest.xml` | parallel |
+| 336b-T | `crew-builder-watch` | tests S-33615..S-33619 (`test/wear_ambient_test.dart`, `test/wear_ambient_screen_test.dart`), then the Kotlin guards S-33620 | after 336b-D, 336b-K |
+
+Not provable here: the Kotlin compiles; wrist-down timing; how the ambient screen looks on a real watch (owner check 54).

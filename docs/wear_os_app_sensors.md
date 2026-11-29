@@ -130,12 +130,64 @@ retries`). The diagnostics log keeps both paths: the native taps are
 written as `rest_ping` lines with `boundary=Ns late=Xms path=native`
 (group `S-33609 native fires into the log`, test `S-33609 two native fires
 write two path=native lines in order`), the screen's own lines look as
-before. The wake and vibrate policy is the owner's to confirm: a wake lock
+before. The tap has a battery bound on every half: a rest pings for its first 30 minutes only — the last tap is the last multiple of the interval before the cap, and a multiple that lands exactly on the cap is not tapped
+(`test/wear_rest_ping_cap_test.dart`, group `S-33612 the 30-minute limit`;
+`test/wear_rest_ping_cap_native_test.dart`, group `S-33614 the 30-minute
+ping limit in the Kotlin scheduler`), and Apple's scheduler ends its loop
+the same way (`WatchRestPingSchedulerTests`, S-33613). The wake and vibrate policy is the owner's to confirm: a wake lock
 capped at 30 minutes keeps the timer on time (a wrist-down rest longer than
 that loses its taps until the next arming), the tap is the on-screen
 ping's pattern played with notification usage, so do-not-disturb silences
 it, and no exact-alarm permission is used (owner check 53 in [the parity
 checks](wear_os_app_parity_checks.md)).
+
+## The rest screen in the always-on display (plan 336b)
+
+In the always-on (ambient) display only the rest screen is dimmed: a black
+background, the effort name, the rest as whole minutes —
+`WatchLoggingState.dimmedRestClock`, Apple's `dimmedRestClock` — and the
+next line in the theme's muted colour on black, the Next button an
+outline instead of the filled one, and the m:ss clock returns when the
+wrist is raised (`test/wear_ambient_screen_test.dart`, group `S-33618 the
+dimmed rest screen`, tests `S-33618: a true flag dims to \`2 min\` on
+black with an outlined Next` and `S-33618: the flag going false restores
+the clock, the filled button and the theme surface, and true dims again`);
+the spoken label and value are unchanged (`S-33618: in ambient the spoken
+value is unchanged`). The whole-minute text is
+`WatchLoggingState.dimmedRestClock`
+(`test/wear_ambient_test.dart`, group `S-33615 dimmedRestClock`, test
+`S-33615: whole minutes, the second dropped, never negative`).
+
+The ambient flag reaches Dart from the platform over the method channel
+`omnitrain/wear_ambient`: `WearAmbientChannel` reads `current` once and
+the native `changed` calls, over `WearAmbientChannel.kt` whose observer is
+`AmbientLifecycleObserver` from `androidx.wear:wear`, and any error or
+non-bool answer reads "not ambient"
+(`test/wear_ambient_test.dart`, group `S-33617 WearAmbientChannel`, tests
+`S-33617: a native changed(true) lands on the stream` and `S-33617: a
+PlatformException on current reads false`). `WatchAmbientState`
+(`lib/watch/ambient/watch_ambient.dart`) holds the flag, ignores
+repeats and survives a throwing source
+(`test/wear_ambient_test.dart`, group `S-33616 WatchAmbientState`, test
+`S-33616: start() with current true turns it true and notifies once`),
+and the shell takes the source and passes the flag down
+(`test/wear_ambient_screen_test.dart`, group `S-33619 the shell`, test
+`S-33619: a source answering true dims the shell rest`). The Kotlin half
+cannot be compiled on the Mac, so it is guarded as source text in
+`test/wear_rest_ping_cap_native_test.dart`, group `S-33620 the ambient
+channel of the Wear rest screen`. In ambient the rest screen redraws only
+when the whole-minute count changes, not once a second
+(`S-33618: in ambient, a tick inside one minute redraws no new minute and
+the minute boundary does`), and so does the shell around it: its
+one-second rebuild waits for the minute to move while the display is dimmed
+and a rest is open (`S-33619: dimmed with a rest open, the one-second tick
+schedules no frame until the whole minute moves`). The record banner, an
+accent-filled pill, is not shown while dimmed (`S-33618: the record banner
+is built only while not dimmed`). The countdown-end taps were not moved to the
+scheduler: on Apple they come from the logging model's own one-second
+timer kept alive by the workout session, and the Wear rest screen has the
+same shape under the foreground service; whether they need a native timer
+waits for owner checks 38 and 53.
 
 ## A workout survives the app being killed (plan 331)
 
