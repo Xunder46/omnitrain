@@ -14,9 +14,8 @@ import android.os.Vibrator
  * The rest screen's own tick stops when the screen turns off, so the ping cannot depend on
  * it. While a workout runs ([WorkoutService.running]) the Dart shell tells this object the
  * rest's effective start and the phone's Rest Ping interval, and it vibrates at each
- * multiple of the interval, whatever the screen is doing. A partial wake lock (held from
- * arming until the rest ends or the workout stops, with no cap, as the Apple workout session
- * keeps its app running) keeps the CPU awake so the timer fires on time; an exact-alarm
+ * multiple of the interval, whatever the screen is doing. A partial wake lock (capped at
+ * [MAX_HOLD_MS]) keeps the CPU awake for the rest so the timer fires on time; an exact-alarm
  * permission is not used.
  *
  * Everything runs on the main thread: the Flutter method channel and the [Handler] are
@@ -27,6 +26,13 @@ import android.os.Vibrator
 object RestPingScheduler {
 
     private const val WAKE_LOCK_TAG = "OmniTrain:restPing"
+
+    /**
+     * The longest the CPU is held for one arming: a rest left running does not drain the battery.
+     * After it the timer may not fire with the screen off, so a wrist-down rest longer than this
+     * loses its taps until the next arming.
+     */
+    private const val MAX_HOLD_MS = 30 * 60 * 1000L
 
     /** The burst: seven light taps 100 ms apart, as `SystemWatchHaptics.restPingTaps` plays on screen. */
     private const val TAP_COUNT = 7
@@ -110,7 +116,7 @@ object RestPingScheduler {
                 it.setReferenceCounted(false)
                 wakeLock = it
             }
-        lock.acquire()
+        lock.acquire(MAX_HOLD_MS)
     }
 
     private fun scheduleNext() {
