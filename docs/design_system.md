@@ -540,6 +540,8 @@ pattern.
 | Job | Shared piece | Where |
 |---|---|---|
 | Card surface | `OmniSurface` | `lib/widgets/layout/omni_surface.dart` |
+| Exercise row card | `OmniExerciseRow` | `lib/widgets/exercise/omni_exercise_row.dart` |
+| Block card | `OmniBlockCard` | `lib/widgets/layout/omni_block_card.dart` |
 | Section / card label | `OmniCardHeader` | `lib/widgets/layout/omni_card_header.dart` |
 | Screen header | `OmniBackHeader` | `lib/widgets/layout/omni_back_header.dart` |
 | Primary bottom action | `OmniBottomCTA` | `lib/widgets/layout/omni_bottom_cta.dart` |
@@ -555,6 +557,13 @@ pattern.
 | Countdown ring | `TimerRing` | `lib/widgets/session/timer_ring.dart` |
 | Text-entry dialog | none yet — hand-built `AlertDialog`s | — |
 | Bottom sheet | none yet — hand-built | — |
+
+An exercise card is drawn with `OmniExerciseRow` and a block with
+`OmniBlockCard`; the session list (live workout and Edit Session) and the
+routine editor share them (`test/omni_exercise_row_test.dart`,
+`test/omni_block_card_test.dart`, `test/session_routine_card_width_test.dart` ·
+`S-34203 the block-to-row inset is the same on both screens and equals 12 +
+the surface border width`).
 
 A new use of a "none yet" job must not grow the number of hand-built copies.
 Both hand-built populations are ratcheted: `test/ui_standards_contract_test.dart`

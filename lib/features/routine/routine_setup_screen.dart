@@ -21,14 +21,14 @@ import '../../core/utils/metric_stepping.dart';
 import '../../core/utils/unit_formatter.dart';
 import '../../data/models/models.dart';
 import '../../widgets/layout/omni_back_header.dart';
-import '../../widgets/layout/omni_surface.dart';
 import '../../widgets/layout/list_row_focus.dart';
+import '../../widgets/layout/omni_reorder_proxy.dart';
+import '../../widgets/exercise/omni_exercise_row.dart';
+import '../../widgets/layout/omni_block_card.dart';
 import '../../widgets/session/duration_entry_dialog.dart';
 import 'my_routines_screen.dart' show showDeleteRoutineDialog;
-import '../../widgets/dialogs/confirmation_dialog.dart'
-    show ConfirmationDialog;
+import '../../widgets/dialogs/confirmation_dialog.dart' show ConfirmationDialog;
 import '../../widgets/feedback/omni_message.dart';
-import '../../widgets/common/omni_empty_state.dart';
 
 /// Screen for creating or editing a workout routine (template)
 class RoutineSetupScreen extends StatefulWidget {
@@ -380,177 +380,112 @@ class _RoutineSetupScreenState extends State<RoutineSetupScreen> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: OmniSurface(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: OmniBlockCard(
+        title: segment.name ?? 'Block ${index + 1}',
+        subtitle: _segmentLabel(segment.segmentType),
+        headerActions: [
+          IconButton(
+            icon: const Icon(Icons.arrow_upward, size: 18),
+            color: theme.colorScheme.primary,
+            tooltip: 'Move block up',
+            onPressed: index > 0
+                ? () => widget.routineState.reorderSegments(index, index - 1)
+                : null,
+          ),
+          IconButton(
+            icon: const Icon(Icons.arrow_downward, size: 18),
+            color: theme.colorScheme.primary,
+            tooltip: 'Move block down',
+            onPressed: index < widget.routineState.currentSegments.length - 1
+                ? () => widget.routineState.reorderSegments(index, index + 1)
+                : null,
+          ),
+        ],
+        onAdd: () => _addExercise(context, segment.id),
+        menuItems: (context) => [
+          PopupMenuItem<String>(
+            onTap: () => _editSegment(segment),
+            child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        segment.name ?? 'Block ${index + 1}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _segmentLabel(segment.segmentType),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color:
-                              theme.textTheme.bodyMedium?.color ??
-                              theme.colorScheme.onSurface.withOpacity(0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                  color: theme.colorScheme.primary,
-                  tooltip: 'Move block up',
-                  onPressed: index > 0
-                      ? () => widget.routineState.reorderSegments(
-                          index,
-                          index - 1,
-                        )
-                      : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_downward, size: 18),
-                  color: theme.colorScheme.primary,
-                  tooltip: 'Move block down',
-                  onPressed:
-                      index < widget.routineState.currentSegments.length - 1
-                      ? () => widget.routineState.reorderSegments(
-                          index,
-                          index + 1,
-                        )
-                      : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  tooltip: 'Add exercise to block',
-                  onPressed: () => _addExercise(context, segment.id),
-                ),
-                PopupMenuButton(
-                  color: theme.colorScheme.surface,
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      onTap: () => _editSegment(segment),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.edit,
-                            size: 18,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Edit Block'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      onTap: () => widget.routineState.cloneSegment(segment.id),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.copy,
-                            size: 18,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Clone Block'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      onTap: () => _confirmDeleteSegment(segment),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            size: 18,
-                            color: theme.colorScheme.error,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Delete Block'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                Icon(Icons.edit, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text('Edit Block'),
               ],
             ),
-            const SizedBox(height: 12),
-            if (efforts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: OmniEmptyState(
-                  compact: true,
-                  icon: Icons.fitness_center_outlined,
-                  title: 'No exercises in this block yet.',
-                ),
-              )
-            else
-              ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                itemCount: efforts.length,
-                onReorder: (oldIndex, newIndex) {
-                  widget.routineState.reorderExercises(
-                    segment.id,
-                    oldIndex,
-                    newIndex,
-                  );
-                },
-                itemBuilder: (context, effortIndex) {
-                  final effort = efforts[effortIndex];
-                  final exercise = _exerciseCache[effort.exerciseId];
-                  final targets = widget.routineState.getEffortTargets(
-                    effort.id,
-                  );
-                  final setCount = _getSetCount(effort, targets);
+          ),
+          PopupMenuItem<String>(
+            onTap: () => widget.routineState.cloneSegment(segment.id),
+            child: Row(
+              children: [
+                Icon(Icons.copy, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text('Clone Block'),
+              ],
+            ),
+          ),
+          PopupMenuItem<String>(
+            onTap: () => _confirmDeleteSegment(segment),
+            child: Row(
+              children: [
+                Icon(Icons.delete, size: 18, color: theme.colorScheme.error),
+                const SizedBox(width: 8),
+                const Text('Delete Block'),
+              ],
+            ),
+          ),
+        ],
+        isEmpty: efforts.isEmpty,
+        children: [
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            proxyDecorator: omniReorderProxyDecorator,
+            itemCount: efforts.length,
+            onReorder: (oldIndex, newIndex) {
+              widget.routineState.reorderExercises(
+                segment.id,
+                oldIndex,
+                newIndex,
+              );
+            },
+            itemBuilder: (context, effortIndex) {
+              final effort = efforts[effortIndex];
+              final exercise = _exerciseCache[effort.exerciseId];
+              final targets = widget.routineState.getEffortTargets(effort.id);
+              final setCount = _getSetCount(effort, targets);
 
-                  return KeyedSubtree(
-                    key: ValueKey('row-${effort.id}'),
-                    child: _rowFocus.track(
-                      effort.id,
-                      ExerciseCard(
-                        key: ValueKey(effort.id),
-                        index: effortIndex,
-                        effort: effort,
-                        exercise: exercise,
-                        setCount: setCount,
-                        onDelete: () => _removeExercise(effort.id),
-                        moveTargets: [
-                          for (final other
-                              in widget.routineState.currentSegments)
-                            if (other.id != segment.id)
-                              (id: other.id, name: other.name ?? 'Block'),
-                        ],
-                        onMoveTo: (targetId) => unawaited(
-                          widget.routineState.moveExerciseToSegment(
-                            effort.id,
-                            targetId,
-                          ),
-                        ),
-                        onChangeTracking: () =>
-                            _changeTracking(context, effort, exercise),
-                        onTap: () => _openDetailForEffort(effort.id),
+              return KeyedSubtree(
+                key: ValueKey('row-${effort.id}'),
+                child: _rowFocus.track(
+                  effort.id,
+                  ExerciseCard(
+                    key: ValueKey(effort.id),
+                    index: effortIndex,
+                    effort: effort,
+                    exercise: exercise,
+                    setCount: setCount,
+                    onDelete: () => _removeExercise(effort.id),
+                    moveTargets: [
+                      for (final other in widget.routineState.currentSegments)
+                        if (other.id != segment.id)
+                          (id: other.id, name: other.name ?? 'Block'),
+                    ],
+                    onMoveTo: (targetId) => unawaited(
+                      widget.routineState.moveExerciseToSegment(
+                        effort.id,
+                        targetId,
                       ),
                     ),
-                  );
-                },
-              ),
-          ],
-        ),
+                    onChangeTracking: () =>
+                        _changeTracking(context, effort, exercise),
+                    onTap: () => _openDetailForEffort(effort.id),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -1134,118 +1069,65 @@ class ExerciseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: OmniSurface(
-        padding: const EdgeInsets.all(12),
-        // `OmniSurface` is a plain coloured `Container`, so an `InkWell` under
-        // it would paint its splash on the scaffold's Material *beneath* the
-        // opaque fill — an invisible ripple. This transparency Material gives
-        // the ink a surface to paint on, inside the card.
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(OmniTheme.surfaceBorderRadius),
+      padding: const EdgeInsets.only(bottom: kExerciseRowGap),
+      child: OmniExerciseRow(
+        title: exercise?.name ?? 'Unknown Exercise',
+        subtitle: _getTrackingLabel(effort.effortKind),
+        detail: '$setCount set${setCount == 1 ? '' : 's'}',
+        leading: ReorderableDragStartListener(
+          index: index,
+          child: Icon(
+            Icons.drag_indicator,
+            color: theme.colorScheme.onSurface.withOpacity(0.55),
+            size: 20,
+          ),
+        ),
+        menuTooltip: 'Show menu',
+        menuItems: (context) => [
+          PopupMenuItem<String>(
+            onTap: onChangeTracking,
             child: Row(
               children: [
-                ReorderableDragStartListener(
-                  index: index,
-                  child: Icon(
-                    Icons.drag_indicator,
-                    color: theme.colorScheme.onSurface.withOpacity(0.55),
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        exercise?.name ?? 'Unknown Exercise',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _getTrackingLabel(effort.effortKind),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color:
-                              theme.textTheme.bodyMedium?.color ??
-                              theme.colorScheme.onSurface.withOpacity(0.7),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '$setCount set${setCount == 1 ? '' : 's'}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface.withOpacity(0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                PopupMenuButton(
-                  color: theme.colorScheme.surface,
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      onTap: onChangeTracking,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.tune,
-                            size: 18,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Change Tracking'),
-                        ],
-                      ),
+                Icon(Icons.tune, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text('Change Tracking'),
+              ],
+            ),
+          ),
+          if (onMoveTo != null)
+            for (final target in moveTargets)
+              PopupMenuItem<String>(
+                key: Key('move_to_block_${target.id}'),
+                onTap: () => onMoveTo!(target.id),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.drive_file_move_outline,
+                      size: 18,
+                      color: theme.colorScheme.primary,
                     ),
-                    if (onMoveTo != null)
-                      for (final target in moveTargets)
-                        PopupMenuItem(
-                          key: Key('move_to_block_${target.id}'),
-                          onTap: () => onMoveTo!(target.id),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.drive_file_move_outline,
-                                size: 18,
-                                color: theme.colorScheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Move to ${target.name}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    PopupMenuItem(
-                      onTap: onDelete,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            size: 18,
-                            color: theme.colorScheme.error,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Remove'),
-                        ],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Move to ${target.name}',
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
+              ),
+          PopupMenuItem<String>(
+            onTap: onDelete,
+            child: Row(
+              children: [
+                Icon(Icons.delete, size: 18, color: theme.colorScheme.error),
+                const SizedBox(width: 8),
+                const Text('Remove'),
               ],
             ),
           ),
-        ),
+        ],
+        onTap: onTap,
       ),
     );
   }

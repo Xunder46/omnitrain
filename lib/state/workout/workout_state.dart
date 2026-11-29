@@ -382,6 +382,12 @@ class WorkoutState extends ChangeNotifier {
   Future<bool> moveExercise(String effortId, int delta) =>
       _sessionCore.moveExercise(effortId, delta);
 
+  /// Moves an exercise to position [toIndex] of its block's list, or (a loose
+  /// exercise) of the top-level list where a block counts as one item (plan
+  /// 343); false when nothing moved.
+  Future<bool> moveExerciseTo(String effortId, int toIndex) =>
+      _sessionCore.moveExerciseTo(effortId, toIndex);
+
   Future<String> addSessionBlock({String? name}) =>
       _sessionCore.addSessionBlock(name: name);
   Future<void> updateSessionBlock(SessionBlock block) =>

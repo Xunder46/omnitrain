@@ -1460,7 +1460,7 @@ void main() {
         final exerciseCard = tester.widget<ExerciseCard>(exerciseCardFinder);
         final popupMenuFinder = find.descendant(
           of: exerciseCardFinder,
-          matching: find.byType(PopupMenuButton),
+          matching: find.byType(PopupMenuButton<String>),
         );
         final popupMenu = tester.widget<PopupMenuButton>(popupMenuFinder);
         final popupContext = tester.element(popupMenuFinder);

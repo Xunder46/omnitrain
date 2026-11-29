@@ -1,5 +1,18 @@
 part of 'session_core.dart';
 
+/// One item of the list an exercise moves within (plan 343): a block with the
+/// efforts it holds, or one loose exercise. [primary] is the index the list
+/// sorts by; [secondary] carries the block-internal order only the block
+/// branch sorts by.
+typedef _OrderItem =
+    ({
+      String id,
+      bool isBlock,
+      int primary,
+      int? secondary,
+      List<SegmentEffort> efforts,
+    });
+
 extension SessionCoreEntryMethods on SessionCore {
   Future<String> addExerciseToSession(
     Exercise exercise, {
@@ -53,7 +66,8 @@ extension SessionCoreEntryMethods on SessionCore {
       );
 
       await _repository.createEffort(effort);
-      _efforts.putIfAbsent(segment.id, () => []).add(effort);
+      final stored = await _storedEffort(segment.id, effortId);
+      _efforts.putIfAbsent(segment.id, () => []).add(stored ?? effort);
 
       await addEntry(effortId, fromHistory: true);
 
@@ -63,6 +77,20 @@ extension SessionCoreEntryMethods on SessionCore {
       _setError('Failed to add exercise: $e');
       return '';
     }
+  }
+
+  /// The effort as the store holds it now (plan 344), so the cache carries the
+  /// indexes the store assigned; null when it cannot be read.
+  Future<SegmentEffort?> _storedEffort(
+    String segmentId,
+    String effortId,
+  ) async {
+    try {
+      for (final e in await _repository.getSegmentEfforts(segmentId)) {
+        if (e.id == effortId) return e;
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Appends [efforts] to the segment each one names, then notifies once
@@ -797,91 +825,54 @@ extension SessionCoreEntryMethods on SessionCore {
     if (delta != -1 && delta != 1) return false;
     final moving = _findEffort(effortId);
     if (moving == null) return false;
+
+    try {
+      final fresh = [for (final list in _efforts.values) ...list];
+      final located = _orderedItemsFor(moving, fresh);
+      if (located.from == -1) return false;
+      return moveExerciseTo(effortId, located.from + delta);
+    } catch (e) {
+      _setError('Failed to move exercise: $e');
+      return false;
+    }
+  }
+
+  /// Moves an exercise to position [toIndex] of the list it sits in (plan
+  /// 343): inside a block, that block's exercises; outside any block, the
+  /// top-level items where a block counts as one item. The list is built
+  /// from the in-memory efforts of every segment — the list the session
+  /// screen shows (a routine-started session has one segment per routine
+  /// block and its top-level list spans them all), re-sorted in the same
+  /// canonical order the screen sorts by; the cache can differ from the
+  /// store's stored indices until the next reload, and a move rewrites
+  /// the moved group's indices in both.
+  /// One renumber per call, never one per step. Returns false and writes
+  /// nothing for an unknown id, an out-of-range index, or [toIndex] equal to
+  /// the exercise's current index, or when the write failed.
+  Future<bool> moveExerciseTo(String effortId, int toIndex) async {
+    final moving = _findEffort(effortId);
+    if (moving == null) return false;
     _clearError();
 
     try {
-      final all = [for (final list in _efforts.values) ...list];
-      int topOf(SegmentEffort e) => e.topLevelOrderIndex ?? e.orderIndex;
-      int blockOf(SegmentEffort e) => e.blockOrderIndex ?? e.orderIndex;
-
-      Future<void> writeEffort(
-        SegmentEffort e, {
-        int? top,
-        int? inBlock,
-      }) async {
-        final next = SegmentEffort(
-          id: e.id,
-          segmentId: e.segmentId,
-          orderIndex: e.blockId == null
-              ? (top ?? e.orderIndex)
-              : (inBlock ?? e.orderIndex),
-          topLevelOrderIndex: top ?? e.topLevelOrderIndex,
-          blockOrderIndex: e.blockId == null
-              ? null
-              : (inBlock ?? e.blockOrderIndex),
-          effortKind: e.effortKind,
-          exerciseId: e.exerciseId,
-          note: e.note,
-          blockId: e.blockId,
-          createdAtMs: e.createdAtMs,
-          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-        );
-        if (next.orderIndex == e.orderIndex &&
-            next.topLevelOrderIndex == e.topLevelOrderIndex &&
-            next.blockOrderIndex == e.blockOrderIndex) {
-          return;
-        }
-        await _repository.updateEffort(next);
-        final list = _efforts[e.segmentId];
-        final at = list?.indexWhere((x) => x.id == e.id) ?? -1;
-        if (list != null && at != -1) list[at] = next;
+      final fresh = [for (final list in _efforts.values) ...list];
+      final located = _orderedItemsFor(moving, fresh);
+      if (located.from == -1) return false;
+      if (toIndex == located.from ||
+          toIndex < 0 ||
+          toIndex >= located.items.length) {
+        return false;
       }
+      final items = [...located.items];
+      items.insert(toIndex, items.removeAt(located.from));
+      final inBlock = moving.blockId != null;
 
-      if (moving.blockId != null) {
-        final group = all.where((e) => e.blockId == moving.blockId).toList()
-          ..sort((a, b) {
-            final byBlock = blockOf(a).compareTo(blockOf(b));
-            if (byBlock != 0) return byBlock;
-            final byTop = topOf(a).compareTo(topOf(b));
-            return byTop != 0 ? byTop : a.id.compareTo(b.id);
-          });
-        final from = group.indexWhere((e) => e.id == effortId);
-        final to = from + delta;
-        if (from == -1 || to < 0 || to >= group.length) return false;
-        group.insert(to, group.removeAt(from));
-        for (var i = 0; i < group.length; i++) {
-          await writeEffort(group[i], inBlock: i);
-        }
-        _notify();
-        return true;
-      }
-
-      // Top level: blocks and loose exercises together, as the list shows them.
-      final blocks = _blockManager.getSessionBlocks();
-      final items =
-          <({String id, bool isBlock, int top})>[
-            for (final b in blocks)
-              (
-                id: b.id,
-                isBlock: true,
-                top: b.topLevelOrderIndex ?? b.orderIndex,
-              ),
-            for (final e in all.where((e) => e.blockId == null))
-              (id: e.id, isBlock: false, top: topOf(e)),
-          ]..sort((a, b) {
-            final byTop = a.top.compareTo(b.top);
-            if (byTop != 0) return byTop;
-            if (a.isBlock != b.isBlock) return a.isBlock ? 1 : -1;
-            return a.id.compareTo(b.id);
-          });
-      final from = items.indexWhere((i) => !i.isBlock && i.id == effortId);
-      final to = from + delta;
-      if (from == -1 || to < 0 || to >= items.length) return false;
-      items.insert(to, items.removeAt(from));
       for (var i = 0; i < items.length; i++) {
         final item = items[i];
         if (item.isBlock) {
-          final block = blocks.firstWhere((b) => b.id == item.id);
+          final block = _blockManager
+              .getSessionBlocks()
+              .firstWhere((b) => b.id == item.id);
           if ((block.topLevelOrderIndex ?? block.orderIndex) != i) {
             await _blockManager.updateSessionBlock(
               SessionBlock(
@@ -896,11 +887,13 @@ extension SessionCoreEntryMethods on SessionCore {
             );
           }
           // A block's exercises carry its top-level place.
-          for (final inside in all.where((e) => e.blockId == block.id)) {
-            await writeEffort(inside, top: i);
+          for (final inside in item.efforts) {
+            await _writeEffort(inside, top: i);
           }
+        } else if (inBlock) {
+          await _writeEffort(item.efforts.single, inBlock: i);
         } else {
-          await writeEffort(all.firstWhere((e) => e.id == item.id), top: i);
+          await _writeEffort(item.efforts.single, top: i);
         }
       }
       _notify();
@@ -909,5 +902,115 @@ extension SessionCoreEntryMethods on SessionCore {
       _setError('Failed to move exercise: $e');
       return false;
     }
+  }
+
+  /// The effort's top-level place, as the list sorts by it.
+  int _effortTop(SegmentEffort e) => e.topLevelOrderIndex ?? e.orderIndex;
+
+  /// The effort's place inside its block, as the list sorts by it.
+  int _effortBlock(SegmentEffort e) => e.blockOrderIndex ?? e.orderIndex;
+
+  /// The items of the list the exercise [moving] sits in, in the same
+  /// canonical order the screen sorts by, and the index [moving]'s own
+  /// item holds there. [efforts] is the in-memory efforts of every
+  /// segment — the list the session screen shows (a routine-started
+  /// session has one segment per routine block and its top-level list
+  /// spans them all); the cache can differ from the store's stored
+  /// indices until the next reload, and a move rewrites the moved
+  /// group's indices in both. Inside a block, the list is that block's
+  /// exercises, sorted by block order, then top-level order, then id;
+  /// outside any block it is the top-level items — blocks and loose
+  /// exercises together, sorted by top-level order, a block after a loose
+  /// exercise on a tie, then id (plan 270).
+  ({List<_OrderItem> items, int from}) _orderedItemsFor(
+    SegmentEffort moving,
+    List<SegmentEffort> efforts,
+  ) {
+    if (moving.blockId != null) {
+      final items =
+          <_OrderItem>[
+            for (final e in efforts.where((e) => e.blockId == moving.blockId))
+              (
+                id: e.id,
+                isBlock: false,
+                primary: _effortBlock(e),
+                secondary: _effortTop(e),
+                efforts: <SegmentEffort>[e],
+              ),
+          ]..sort(_compareOrderItems);
+      return (items: items, from: items.indexWhere((i) => i.id == moving.id));
+    }
+
+    final blocks = _blockManager.getSessionBlocks();
+    final items =
+        <_OrderItem>[
+          for (final b in blocks)
+            (
+              id: b.id,
+              isBlock: true,
+              primary: b.topLevelOrderIndex ?? b.orderIndex,
+              secondary: null,
+              efforts: [for (final e in efforts.where((e) => e.blockId == b.id)) e],
+            ),
+          for (final e in efforts.where((e) => e.blockId == null))
+            (
+              id: e.id,
+              isBlock: false,
+              primary: _effortTop(e),
+              secondary: null,
+              efforts: <SegmentEffort>[e],
+            ),
+        ]..sort(_compareOrderItems);
+    return (
+      items: items,
+      from: items.indexWhere((i) => !i.isBlock && i.id == moving.id),
+    );
+  }
+
+  /// One ordering for both branches: [primary] first, then the block-internal
+  /// [secondary] only the block branch sorts by, then a block after a loose
+  /// exercise, then id. Each branch leaves the other's keys uniform, so no
+  /// tie-break it does not use ever fires.
+  int _compareOrderItems(_OrderItem a, _OrderItem b) {
+    final byPrimary = a.primary.compareTo(b.primary);
+    if (byPrimary != 0) return byPrimary;
+    final bySecondary = (a.secondary ?? 0).compareTo(b.secondary ?? 0);
+    if (bySecondary != 0) return bySecondary;
+    if (a.isBlock != b.isBlock) return a.isBlock ? 1 : -1;
+    return a.id.compareTo(b.id);
+  }
+
+  /// Writes [e]'s new positions; no write at all when none changed.
+  Future<void> _writeEffort(
+    SegmentEffort e, {
+    int? top,
+    int? inBlock,
+  }) async {
+    final next = SegmentEffort(
+      id: e.id,
+      segmentId: e.segmentId,
+      orderIndex: e.blockId == null
+          ? (top ?? e.orderIndex)
+          : (inBlock ?? e.orderIndex),
+      topLevelOrderIndex: top ?? e.topLevelOrderIndex,
+      blockOrderIndex: e.blockId == null
+          ? null
+          : (inBlock ?? e.blockOrderIndex),
+      effortKind: e.effortKind,
+      exerciseId: e.exerciseId,
+      note: e.note,
+      blockId: e.blockId,
+      createdAtMs: e.createdAtMs,
+      updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    if (next.orderIndex == e.orderIndex &&
+        next.topLevelOrderIndex == e.topLevelOrderIndex &&
+        next.blockOrderIndex == e.blockOrderIndex) {
+      return;
+    }
+    await _repository.updateEffort(next);
+    final list = _efforts[e.segmentId];
+    final at = list?.indexWhere((x) => x.id == e.id) ?? -1;
+    if (list != null && at != -1) list[at] = next;
   }
 }

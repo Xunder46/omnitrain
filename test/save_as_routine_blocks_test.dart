@@ -447,15 +447,31 @@ void main() {
           final inside = await state.addExerciseToSession(e2);
           await state.assignEffortToBlock(inside, upper);
 
-          // The real writers' precondition: the first block carries
-          // topLevelOrderIndex 0, and a loose effort added after it keeps an
-          // in-memory row without one, so its top falls back to orderIndex 0
-          // — the same key the block holds. The repository normalizes the
-          // tops it stores, so the tie is the in-memory view
-          // buildTemplateDraftBlocks reads.
+          // A tie at the top level cannot come from the writers any more
+          // (plan 344: a loose exercise added after a block takes the store's
+          // next place, behind the block), so it is seeded in the store the
+          // way a legacy row holds it — the loose exercise at place 0, the
+          // block's own place — and the state reloads to read it.
           final segmentId = (await repo.getSessionSegments(
             state.currentSession!.id,
           )).first.id;
+          final stored = state
+              .getEffortsForSegment(segmentId)
+              .firstWhere((e) => e.blockId == null);
+          await repo.updateEffort(
+            SegmentEffort(
+              id: stored.id,
+              segmentId: stored.segmentId,
+              orderIndex: 0,
+              topLevelOrderIndex: 0,
+              effortKind: stored.effortKind,
+              exerciseId: stored.exerciseId,
+              note: stored.note,
+              createdAtMs: stored.createdAtMs,
+              updatedAtMs: stored.updatedAtMs,
+            ),
+          );
+          await state.loadSessionData();
           final loose = state
               .getEffortsForSegment(segmentId)
               .firstWhere((e) => e.blockId == null);
@@ -484,6 +500,31 @@ void main() {
           reason:
               'S-27903b at a top-level tie the loose exercise is drafted '
               'before the block that shares its key',
+        );
+      });
+
+      test('S-27903c a loose exercise added after a block is drafted behind '
+          'it, the order the list shows (plan 344)', () async {
+        final exercises = await pickFour();
+        final e1 = exercises[0];
+        final e2 = exercises[1];
+        final (state, _) = await sessionWith(repo, (state) async {
+          final upper = await state.addSessionBlock(name: 'Upper');
+          await state.addExerciseToSession(e1);
+          final inside = await state.addExerciseToSession(e2);
+          await state.assignEffortToBlock(inside, upper);
+        });
+
+        final draft = draftOf(state);
+        expect(
+          shape(draft),
+          [
+            ['Upper', e2.name],
+            ['Main Block', e1.name],
+          ],
+          reason:
+              'S-27903c the loose exercise was added after the block, so the '
+              'list shows it behind the block and the draft follows the list',
         );
       });
 

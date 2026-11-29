@@ -229,7 +229,7 @@ void main() {
       final xCard = find.byKey(ValueKey(ids.xId));
       expect(xCard, findsOneWidget);
       await tester.tap(
-        find.descendant(of: xCard, matching: find.byType(PopupMenuButton)),
+        find.descendant(of: xCard, matching: find.byType(PopupMenuButton<String>)),
       );
       await tester.pumpAndSettle();
       // One item per OTHER block: B is offered, X's own block A is not.
@@ -278,7 +278,7 @@ void main() {
       final xCard = find.byKey(ValueKey(xId));
       expect(xCard, findsOneWidget);
       await tester.tap(
-        find.descendant(of: xCard, matching: find.byType(PopupMenuButton)),
+        find.descendant(of: xCard, matching: find.byType(PopupMenuButton<String>)),
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Move to '), findsNothing);

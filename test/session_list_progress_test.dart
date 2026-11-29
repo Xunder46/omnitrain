@@ -10,9 +10,9 @@
 //
 // Harness copied from `test/exercise_set_last_value_test.dart`
 // (`_freshRepo`, `_buildSessionDeps`, the screen pump). The pump stops
-// on the LIST: the tile is the `ListTile` whose title is the exercise
-// name, so its subtitle is read straight from the tile. Timed (`timed`)
-// and round exercises are pinned unchanged in S-25507.
+// on the LIST: the exercise card is the `OmniExerciseRow` whose title is
+// the exercise name, so its subtitle is read straight from the row.
+// Timed (`timed`) and round exercises are pinned unchanged in S-25507.
 
 import 'dart:async';
 
@@ -25,6 +25,7 @@ import 'package:omnitrain/features/session/workout_session_screen.dart';
 import 'package:omnitrain/state/routine/routine_state.dart';
 import 'package:omnitrain/state/settings/settings_state.dart';
 import 'package:omnitrain/state/workout/workout_state.dart';
+import 'package:omnitrain/widgets/exercise/omni_exercise_row.dart';
 
 import 'helpers/fake_preferences_service.dart';
 import 'helpers/fake_timer_alert_service.dart';
@@ -264,15 +265,15 @@ void main() {
           await _pumpSessionList(tester, deps);
 
           expect(find.text('3 of 3 sets'), findsOneWidget);
-          final tile = tester.widget<ListTile>(
+          final row = tester.widget<OmniExerciseRow>(
             find
                 .ancestor(
                   of: find.text(deps.exerciseName),
-                  matching: find.byType(ListTile),
+                  matching: find.byType(OmniExerciseRow),
                 )
                 .first,
           );
-          expect((tile.subtitle! as Text).data, '3 of 3 sets');
+          expect(row.subtitle, '3 of 3 sets');
 
           final done = tester.widget<Icon>(
             find.byKey(Key('exercise_tile_done_$effortId')),
@@ -379,15 +380,15 @@ void main() {
           // the base behaviour reads the singular round count, no mark.
           final round = await _buildSessionDeps(effortKind: 'round');
           await _pumpSessionList(tester, round);
-          final roundTile = tester.widget<ListTile>(
+          final roundRow = tester.widget<OmniExerciseRow>(
             find
                 .ancestor(
                   of: find.text(round.exerciseName),
-                  matching: find.byType(ListTile),
+                  matching: find.byType(OmniExerciseRow),
                 )
                 .first,
           );
-          final roundSubtitle = (roundTile.subtitle! as Text).data;
+          final roundSubtitle = roundRow.subtitle;
           expect(roundSubtitle, '1 round');
           expect(
             find.byKey(Key('exercise_tile_done_${round.effortId}')),

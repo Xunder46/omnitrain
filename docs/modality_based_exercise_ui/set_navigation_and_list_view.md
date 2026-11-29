@@ -164,7 +164,51 @@ logged set`, `S-4220: − on an all-logged effort drops the last set`,
   - **round**: "5 rounds"
   - **drill**: "1 of 3 holds", with the same check mark when every hold is finished (`S-25505`, and `S-25509` for a hold that finishes itself while the list is showing)
 - Tap exercise to enter detail view
+- Exercise cards in the list are the same width as in the routine editor
+  (inside a block; a loose row keeps its own side margins): the rows are the
+  shared `OmniExerciseRow` inside `OmniBlockCard` blocks. Verified by
+  `test/session_routine_card_width_test.dart` (`S-34203 the block-to-row inset
+  is the same on both screens and equals 12 + the surface border width`,
+  `S-34204 a loose session row keeps its 16 px side margins`)
 - The same `⋮` menu has `Move up` and `Move down` (greyed at the ends): a loose exercise swaps places with the item beside it (a block counts as one item, so an exercise can pass a block), and inside a block an exercise swaps with its neighbour. Positions are renumbered in the order shown, in the live list and in Edit Session; a rolling list only moves inside a block (plan 270, `test/move_exercise_test.dart`)
+- Each exercise card has a drag handle
+  (key `exercise_tile_drag_<effortId>`): inside a block it reorders the
+  block's exercises; a loose exercise is dragged among the page's loose
+  exercises and blocks (a block counts as one item and has no handle); a
+  rolling list shows handles only inside a block; block ordering stays in the
+  routine editor. The standard list is a `ReorderableListView`, so a long list
+  auto-scrolls during a drag; while dragging inside a block the page does not
+  auto-scroll. Verified by `test/session_drag_reorder_screen_test.dart`
+  (`S-34306 three loose exercises: every card has a handle and dragging A past
+  C reorders the list to B, C, A`, `S-34307 dragging P below Q reorders the
+  block only`, `S-34308 the block card has no handle and A dragged past it
+  lands behind it`, `S-34311 Edit Session keeps the dragged order with Save
+  Changes; a rolling list has handles only inside blocks`)
+- Dragging and the menu's Move up and Move down use the same state call
+  (`WorkoutState.moveExerciseTo(effortId, toIndex)`, which `moveExercise`
+  delegates to; both end in `_applyMove` in the list view), so a drag and the
+  menu cannot disagree. Verified by `test/session_drag_reorder_screen_test.dart`
+  (`S-34312 the menu Move up and a drag of the same exercise end in the same
+  order and stored indices`) and `test/move_exercise_test.dart` (`S-27001 a
+  loose exercise moves up and down among the others`)
+- A newly added exercise lands at the bottom of the list
+  (a loose one below the blocks, one added to a block at the bottom of its
+  block), and the order the session reads after a reload is the same one.
+  Verified by `test/session_live_order_matches_saved_test.dart` (groups
+  `live order matches saved (Mock)` and `live order matches saved (Hive)` ·
+  `S-34401 a loose exercise added after a block stays behind it`,
+  `S-34402 an exercise assigned to a block keeps its block place`,
+  `S-34403 a loose exercise on a routine session reads last`)
+- The dropped order shows at once
+  when a drag is released and stays there while the move is saved; when the
+  move cannot be saved the real order shows again. Verified by
+  `test/session_drag_settle_screen_test.dart`
+  (`S-34503 a slow effort write: the dropped loose order shows while the
+  write is pending and stays after it completes`, `S-34504 a slow effort
+  write: the dropped in-block order shows while the write is pending and
+  stays after it completes`, `S-34505a a failed effort write: the true order
+  comes back when the override is cleared`, `S-34505b a failed effort write:
+  the true order comes back when the override is cleared`)
 - Each tile has a `⋮` menu with `Remove exercise`: it asks (`Remove Exercise?`), then takes the whole exercise and everything logged for it out of the workout, in the live list and in Edit Session; its timers stop (plan 269, `test/remove_exercise_from_list_test.dart`)
 - Inline add-exercise-and-block bar at the end of the list (centred in the empty state); there is no FAB
 - Non-rolling list view does not render modality group headers.

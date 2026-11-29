@@ -22,7 +22,6 @@ import '../../core/services/stats_progress_service.dart';
 import '../../core/services/active_energy_service.dart';
 import '../../core/services/last_performance_service.dart';
 import '../../data/models/models.dart';
-import '../../widgets/common/omni_empty_state.dart';
 import '../../widgets/session/inline_metric_editor.dart';
 import '../../widgets/session/value_stepper_row.dart';
 import '../../widgets/session/timer_ring.dart';
@@ -32,7 +31,9 @@ import '../../widgets/session/last_sets_line.dart';
 import '../../widgets/session/duration_entry_dialog.dart';
 import '../../widgets/session/pr_toast.dart';
 import '../../widgets/layout/omni_bottom_cta.dart';
-import '../../widgets/layout/omni_surface.dart';
+import '../../widgets/exercise/omni_exercise_row.dart';
+import '../../widgets/layout/omni_block_card.dart';
+import '../../widgets/layout/omni_reorder_proxy.dart';
 import '../../state/routine/routine_state.dart';
 import '../../core/services/session_summary_service.dart';
 import '../../core/navigation/navigation.dart';
@@ -263,6 +264,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   // was made during this edit session. Combined with _editBuffer to decide
   // whether to show the "Discard changes?" dialog on back.
   bool _hasStructuralChanges = false;
+
+  /// Plan 345: the order a drop just chose, drawn until the move is saved and
+  /// the list reloaded, so the rows do not snap back for a moment. [_dropScope]
+  /// is a block id, or 'top' for the page list; [_dropIds] are the ids of that
+  /// scope's rows in the new order.
+  String? _dropScope;
+  List<String>? _dropIds;
+
+  /// Plan 345: moves started by drops run one after another, so a drop made
+  /// while an earlier one is still being saved is applied to the order that
+  /// move leaves behind (the drawn order it was dropped on).
+  Future<void> _moveQueue = Future<void>.value();
 
   // Pending session-duration override in edit mode (seconds from start).
   // Initialised from persisted timestamps when entering edit mode.
