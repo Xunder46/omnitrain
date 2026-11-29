@@ -118,4 +118,6 @@ dependencies {
     // builder takes a NotificationCompat builder.
     "wearImplementation"("androidx.wear:wear-ongoing:1.0.0")
     "wearImplementation"("androidx.core:core:1.13.1")
+    // The always-on (ambient) display of the rest screen (plan 336b): the lifecycle observer.
+    "wearImplementation"("androidx.wear:wear:1.3.0")
 }

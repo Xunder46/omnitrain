@@ -34,6 +34,14 @@ object RestPingScheduler {
      */
     private const val MAX_HOLD_MS = 30 * 60 * 1000L
 
+    /**
+     * No tap is played once the rest has run this long (plan 336, D-33607), as on the Apple watch:
+     * the last ping is the last multiple of the interval before it, and a multiple that is
+     * exactly this long is not pinged. Counted from the rest's effective start, so a re-arming
+     * does not restart it.
+     */
+    private const val MAX_PING_MS = 30 * 60 * 1000L
+
     /** The burst: seven light taps 100 ms apart, as `SystemWatchHaptics.restPingTaps` plays on screen. */
     private const val TAP_COUNT = 7
     private const val TAP_ON_MS = 25L
@@ -121,6 +129,10 @@ object RestPingScheduler {
 
     private fun scheduleNext() {
         val dueAt = nextDueAt(startedAtMs, intervalMs, System.currentTimeMillis())
+        if (dueAt - startedAtMs >= MAX_PING_MS) {
+            cancel()
+            return
+        }
         val runnable = Runnable { fire(dueAt) }
         pending = runnable
         main.postDelayed(runnable, (dueAt - System.currentTimeMillis()).coerceAtLeast(0L))
@@ -137,6 +149,10 @@ object RestPingScheduler {
         }
         // The multiple the rest has reached: after a late wake that may be past dueAt.
         val reachedMs = startedAtMs + ((now - startedAtMs) / intervalMs) * intervalMs
+        if (reachedMs - startedAtMs >= MAX_PING_MS) {
+            cancel()
+            return
+        }
         kept.add(
             mapOf(
                 "boundarySeconds" to (reachedMs - startedAtMs) / 1000L,

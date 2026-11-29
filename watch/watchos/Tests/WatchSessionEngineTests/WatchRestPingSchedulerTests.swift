@@ -415,4 +415,104 @@ final class WatchRestPingSchedulerTests: XCTestCase {
             "S-9110: the tap happened at the 30 s boundary, not a full interval later"
         )
     }
+
+    // MARK: - S-33613 the 30-minute limit
+
+    func testS33613StepJustBeforeTheLimitStillPings() async throws {
+        let (harness, state) = try await loggedRestFixture()
+        let intervalSeconds = 30
+        let haptics = RecordingHaptics()
+        let scheduler = WatchRestPingScheduler(
+            state: state,
+            interval: { intervalSeconds },
+            haptics: haptics,
+            sleep: { _ in }
+        )
+
+        harness.clock.advance(1799)
+        XCTAssertNotNil(
+            scheduler.step(),
+            "S-33613: just before the limit the last boundary (1770 s) is still owed"
+        )
+        XCTAssertEqual(
+            haptics.restPings, 1,
+            "S-33613: the boundary at 1770 s is pinged once before the limit"
+        )
+    }
+
+    func testS33613StepAtTheLimitPingsNothingAndEndsTheLoop() async throws {
+        let (harness, state) = try await loggedRestFixture()
+        // Interval 60: without the limit the 1800 s boundary would be owed here.
+        let intervalSeconds = 60
+        let haptics = RecordingHaptics()
+        let scheduler = WatchRestPingScheduler(
+            state: state,
+            interval: { intervalSeconds },
+            haptics: haptics,
+            sleep: { _ in }
+        )
+
+        harness.clock.advance(1800.05)
+        XCTAssertNil(
+            scheduler.step(),
+            "S-33613: at the limit the boundary exactly 30 min long is not pinged"
+        )
+        XCTAssertEqual(
+            haptics.restPings, 0,
+            "S-33613: a rest that has run 30 minutes taps no more"
+        )
+    }
+
+    func testS33613StepExactlyOnTheLimitPingsNothing() async throws {
+        let (harness, state) = try await loggedRestFixture()
+        // Interval 60: the 1800 s boundary is owed on this very millisecond without the limit.
+        let intervalSeconds = 60
+        let haptics = RecordingHaptics()
+        let scheduler = WatchRestPingScheduler(
+            state: state,
+            interval: { intervalSeconds },
+            haptics: haptics,
+            sleep: { _ in }
+        )
+
+        harness.clock.advance(1800)
+        XCTAssertGreaterThanOrEqual(
+            state.restElapsedMilliseconds() ?? 0, WatchRestPingScheduler.maxPingMs,
+            "the fixture reaches the limit to the millisecond"
+        )
+        XCTAssertNil(
+            scheduler.step(),
+            "S-33613: a rest exactly 30 minutes old is already past the last ping"
+        )
+        XCTAssertEqual(haptics.restPings, 0, "S-33613: no ping on the limit itself")
+    }
+
+    func testS33613StepLongPastTheLimitPingsNothing() async throws {
+        let (harness, state) = try await loggedRestFixture()
+        let intervalSeconds = 30
+        let haptics = RecordingHaptics()
+        let scheduler = WatchRestPingScheduler(
+            state: state,
+            interval: { intervalSeconds },
+            haptics: haptics,
+            sleep: { _ in }
+        )
+
+        harness.clock.advance(7200)
+        XCTAssertNil(
+            scheduler.step(),
+            "S-33613: long past the limit the wait loop ends at once"
+        )
+        XCTAssertEqual(
+            haptics.restPings, 0,
+            "S-33613: a rest left running for hours taps nothing"
+        )
+    }
+
+    func testS33613MaxPingMsIsThirtyMinutes() {
+        XCTAssertEqual(
+            WatchRestPingScheduler.maxPingMs, 1_800_000,
+            "S-33613: the cap is 30 minutes in milliseconds"
+        )
+    }
 }

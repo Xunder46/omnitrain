@@ -27,6 +27,7 @@ import '../../core/constants/diagnostics_entry.dart';
 import '../../core/constants/omni_theme.dart';
 import '../../core/platform/watch_request_frames.dart';
 import '../../core/services/diagnostics_log.dart';
+import '../ambient/watch_ambient.dart';
 import '../diagnostics/watch_diagnostics_screen.dart';
 import '../logging/watch_effort_rating_screen.dart';
 import '../logging/watch_effort_rating_state.dart';
@@ -74,6 +75,7 @@ class WearApp extends StatefulWidget {
     this.diagnostics,
     this.sensors,
     this.restAlarm,
+    this.ambient,
     this.clock,
   });
 
@@ -127,6 +129,9 @@ class WearApp extends StatefulWidget {
   /// null the rest screen pings from its own tick, as before.
   final WatchRestAlarmChannel? restAlarm;
 
+  /// The always-on display's state (plan 336b); null never dims.
+  final WatchAmbientSource? ambient;
+
   /// The clock the Start screen's entries-waiting line reads (plan 322,
   /// D-32207); left null it is the real UTC time. A test hands the clock its
   /// engine uses.
@@ -174,6 +179,12 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   late final WatchRestAlarm? _restAlarm = widget.restAlarm == null
       ? null
       : WatchRestAlarm(widget.restAlarm!, onFire: _logging.noteNativeRestPing);
+
+  /// The ambient flag the rest screen dims by (plan 336b): null when the shell
+  /// was built without a source, so the rest never dims.
+  late final WatchAmbientState? _ambient = widget.ambient == null
+      ? null
+      : WatchAmbientState(widget.ambient!);
 
   /// The summary a workout the wrist ended owes (plan 292): noted on every
   /// surface build, shown after the effort question.
@@ -274,10 +285,12 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     widget.transport.onIncoming(_onFrame);
     widget.transport.onReachabilityChanged = _reachabilityChanged;
     unawaited(_boot());
+    unawaited(_ambient?.start());
   }
 
   @override
   void dispose() {
+    _ambient?.dispose();
     _ticker?.cancel();
     _syncWatch?.cancel();
     _noticeTimer?.cancel();
@@ -478,8 +491,21 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     if (widget.paths.phoneReachable != reachable) {
       widget.paths.phoneReachable = reachable;
     }
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // In the always-on display the rest shows whole minutes, so the per-second
+    // rebuild waits for the minute to move (plan 336b, D-33611).
+    if (_ambient?.value == true && _logging.isResting) {
+      final minute = (_logging.restElapsedSeconds() ?? 0) ~/ 60;
+      if (_ambientMinute == minute) return;
+      _ambientMinute = minute;
+    } else {
+      _ambientMinute = null;
+    }
+    setState(() {});
   }
+
+  /// The whole minute the shell last rebuilt for while dimmed; null when not dimmed.
+  int? _ambientMinute;
 
   Future<void> _endRest() async {
     await _logging.endRest();
@@ -688,6 +714,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
               advance: _menu.jump,
               onNext: _endRest,
               pingArmed: () => _restAlarm?.isArmed ?? false,
+              ambient: _ambient,
             )
           : WatchLoggingPager(
               menu: _menu,

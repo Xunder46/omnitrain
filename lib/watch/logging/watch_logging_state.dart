@@ -13,6 +13,8 @@
 /// with nothing translated in between.
 library;
 
+import 'dart:math' as math;
+
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/capability.dart';
@@ -429,6 +431,11 @@ class WatchLoggingState {
     if (!isResting || rest == null) return null;
     return activeElapsedMs(rest, _clock()) ~/ 1000;
   }
+
+  /// What the always-on rest screen shows instead of the m:ss clock: whole
+  /// minutes only (Apple's `dimmedRestClock`, plan 336b).
+  static String dimmedRestClock(int seconds) =>
+      '${math.max(0, seconds) ~/ 60} min';
 
   /// What the native rest scheduler should hold (plan 336, D-33602): the running
   /// rest's row, its effective start (`startedAt` plus the pauses already taken,

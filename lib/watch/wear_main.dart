@@ -17,6 +17,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import '../core/services/diagnostics_log.dart';
 import '../core/services/diagnostics_storage_default.dart';
+import 'ambient/watch_ambient.dart';
 import 'app/wear_app.dart';
 import 'app/wear_watch_transport.dart';
 import 'logging/watch_effort_rating_state.dart';
@@ -111,6 +112,7 @@ Future<void> main() async {
       diagnostics: diagnostics,
       sensors: sensors,
       restAlarm: const WearRestAlarmChannel(),
+      ambient: WearAmbientChannel(),
     ),
   );
 }

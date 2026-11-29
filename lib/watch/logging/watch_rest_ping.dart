@@ -16,6 +16,11 @@
 library;
 
 class WatchRestPing {
+  /// No ping is played once a rest has run this long (plan 336, D-33607), as on the
+  /// Apple watch. The rule itself is unchanged: the callers stop asking, so the shared
+  /// contract table stays the rule's whole truth.
+  static const int maxPingSeconds = 30 * 60;
+
   /// The boundary the row being walked has already pinged at, in whole
   /// seconds.
   int _lastPinged = 0;

@@ -17,5 +17,7 @@ fun registerSensors(activity: Activity, engine: FlutterEngine): SensorBridge? {
     )
     // The rest ping with the wrist down (plan 336).
     WearRestChannel(activity.applicationContext, messenger)
+    // The always-on rest screen (plan 336b).
+    WearAmbientChannel(activity, messenger)
     return sensors
 }

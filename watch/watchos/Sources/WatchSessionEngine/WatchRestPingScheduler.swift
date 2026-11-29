@@ -29,6 +29,11 @@ public final class WatchRestPingScheduler {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
+    /// No ping is owed once a rest has run this long (plan 336, D-33607), as on Wear: a rest
+    /// left running does not tap for ever. The last ping is the last boundary before it, and
+    /// a boundary that is exactly this long is not pinged.
+    public nonisolated static let maxPingMs = 30 * 60 * 1000
+
     public init(
         state: WatchLoggingState,
         interval: @escaping () -> Int,
@@ -46,6 +51,7 @@ public final class WatchRestPingScheduler {
     public func step() -> TimeInterval? {
         let seconds = interval()
         let elapsedMs = state.restElapsedMilliseconds()
+        if let elapsed = elapsedMs, elapsed >= Self.maxPingMs { return nil }
         if rule.isOwed(
             restId: state.engine.timerFor(WatchTimerKind.rest)?.recordId,
             elapsed: elapsedMs.map { $0 / 1000 },

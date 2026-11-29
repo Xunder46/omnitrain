@@ -43,6 +43,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application>
+        <!-- The ambient observer of the rest screen (plan 336b): older watches ship it as a library. -->
+        <uses-library
+            android:name="com.google.android.wearable"
+            android:required="false" />
+
         <service
             android:name="dev.sasha.omnitrain.WorkoutService"
             android:exported="false"

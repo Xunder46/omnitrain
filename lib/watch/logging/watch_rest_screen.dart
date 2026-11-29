@@ -16,6 +16,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
@@ -36,6 +37,7 @@ class WatchRestScreen extends StatefulWidget {
     this.advance = _stay,
     this.haptics = const SystemWatchHaptics(),
     this.pingArmed = _never,
+    this.ambient,
   });
 
   final WatchLoggingState state;
@@ -55,6 +57,9 @@ class WatchRestScreen extends StatefulWidget {
   /// native half plays it, with the screen on or off. The default is "never",
   /// so a screen built without a shell pings as before.
   final bool Function() pingArmed;
+
+  /// Whether the always-on display is showing (plan 336b); null never dims.
+  final ValueListenable<bool>? ambient;
 
   static bool _never() => false;
 
@@ -78,13 +83,39 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
 
   Timer? _ticker;
 
+  int? _drawnMinute;
+
+  /// Whether the always-on display is showing right now; no listenable, never
+  /// dimmed.
+  bool get _dimmed => widget.ambient?.value ?? false;
+
+  int _minute() => (widget.state.restElapsedSeconds() ?? 0) ~/ 60;
+
+  void _onAmbient() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _ticker = Timer.periodic(_tick, (_) {
       _pingIfOwed();
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // Dimmed, the screen shows whole minutes: redraw only when the minute
+      // moved (D-33611).
+      if (_dimmed && _drawnMinute == _minute()) return;
+      setState(() {});
     });
+    widget.ambient?.addListener(_onAmbient);
+  }
+
+  @override
+  void didUpdateWidget(WatchRestScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ambient != widget.ambient) {
+      oldWidget.ambient?.removeListener(_onAmbient);
+      widget.ambient?.addListener(_onAmbient);
+    }
   }
 
   /// The ping, asked once per tick through the surface's own preferences. The
@@ -99,6 +130,9 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
       interval: interval,
     );
     if (!owed) return;
+    // A rest left running pings for its first 30 minutes only, as on the Apple watch
+    // (plan 336, D-33607).
+    if (elapsed != null && elapsed >= WatchRestPing.maxPingSeconds) return;
     // The rule has advanced its own `lastPinged` above, so a native half that
     // lets go later does not owe this boundary again (D-33603).
     if (widget.pingArmed()) return;
@@ -116,6 +150,7 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    widget.ambient?.removeListener(_onAmbient);
     super.dispose();
   }
 
@@ -133,9 +168,11 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
     final styles = Theme.of(context).textTheme;
     final labels = widget.state.restLabels;
     final compact = WatchLayout.isCompact(context);
+    final dim = _dimmed;
+    _drawnMinute = _minute();
 
     return Scaffold(
-      backgroundColor: scheme.surface,
+      backgroundColor: dim ? Colors.black : scheme.surface,
       body: SafeArea(
         child: Stack(
           fit: StackFit.expand,
@@ -150,7 +187,11 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                 children: [
                   Text(
                     labels.now,
-                    style: styles.labelMedium,
+                    style: dim
+                        ? styles.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          )
+                        : styles.labelMedium,
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -173,7 +214,9 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                                 _elapsed(),
                                 style: styles.headlineMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
-                                  color: scheme.onSurface,
+                                  color: dim
+                                      ? scheme.onSurfaceVariant
+                                      : scheme.onSurface,
                                 ),
                               ),
                             ),
@@ -195,18 +238,21 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  _nextButton(context, labels.next, compact),
+                  _nextButton(context, labels.next, compact, dim),
                 ],
               ),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: WatchPersonalRecordBanner(state: widget.state),
+            // The record banner is an accent-filled pill: a lit fill in the always-on
+            // display, so it waits for the wrist to be raised (plan 336b).
+            if (!dim)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: WatchPersonalRecordBanner(state: widget.state),
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -241,35 +287,47 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
   }
 
   /// The rest's elapsed time as "m:ss", read from the persisted row at this
-  /// instant rather than counted by the screen.
-  String _elapsed() =>
-      OmniDateUtils.formatClock((widget.state.restElapsedSeconds() ?? 0) * 1000);
+  /// instant rather than counted by the screen; dimmed, whole minutes only
+  /// (Apple's `dimmedRestClock`, plan 336b).
+  String _elapsed() {
+    final seconds = widget.state.restElapsedSeconds() ?? 0;
+    if (_dimmed) return WatchLoggingState.dimmedRestClock(seconds);
+    return OmniDateUtils.formatClock(seconds * 1000);
+  }
 
   /// The surface's one control: ending the rest and returning to logging. The
   /// shape is set explicitly, as the design system requires of every button;
-  /// the next line rides along as the hint (D-31606).
-  Widget _nextButton(BuildContext context, String hint, bool compact) {
+  /// the next line rides along as the hint (D-31606). Dimmed, an outline
+  /// button in the same shape (plan 336b).
+  Widget _nextButton(BuildContext context, String hint, bool compact, bool dim) {
+    final style = ButtonStyle(
+      shape: WidgetStateProperty.all(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(OmniTheme.buttonBorderRadius),
+        ),
+      ),
+      minimumSize: WidgetStateProperty.all(
+        Size.fromHeight(
+          compact
+              ? WatchLayout.compactButtonHeight
+              : OmniTheme.buttonPrimaryHeight,
+        ),
+      ),
+      tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
+    );
     return Semantics(
       hint: hint,
-      child: FilledButton(
-        style: ButtonStyle(
-          shape: WidgetStateProperty.all(
-            RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(OmniTheme.buttonBorderRadius),
+      child: dim
+          ? OutlinedButton(
+              style: style,
+              onPressed: _next,
+              child: const Text('Next'),
+            )
+          : FilledButton(
+              style: style,
+              onPressed: _next,
+              child: const Text('Next'),
             ),
-          ),
-          minimumSize: WidgetStateProperty.all(
-            Size.fromHeight(
-              compact
-                  ? WatchLayout.compactButtonHeight
-                  : OmniTheme.buttonPrimaryHeight,
-            ),
-          ),
-          tapTargetSize: compact ? MaterialTapTargetSize.shrinkWrap : null,
-        ),
-        onPressed: _next,
-        child: const Text('Next'),
-      ),
     );
   }
 }
