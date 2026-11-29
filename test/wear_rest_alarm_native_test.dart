@@ -121,18 +121,17 @@ void main() {
       '    private const val WAKE_LOCK_TAG = "OmniTrain:restPing"',
       'RestPingScheduler',
     );
-    _has(
-      _scheduler,
-      '    private const val MAX_HOLD_MS = 30 * 60 * 1000L',
-      'RestPingScheduler',
-    );
+    // No cap (owner decision 2026-11-28): the lock is held until `cancel`, as the
+    // Apple workout session keeps its app running for as long as the workout does.
+    expect(_scheduler, isNot(contains('MAX_HOLD_MS')));
     final hold = _body(_scheduler, 'private fun holdAwake(');
     _has(
       hold,
       '        val lock = wakeLock ?: power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)',
       'holdAwake',
     );
-    _has(hold, '        lock.acquire(MAX_HOLD_MS)', 'holdAwake');
+    _has(hold, '        lock.acquire()', 'holdAwake');
+    _has(hold, '                it.setReferenceCounted(false)', 'holdAwake');
     final cancel = _body(_scheduler, 'fun cancel() {');
     _has(cancel, '        pending?.let { main.removeCallbacks(it) }', 'cancel');
     _has(cancel, '        pending = null', 'cancel');
