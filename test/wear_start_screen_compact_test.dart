@@ -110,6 +110,16 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
   }
 }
 
+/// The target's top in the list's own coordinates: with the one lazy list
+/// (plan 340 D-34005) no single scroll offset has every item built, so
+/// positions are compared in content space, not viewport space.
+double _contentTop(WidgetTester tester, Finder target) {
+  final scrollable = tester.state<ScrollableState>(
+    find.byType(Scrollable).first,
+  );
+  return tester.getTopLeft(target).dy + scrollable.position.pixels;
+}
+
 void main() {
   for (final side in const [192.0, 227.0]) {
     testWidgets('S-29601 ${side}dp nothing overflows, the first routine shows '
@@ -175,14 +185,18 @@ void main() {
     (tester) async {
       await _open(tester, 192, routines: 2, everything: false);
 
-      // The grid pushed the second routine below the 192 dp viewport: scroll
-      // the whole order into view before measuring.
+      // The grid pushed the second routine below the 192 dp viewport: the
+      // whole screen is one lazy list (plan 340 D-34005), and no one scroll
+      // offset has all of it built, so each item is revealed right before it
+      // is read and its position is taken in the list's own coordinates.
+      await _reveal(tester, find.text('Cardio'));
+      final grid = _contentTop(tester, find.text('Cardio'));
+      await _reveal(tester, _button('Routine 0'));
+      final routine = _contentTop(tester, _button('Routine 0'));
+      await _reveal(tester, _button('Routine 1'));
+      final second = _contentTop(tester, _button('Routine 1'));
       await _reveal(tester, _button(WatchStartScreen.syncLabel));
-
-      final grid = tester.getTopLeft(find.text('Cardio')).dy;
-      final routine = tester.getTopLeft(_button('Routine 0')).dy;
-      final second = tester.getTopLeft(_button('Routine 1')).dy;
-      final sync = tester.getTopLeft(_button(WatchStartScreen.syncLabel)).dy;
+      final sync = _contentTop(tester, _button(WatchStartScreen.syncLabel));
       expect(grid, lessThan(routine));
       expect(routine, lessThan(second));
       expect(second, lessThan(sync));
@@ -206,7 +220,13 @@ void main() {
       expect(sync.right, 192 - 8);
       final routine = tester.getRect(_button('Routine 0'));
       expect(routine.height, 40);
-      expect(sync.top - routine.bottom, 4, reason: 'the 4 dp gap');
+      // Plan 340 D-34005: Nutrition and the divider now sit between the
+      // routines and Sync, so the 4 dp gap is Routine 0 → Nutrition.
+      final nutrition = tester.getRect(_button(WatchStartScreen.logFoodLabel));
+      expect(nutrition.height, 40);
+      expect(nutrition.top - routine.bottom, 4, reason: 'the 4 dp gap');
+      expect(sync.top, greaterThan(nutrition.bottom),
+          reason: 'the divider and Sync sit after Nutrition');
     },
   );
 
@@ -242,18 +262,20 @@ void main() {
     await _open(tester, 300);
 
     expect(tester.takeException(), isNull);
-    expect(
-      find.descendant(
-        of: find.byType(Expanded),
-        matching: find.byType(ListView),
-      ),
-      findsOneWidget,
-    );
+    // Plan 340 D-34005: the roomy layout is the same one scrolling list as the
+    // compact layout, nothing pinned under it — so no Expanded around a
+    // ListView any more, just the one list.
+    expect(find.byType(ListView), findsOneWidget);
     // D-31408: the grid fills the small viewport; scroll to the routine first.
+    // The one lazy list (plan 340 D-34005) disposes what it scrolls past, so
+    // each button is revealed right before it is measured.
     await _reveal(tester, _button('Routine 0'));
-    expect(tester.getSize(_button(WatchStartScreen.syncLabel)).height, 56);
     expect(tester.getSize(_button('Routine 0')).height, 56);
+    await _reveal(tester, _button(WatchStartScreen.syncLabel));
+    expect(tester.getSize(_button(WatchStartScreen.syncLabel)).height, 56);
+    await _reveal(tester, find.text(SearchOnPhoneHint.label));
     expect(find.text(SearchOnPhoneHint.label), findsOneWidget);
+    await _reveal(tester, find.text(WatchStartScreen.diagnosticsLabel));
     expect(find.text(WatchStartScreen.diagnosticsLabel), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

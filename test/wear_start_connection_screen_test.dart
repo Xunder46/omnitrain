@@ -231,6 +231,9 @@ void main() {
       await _open(tester, 300, routines: 2, isSyncing: true);
 
       final row = find.byKey(WatchStartScreen.syncingKey);
+      // Plan 340 D-34005: the row is a lazy list item now, not a pinned
+      // control — scroll it into view before reading it.
+      await _reveal(tester, row);
       expect(row, findsOneWidget);
       expect(find.text(WatchStartConnectionCopy.syncingLabel), findsOneWidget);
       expect(
@@ -340,6 +343,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       await _open(tester, 300, routines: 2, isSyncing: true);
 
+      // Plan 340 D-34005: the row is a lazy list item now — reveal it first.
+      await _reveal(tester, find.byKey(WatchStartScreen.syncingKey));
       final node = tester.getSemantics(find.byKey(WatchStartScreen.syncingKey));
       expect(node.label, 'Syncing');
       expect(

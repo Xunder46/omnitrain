@@ -204,6 +204,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   Timer? _ticker;
   bool _ready = false;
 
+  /// Bumped after every arrival from the phone; the Start screen clears its
+  /// missing-routine sentence when it changes (plan 340, D-34006).
+  int _arrivals = 0;
+
   /// Whether the up-front Health questions were put this run (plan 339): once
   /// per launch, whatever number of times the shell boots.
   bool _askedHealthAccess = false;
@@ -405,6 +409,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       _syncNoAnswer = false;
     }
     await widget.orchestrator.receive(frame);
+    _arrivals++;
     if (mounted) setState(_syncTicker);
   }
 
@@ -684,9 +689,10 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   }
 
   Widget _surface(BuildContext context) {
-    if (!_ready) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    // While the wrist restores what it holds it paints the Start screen at once,
+    // as the Apple wrist does, and ignores taps until the restore ends (plan 340,
+    // D-34006).
+    if (!_ready) return IgnorePointer(child: _startScreen());
 
     // The summary reads the engine's session on every build (plan 292): a
     // workout this process saw active and the wrist then ended owes one.
@@ -752,8 +758,13 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       );
     }
 
+    return _startScreen();
+  }
+
+  Widget _startScreen() {
     return WatchStartScreen(
       paths: widget.paths,
+      revision: _arrivals,
       onSessionStarted: _started,
       onSessionCancelled: _sessionCancelled,
       onOpenNutrition: _openNutrition,

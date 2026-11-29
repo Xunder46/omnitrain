@@ -39,6 +39,9 @@ class WatchMenuScreen extends StatefulWidget {
   static const double surfaceInset = 8;
   static const double rowGap = 4;
 
+  /// The divider between the exercise rows and Add Exercise (plan 340, D-34007).
+  static const Key addDividerKey = Key('wear-menu-add-divider');
+
   @override
   State<WatchMenuScreen> createState() => _WatchMenuScreenState();
 }
@@ -203,6 +206,8 @@ class _WatchMenuScreenState extends State<WatchMenuScreen> {
                   textAlign: TextAlign.center,
                 ),
               ),
+            const Divider(key: WatchMenuScreen.addDividerKey),
+            const SizedBox(height: WatchMenuScreen.rowGap),
             WatchUtilityButton(
               label: WatchMenuCopy.addExerciseLabel,
               onPressed: _add,
@@ -321,12 +326,6 @@ class _ConfirmScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: WatchMenuScreen.rowGap * 2),
-              OutlinedButton(
-                style: ButtonStyle(shape: shape, minimumSize: minimum),
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(cancel),
-              ),
-              const SizedBox(height: WatchMenuScreen.rowGap),
               FilledButton(
                 style: ButtonStyle(
                   shape: shape,
@@ -340,6 +339,12 @@ class _ConfirmScreen extends StatelessWidget {
                 ),
                 onPressed: () => Navigator.of(context).pop(true),
                 child: Text(action),
+              ),
+              const SizedBox(height: WatchMenuScreen.rowGap),
+              OutlinedButton(
+                style: ButtonStyle(shape: shape, minimumSize: minimum),
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(cancel),
               ),
             ],
           ),

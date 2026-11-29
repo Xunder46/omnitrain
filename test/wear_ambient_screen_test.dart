@@ -645,6 +645,83 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });
+
+    testWidgets('S-34002 the rest screen shows the Rest caption above the '
+        'effort name', (tester) async {
+      await restAt(tester, 125);
+
+      final caption = tester.widget<Text>(
+        find.byKey(WatchRestScreen.restCaptionKey),
+      );
+      expect(caption.data, WatchRestSurfaceCopy.restCaption,
+          reason: 'S-34002');
+      // Apple's own word, spelled out so the constant cannot drift with it.
+      expect(find.text('Rest'), findsOneWidget, reason: 'S-34002');
+      final label = surface.restLabels.now;
+      expect(find.text(label), findsOneWidget, reason: 'S-34002');
+      final captionTop =
+          tester.getRect(find.byKey(WatchRestScreen.restCaptionKey)).top;
+      final labelTop = tester.getRect(find.text(label)).top;
+      expect(captionTop, lessThan(labelTop), reason: 'S-34002');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('S-34002 the Rest caption stays in the always-on look',
+        (tester) async {
+      final theme = ThemeData(
+        colorScheme: const ColorScheme.dark(
+          onSurface: Color(0xFFFFFFFF),
+          onSurfaceVariant: Color(0xFF888888),
+        ),
+      );
+      final ambient = ValueNotifier<bool>(true);
+      await restAt(tester, 125, ambient: ambient, theme: theme);
+      expect(find.text('2 min'), findsOneWidget, reason: 'S-34002');
+
+      final caption = tester.widget<Text>(
+        find.byKey(WatchRestScreen.restCaptionKey),
+      );
+      expect(caption.data, WatchRestSurfaceCopy.restCaption,
+          reason: 'S-34002');
+      final scheme =
+          Theme.of(tester.element(find.byType(WatchRestScreen))).colorScheme;
+      expect(caption.style?.color, scheme.onSurfaceVariant, reason: 'S-34002');
+
+      ambient.value = false;
+      await tester.pump();
+      expect(find.byKey(WatchRestScreen.restCaptionKey), findsOneWidget,
+          reason: 'S-34002');
+      expect(find.text('2:05'), findsOneWidget, reason: 'S-34002');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('S-34002 the caption colour is the muted one when not dimmed',
+        (tester) async {
+      final theme = ThemeData(
+        colorScheme: const ColorScheme.dark(
+          onSurface: Color(0xFFFFFFFF),
+          onSurfaceVariant: Color(0xFF888888),
+        ),
+      );
+      final ambient = ValueNotifier<bool>(false);
+      await restAt(tester, 125, ambient: ambient, theme: theme);
+
+      final caption = tester.widget<Text>(
+        find.byKey(WatchRestScreen.restCaptionKey),
+      );
+      final scheme =
+          Theme.of(tester.element(find.byType(WatchRestScreen))).colorScheme;
+      expect(scheme.onSurface, isNot(scheme.onSurfaceVariant),
+          reason: 'S-34002');
+      expect(caption.style?.color, scheme.onSurfaceVariant, reason: 'S-34002');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
   });
 
   group('S-33619 the shell', () {

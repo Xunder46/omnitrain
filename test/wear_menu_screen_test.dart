@@ -47,6 +47,12 @@
 //             → `S-28135 ...`
 //   S-28136   after End the shell stops its one-second ticker
 //             → `S-28136 ...`
+//   S-34002   a divider sits between the exercise rows and Add Exercise
+//             → `S-34002 ...`
+//   S-34015   the Add list, empty, says to sync with the phone
+//             → `S-34015 ...`
+//   S-34016   the Finish and Discard questions list the action above Cancel
+//             → `S-34016 ...`
 //
 // Everything here is Mock-first: an in-memory store, a fake link and never a
 // real `Future.delayed` inside `testWidgets` (FakeAsync would hang on it). The
@@ -991,6 +997,98 @@ void main() {
     expect(
       tester.state<WearAppState>(find.byType(WearApp)).isTicking,
       isFalse,
+    );
+  });
+
+  testWidgets('S-34002 a divider sits between the exercise rows and Add Exercise',
+      (tester) async {
+    final harness = _Harness();
+    await _threeSlots(harness);
+    await _open(tester, harness);
+    await _openMenu(tester);
+
+    expect(find.byKey(WatchMenuScreen.addDividerKey), findsOneWidget);
+    final dividerTop =
+        tester.getRect(find.byKey(WatchMenuScreen.addDividerKey)).topLeft.dy;
+    expect(
+      dividerTop,
+      greaterThan(tester.getRect(_menuText('Press')).bottom),
+      reason: 'the divider sits below the last exercise row',
+    );
+    expect(
+      dividerTop,
+      lessThan(tester.getRect(_menuText(WatchMenuCopy.addExerciseLabel)).top),
+      reason: 'the divider sits above Add Exercise',
+    );
+  });
+
+  testWidgets('S-34016 the Finish question lists Finish above Cancel',
+      (tester) async {
+    final harness = _Harness();
+    await _threeSlots(harness);
+    await harness.engine.appendObservation(_wristSet('entry-34016', 'sx-bench'));
+    await _open(tester, harness);
+    await _openMenu(tester);
+
+    await tester.tap(find.text(WatchMenuCopy.finishLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester.getRect(find.text(WatchMenuCopy.confirmFinish)).top,
+      lessThan(tester.getRect(find.text(WatchMenuCopy.confirmCancel)).top),
+      reason: 'the action button is listed before Cancel',
+    );
+
+    await _answerDialog(tester, WatchMenuCopy.confirmCancel);
+  });
+
+  testWidgets('S-34016 the Discard question lists Discard above Cancel',
+      (tester) async {
+    final harness = _Harness();
+    await _threeSlots(harness);
+    await _open(tester, harness);
+    await _openMenu(tester);
+
+    await tester.tap(find.text(WatchMenuCopy.discardLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester.getRect(find.text(WatchMenuCopy.discardConfirmDiscard)).top,
+      lessThan(
+        tester.getRect(find.text(WatchMenuCopy.discardConfirmCancel)).top,
+      ),
+      reason: 'the action button is listed before Cancel',
+    );
+
+    await _answerDialog(tester, WatchMenuCopy.discardConfirmCancel);
+  });
+
+  testWidgets('S-34015 the Add list, empty, says to sync with the phone',
+      (tester) async {
+    final harness = _Harness();
+    // A session open, and the only one the watch holds: with no exercise in
+    // it, the launch restore stocks the Add list with nothing.
+    await harness.engine.createSession(modality: 'resistance_lifting');
+    await _open(tester, harness);
+    expect(
+      harness.paths.addableExercises,
+      isEmpty,
+      reason: 'the watch holds no exercise the Add list could offer',
+    );
+    await _openMenu(tester);
+
+    await tester.tap(find.text(WatchMenuCopy.addExerciseLabel));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text(WatchMenuCopy.addExerciseEmpty), findsOneWidget);
+    expect(
+      find.text('No exercises yet. Search on the phone and send one over.'),
+      findsNothing,
+    );
+    expect(
+      WatchMenuCopy.addExerciseEmpty,
+      'No exercises yet. Sync with your phone.',
+      reason: "Apple's words",
     );
   });
 }

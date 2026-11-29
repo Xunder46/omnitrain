@@ -29,6 +29,12 @@ import 'watch_logging_screen.dart';
 import 'watch_logging_state.dart';
 import 'watch_rest_ping.dart';
 
+/// What the rest screen's own chrome says (Apple `WatchRestSurfaceCopy`, plan
+/// 340 D-34007).
+abstract final class WatchRestSurfaceCopy {
+  static const String restCaption = 'Rest';
+}
+
 class WatchRestScreen extends StatefulWidget {
   const WatchRestScreen({
     super.key,
@@ -66,6 +72,8 @@ class WatchRestScreen extends StatefulWidget {
   /// Wrist-scale layout, as the logging surface carries it.
   static const double surfaceInset = 8;
   static const double surfaceInsetCompact = 4;
+
+  static const Key restCaptionKey = Key('wear-rest-caption');
 
   static Future<bool> _stay(String slotId) async => false;
 
@@ -185,6 +193,15 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text(
+                    WatchRestSurfaceCopy.restCaption,
+                    key: WatchRestScreen.restCaptionKey,
+                    style: styles.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                  ),
                   Text(
                     labels.now,
                     style: dim

@@ -38,6 +38,7 @@ class WatchStartScreen extends StatefulWidget {
     this.phoneProblem,
     this.syncNotice,
     this.healthAccessOff = false,
+    this.revision = 0,
   });
 
   final WatchSessionStartPaths paths;
@@ -84,10 +85,18 @@ class WatchStartScreen extends StatefulWidget {
   /// screen does (plan 339, D-33902). False hides the line.
   final bool healthAccessOff;
 
+  /// Bumped by the shell on every arrival from the phone. A change clears the
+  /// missing-routine sentence, as the Apple Start screen does when anything
+  /// arrives (plan 340, D-34006).
+  final int revision;
+
   static const Key syncingKey = Key('wear-start-syncing');
   static const Key phoneProblemKey = Key('wear-start-phone-problem');
   static const Key syncNoticeKey = Key('wear-start-sync-notice');
   static const Key healthAccessKey = Key('wear-start-health-access');
+
+  /// The divider above Sync (plan 340, D-34005), for tests.
+  static const Key syncDividerKey = Key('wear-start-sync-divider');
 
   /// The key of the status line, for tests.
   static const Key phoneStatusKey = Key('wear-start-phone-status');
@@ -138,6 +147,12 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
   String? _notice;
 
   WatchSessionStartPaths get _paths => widget.paths;
+
+  @override
+  void didUpdateWidget(WatchStartScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision) _notice = null;
+  }
 
   /// The status line, or nothing: one centred secondary line at the end of the
   /// scrolling list (plan 322, D-32204).
@@ -237,21 +252,24 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
             horizontal: WatchStartScreen.surfaceInset,
             vertical: WatchStartScreen.surfaceInsetCompact,
           ),
-          child: WatchLayout.isCompact(context)
-              ? _compactBody(context)
-              : _body(context),
+          child: _list(context, compact: WatchLayout.isCompact(context)),
         ),
       ),
     );
   }
 
-  /// The roomy layout: the grid, the planned button and the routines are one
-  /// scrolling list, the other buttons pinned under it (plan 314 D-31408).
-  Widget _body(BuildContext context) {
+  /// The whole screen is one scrolling list, in the order the Apple Start screen
+  /// shows (`WatchStartView.body`, plan 340 D-34005): the modality grid, the
+  /// planned button, the routines (or the empty sentence), the missing-routine
+  /// sentence, Nutrition, a divider and Sync, the status lines, Diagnostics, and
+  /// last Wear's own `Search on phone` hint. Nothing is pinned under it. Compact
+  /// screens keep the 40 dp heights and the bezel room (plan 296).
+  Widget _list(BuildContext context, {required bool compact}) {
     final plans = _paths.startablePlannedSessions;
+    final offersSync = widget.onRequestSync != null;
     final items = <Widget>[
       WatchModalityStartGrid(onPick: _startModality),
-      if (plans.isNotEmpty) _plannedButton(context, plans),
+      if (plans.isNotEmpty) _plannedButton(context, plans, compact: compact),
       if (_paths.routines.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(
@@ -267,108 +285,39 @@ class _WatchStartScreenState extends State<WatchStartScreen> {
         for (final routine in _paths.routines)
           WatchPrimaryButton(
             label: routine.name,
-            onPressed: () => _startFromRoutine(context, routine.routineId),
-          ),
-      ?_statusLine(context),
-      ?_problemLine(context),
-      ?_syncNoticeLine(context),
-      ?_healthAccessLine(context),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView.separated(
-            itemCount: items.length,
-            separatorBuilder: (context, index) =>
-                const SizedBox(height: WatchStartScreen.rowGap),
-            itemBuilder: (context, index) => items[index],
-          ),
-        ),
-        if (_notice != null) ...[
-          const SizedBox(height: WatchStartScreen.rowGap),
-          _noticeLine(context),
-        ],
-        const SizedBox(height: WatchStartScreen.rowGap),
-        if (widget.onRequestSync != null) ...[
-          const SizedBox(height: WatchStartScreen.rowGap),
-          _syncControl(context),
-        ],
-        if (widget.onOpenNutrition != null) ...[
-          const SizedBox(height: WatchStartScreen.rowGap),
-          WatchUtilityButton(
-            label: WatchStartScreen.logFoodLabel,
-            onPressed: widget.onOpenNutrition!,
-          ),
-        ],
-        if (widget.onOpenDiagnostics != null) ...[
-          const SizedBox(height: WatchStartScreen.rowGap),
-          WatchUtilityButton(
-            label: WatchStartScreen.diagnosticsLabel,
-            onPressed: widget.onOpenDiagnostics!,
-          ),
-        ],
-        if (_paths.phoneReachable) ...[
-          const SizedBox(height: WatchStartScreen.rowGap),
-          const SearchOnPhoneHint(),
-        ],
-      ],
-    );
-  }
-
-  /// Under [WatchLayout.compactBelow] the pinned buttons left the list no room
-  /// at all (plan 296): everything scrolls as one list, the modality grid
-  /// first, then the planned button and the routines, at the compact height
-  /// (plan 313: the planned button above the routines).
-  Widget _compactBody(BuildContext context) {
-    final plans = _paths.startablePlannedSessions;
-    final items = <Widget>[
-      WatchModalityStartGrid(onPick: _startModality),
-      if (plans.isNotEmpty) _plannedButton(context, plans, compact: true),
-      if (_paths.routines.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: WatchStartScreen.surfaceInset,
-          ),
-          child: Text(
-            WatchStartScreen.nothingSyncedLabel,
-            style: Theme.of(context).textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-        )
-      else
-        for (final routine in _paths.routines)
-          WatchPrimaryButton(
-            label: routine.name,
-            compact: true,
+            compact: compact,
             onPressed: () => _startFromRoutine(context, routine.routineId),
           ),
       if (_notice != null) _noticeLine(context),
-      if (widget.onRequestSync != null) _syncControl(context, compact: true),
       if (widget.onOpenNutrition != null)
         WatchUtilityButton(
           label: WatchStartScreen.logFoodLabel,
-          compact: true,
+          compact: compact,
           onPressed: widget.onOpenNutrition!,
         ),
-      if (widget.onOpenDiagnostics != null)
-        WatchUtilityButton(
-          label: WatchStartScreen.diagnosticsLabel,
-          compact: true,
-          onPressed: widget.onOpenDiagnostics!,
-        ),
+      if (offersSync) const Divider(key: WatchStartScreen.syncDividerKey),
+      if (offersSync) _syncControl(context, compact: compact),
       ?_statusLine(context),
       ?_problemLine(context),
       ?_syncNoticeLine(context),
       ?_healthAccessLine(context),
+      if (widget.onOpenDiagnostics != null)
+        WatchUtilityButton(
+          label: WatchStartScreen.diagnosticsLabel,
+          compact: compact,
+          onPressed: widget.onOpenDiagnostics!,
+        ),
       if (_paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(
       // The round bezel clips the corners of whatever sits at the very top or
-      // bottom: leave room so the first and last items start inside the circle.
-      padding: const EdgeInsets.symmetric(
-        vertical: WatchStartScreen.compactEdgeInset,
-      ),
+      // bottom: a compact screen leaves room so the first and last items start
+      // inside the circle.
+      padding: compact
+          ? const EdgeInsets.symmetric(
+              vertical: WatchStartScreen.compactEdgeInset,
+            )
+          : EdgeInsets.zero,
       itemCount: items.length,
       separatorBuilder: (context, index) =>
           const SizedBox(height: WatchStartScreen.rowGap),

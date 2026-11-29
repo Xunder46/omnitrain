@@ -14,6 +14,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../logging/watch_menu_state.dart';
 import '../session/watch_records.dart';
 import '../widgets/watch_controls.dart';
 import 'watch_exercise_groups.dart';
@@ -99,10 +100,15 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
   }
 
   /// Offline with nothing synced yet: the one thing that helps is the phone.
+  /// The list the menu opens (`keepPosition` is true only there) says to sync,
+  /// as Apple's Add list does; the Start picker says to search on the phone
+  /// (plan 340, D-34007).
   Widget _nothingToOffer(BuildContext context) {
     return Center(
       child: Text(
-        'No exercises yet. Search on the phone and send one over.',
+        widget.keepPosition
+            ? WatchMenuCopy.addExerciseEmpty
+            : 'No exercises yet. Search on the phone and send one over.',
         style: Theme.of(context).textTheme.bodySmall,
         textAlign: TextAlign.center,
       ),

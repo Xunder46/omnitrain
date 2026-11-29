@@ -24,6 +24,11 @@ abstract final class WatchMenuCopy {
   static const String discardLabel = 'Discard Session';
   static const String lockedCaption = 'An effort is running';
 
+  /// Said in place of rows when the Add Exercise list has nothing to offer
+  /// (Apple `WatchMenuCopy.addExerciseEmpty`, plan 340 D-34007).
+  static const String addExerciseEmpty =
+      'No exercises yet. Sync with your phone.';
+
   static const String confirmTitle = 'Finish Workout?';
   static const String confirmBody =
       'This action will save and close the workout session.';
