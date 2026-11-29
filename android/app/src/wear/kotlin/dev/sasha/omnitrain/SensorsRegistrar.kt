@@ -15,5 +15,7 @@ fun registerSensors(activity: Activity, engine: FlutterEngine): SensorBridge? {
         holdsActivity = { sensors.activityRecognitionGranted() },
         energy = energy,
     )
+    // The rest ping with the wrist down (plan 336).
+    WearRestChannel(activity.applicationContext, messenger)
     return sensors
 }

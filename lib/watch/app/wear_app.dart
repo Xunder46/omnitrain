@@ -36,6 +36,7 @@ import '../logging/watch_menu_screen.dart';
 import '../logging/watch_menu_state.dart';
 import '../logging/watch_metric_stepping.dart';
 import '../logging/watch_personal_bests.dart';
+import '../logging/watch_rest_alarm.dart';
 import '../logging/watch_rest_screen.dart';
 import '../logging/watch_workout_summary.dart';
 import '../logging/watch_workout_summary_screen.dart';
@@ -72,6 +73,7 @@ class WearApp extends StatefulWidget {
     this.water,
     this.diagnostics,
     this.sensors,
+    this.restAlarm,
     this.clock,
   });
 
@@ -120,6 +122,11 @@ class WearApp extends StatefulWidget {
   /// is; left null the wrist has no sensors, as before.
   final WatchSessionSensors? sensors;
 
+  /// The native rest scheduler's channel (plan 336). When given, the shell keeps
+  /// it in step with the running rest so the ping plays with the wrist down; left
+  /// null the rest screen pings from its own tick, as before.
+  final WatchRestAlarmChannel? restAlarm;
+
   /// The clock the Start screen's entries-waiting line reads (plan 322,
   /// D-32207); left null it is the real UTC time. A test hands the clock its
   /// engine uses.
@@ -162,6 +169,11 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     rating: widget.rating,
     logging: _logging,
   );
+
+  /// Keeps the native rest scheduler in step with the running rest (plan 336).
+  late final WatchRestAlarm? _restAlarm = widget.restAlarm == null
+      ? null
+      : WatchRestAlarm(widget.restAlarm!, onFire: _logging.noteNativeRestPing);
 
   /// The summary a workout the wrist ended owes (plan 292): noted on every
   /// surface build, shown after the effort question.
@@ -269,6 +281,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     _ticker?.cancel();
     _syncWatch?.cancel();
     _noticeTimer?.cancel();
+    _restAlarm?.sync(null);
     final sensors = widget.sensors;
     if (sensors != null && _sensedSession != null) {
       _sensedSession = null;
@@ -294,6 +307,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
       },
     );
     if (state == AppLifecycleState.resumed) {
+      unawaited(_restAlarm?.collect() ?? Future<void>.value());
       widget.paths.phoneReachable = widget.transport.isPhoneReachable;
       unawaited(_catchUp());
     }
@@ -385,6 +399,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   /// session runs, one rebuild a second keeps the countdown and the rest screen
   /// honest. With nothing running there is nothing to tick.
   void _syncTicker() {
+    _restAlarm?.sync(_logging.restAlarmPlan());
     _scheduleNoticeCheck();
     _syncSensors();
     final active = widget.engine.session?.status == WatchSessionStatus.active;
@@ -457,6 +472,7 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
   }
 
   void _refresh() {
+    _restAlarm?.sync(_logging.restAlarmPlan());
     _trackReachability();
     final reachable = widget.transport.isPhoneReachable;
     if (widget.paths.phoneReachable != reachable) {
@@ -667,7 +683,12 @@ class WearAppState extends State<WearApp> with WidgetsBindingObserver {
     final session = widget.engine.session;
     if (session != null && session.status == WatchSessionStatus.active) {
       final surface = _logging.isResting
-          ? WatchRestScreen(state: _logging, advance: _menu.jump, onNext: _endRest)
+          ? WatchRestScreen(
+              state: _logging,
+              advance: _menu.jump,
+              onNext: _endRest,
+              pingArmed: () => _restAlarm?.isArmed ?? false,
+            )
           : WatchLoggingPager(
               menu: _menu,
               logging: _logging,

@@ -35,6 +35,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
 
+    <!--
+      The rest ping with the wrist down (plan 336): the workout service vibrates at each multiple
+      of the phone's Rest Ping interval and holds the CPU awake while a rest runs.
+    -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <application>
         <service
             android:name="dev.sasha.omnitrain.WorkoutService"

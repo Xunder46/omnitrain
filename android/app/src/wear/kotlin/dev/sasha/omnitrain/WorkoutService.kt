@@ -39,6 +39,15 @@ class WorkoutService : Service() {
          */
         const val EXTRA_STARTED_AT_MILLIS = "startedAtMillis"
 
+        /**
+         * Whether the service is running (plan 336, D-33601): the rest ping scheduler arms only
+         * while it is, so a rest with no platform workout keeps the screen's own ping. Read and
+         * written on the main thread.
+         */
+        @Volatile
+        var running = false
+            private set
+
         private const val NAME_PREFIX = "exercise_type_"
         private const val FALLBACK_LABEL = "Workout"
 
@@ -98,6 +107,14 @@ class WorkoutService : Service() {
             .apply(applicationContext)
 
         startForeground(NOTIFICATION_ID, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
+        running = true
         return START_NOT_STICKY
+    }
+
+    /** The workout is over: the rest ping scheduler stops with it (plan 336, D-33601). */
+    override fun onDestroy() {
+        running = false
+        RestPingScheduler.cancel()
+        super.onDestroy()
     }
 }

@@ -21,6 +21,7 @@ import 'app/wear_app.dart';
 import 'app/wear_watch_transport.dart';
 import 'logging/watch_effort_rating_state.dart';
 import 'logging/watch_personal_bests.dart';
+import 'logging/watch_rest_alarm.dart';
 import 'nutrition/watch_nutrition_state.dart';
 import 'nutrition/watch_water_state.dart';
 import 'sensors/watch_platform_workout.dart';
@@ -109,6 +110,7 @@ Future<void> main() async {
       water: water,
       diagnostics: diagnostics,
       sensors: sensors,
+      restAlarm: const WearRestAlarmChannel(),
     ),
   );
 }

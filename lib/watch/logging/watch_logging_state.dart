@@ -32,6 +32,7 @@ import '../session/watch_timer_math.dart';
 import '../start/watch_routine_catalog.dart';
 import 'watch_metric_stepping.dart';
 import 'watch_personal_bests.dart';
+import 'watch_rest_alarm.dart';
 import 'watch_rest_labels.dart';
 import 'watch_timer_haptics.dart';
 
@@ -286,6 +287,19 @@ class WatchLoggingState {
     );
   }
 
+  /// Writes one `rest_ping` line for a ping the native scheduler played while
+  /// the screen was not ticking (plan 336, D-33604): the multiple it stands for
+  /// and how many milliseconds after its due instant it played. The screen's own
+  /// lines carry no `path` word.
+  void noteNativeRestPing(WatchNativePing ping) {
+    _diagnostics?.note(
+      'rest_ping',
+      session: _engine.session?.sessionId,
+      detail:
+          'boundary=${ping.boundarySeconds}s late=${ping.lateMs}ms path=native',
+    );
+  }
+
   /// How long the "New PR" banner stays up (plan 289, D-28901); the banner's
   /// copy class reads the same number.
   static const Duration personalRecordWindow = Duration(seconds: 4);
@@ -414,6 +428,28 @@ class WatchLoggingState {
     final rest = _engine.timerFor(WatchTimerKind.rest);
     if (!isResting || rest == null) return null;
     return activeElapsedMs(rest, _clock()) ~/ 1000;
+  }
+
+  /// What the native rest scheduler should hold (plan 336, D-33602): the running
+  /// rest's row, its effective start (`startedAt` plus the pauses already taken,
+  /// in epoch milliseconds) and the phone's Rest Ping interval. Null when no
+  /// rest runs, the rest is paused, the interval is Off (0) or the session is not
+  /// active.
+  WatchRestAlarmPlan? restAlarmPlan() {
+    final rest = _engine.timerFor(WatchTimerKind.rest);
+    final interval = units.restPingSeconds;
+    if (!isResting ||
+        rest == null ||
+        rest.state != WatchTimerState.running ||
+        interval <= 0) {
+      return null;
+    }
+    return (
+      restId: rest.recordId,
+      startedAtMs:
+          rest.startedAt.millisecondsSinceEpoch + rest.accumulatedPauseMs,
+      intervalSeconds: interval,
+    );
   }
 
   // ---------------------------------------------------------------------------

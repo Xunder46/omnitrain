@@ -11,7 +11,7 @@
 /// taps through the injected haptics when one is owed. One control, Next: it
 /// ends the rest — moving the session on when the next line names an exercise
 /// (D-31605) — and returns to logging (D-161). No End, no picker, no dial, no
-/// pause.
+/// pause. With the native scheduler armed (plan 336) the tick plays nothing.
 library;
 
 import 'dart:async';
@@ -35,6 +35,7 @@ class WatchRestScreen extends StatefulWidget {
     required this.onNext,
     this.advance = _stay,
     this.haptics = const SystemWatchHaptics(),
+    this.pingArmed = _never,
   });
 
   final WatchLoggingState state;
@@ -48,6 +49,14 @@ class WatchRestScreen extends StatefulWidget {
   /// Where the rest's ping goes. The default is the platform channel, as the
   /// logging surface defaults it.
   final WatchHaptics haptics;
+
+  /// Whether the native scheduler holds this rest's ping (plan 336, D-33603).
+  /// While it does, the screen's own tick plays no tap and writes no line: the
+  /// native half plays it, with the screen on or off. The default is "never",
+  /// so a screen built without a shell pings as before.
+  final bool Function() pingArmed;
+
+  static bool _never() => false;
 
   /// Wrist-scale layout, as the logging surface carries it.
   static const double surfaceInset = 8;
@@ -90,6 +99,9 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
       interval: interval,
     );
     if (!owed) return;
+    // The rule has advanced its own `lastPinged` above, so a native half that
+    // lets go later does not owe this boundary again (D-33603).
+    if (widget.pingArmed()) return;
     // The line is written before the tap, so a tap that never arrives still
     // leaves the line (plan 321, D-32102). The rule is owed only with a running
     // rest and an interval above 0, so both are set here.
