@@ -4,7 +4,13 @@
 
 ## The Start screen on a small watch
 
-On a screen shorter than 260 dp the Start screen is one scrolling list: the four modality buttons first, then the planned-workout button when there is one, then the routines, then `Sync`, `Nutrition`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each row after the grid 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192) and the cells are 86 x 61.4 dp at 192 dp, 72 dp tall from 227 dp up (S-31411). On a taller screen the grid, a plan's button and the routines are one scrolling list there too, the grid cells 72 dp and the plan's button 56 dp, with the other buttons pinned under it (S-31411 800x600 the roomy cell and the list order, S-31411 300x300 the roomy layout with every button holds, `test/wear_modality_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
+On a screen shorter than 260 dp the Start screen is one scrolling list: the four modality buttons first, then the planned-workout button when there is one, then the routines, then `Nutrition`, a divider, `Sync`, the status lines, `Diagnostics` (debug and profile builds) and the `Search on phone` hint, each row after the grid 40 dp tall with a 4 dp gap and 16 dp of room above the first and below the last item for the round bezel (`WatchStartScreen`, plan 296); the planned button is 40 dp there (S-31314 192x192) and the cells are 86 x 61.4 dp at 192 dp, 72 dp tall from 227 dp up (S-31411). On a taller screen the grid, a plan's button and the routines are one scrolling list there too, the grid cells 72 dp and the plan's button 56 dp, with every other button after it in the same list (S-31411 800x600 the roomy cell and the list order, S-31411 300x300 the roomy layout with every button holds, `test/wear_modality_start_screen_test.dart`) (`test/wear_start_screen_compact_test.dart` for the rest).
+
+While the shell is restoring what it holds, the Start screen is on screen
+at once — no spinner, no `OmniTrain` loading label — and taps are ignored
+until the restore ends
+(`test/wear_start_restore_shell_test.dart`: `S-34014 a held restore paints
+the Start screen, ignores a tap, then the same tap opens the picker`).
 
 The same rule holds for
 the exercise picker on a screen shorter than 260 dp: one scrolling
@@ -51,6 +57,14 @@ And backing out of the exercise picker abandons the empty session
 (S-31414a backing out of a free plan abandons the empty session,
 `test/wear_modality_start_screen_test.dart`). Not built: the plan's
 modality, plans of other days.
+
+The missing-routine sentence clears by itself when anything arrives from
+the phone — a change of the screen's `revision` clears it, and the shell
+bumps that one counter after every frame the orchestrator receives — with
+no tap (`test/wear_start_order_test.dart`: `S-34013 the notice clears on an
+arrival, in either direction`; through the shell,
+`test/wear_start_restore_shell_test.dart`: `S-34013 a frame from the phone
+clears the missing-routine sentence, through the shell`).
 
 ## The modality start buttons
 
@@ -161,13 +175,12 @@ grace first`, `a reachability change re-arms the grace timer`, `a frame
 arrival re-arms the grace timer`, `the receipt for the set clears the line`).
 
 The three lines — status, problem, waiting — are ordinary text items at the
-END of the scrolling list in both the roomy and the compact layouts, so the
-pinned buttons of the roomy layout do not grow (screen S-32202: `300dp the
-status line is the last list item of the roomy layout`, `192dp status line
-plus Sync, Nutrition, Diagnostics and the phone hint; the line is above the
-hint and Sync still taps`; S-32205: `everything at once, 192dp, no overflow`;
-S-32208: `300dp the line reads the count and sits after the problem line`,
-`192dp the line fits with everything at once`,
+END of the one scrolling list in both the roomy and the compact layouts
+(screen S-32202: `300dp the status line is the last list item of the roomy
+layout`, `192dp status line plus Sync, Log food, Diagnostics and the phone
+hint; the line is above the hint and Sync still taps`; S-32205: `everything
+at once, 192dp, no overflow`; S-32208: `300dp the line reads the count and
+sits after the problem line`, `192dp the line fits with everything at once`,
 `test/wear_start_connection_screen_test.dart`).
 
 The words are the Apple wrist's, copied verbatim (plan 322; the rules are the
@@ -245,6 +258,29 @@ rating`, the question headings and `Nutrition`; the page-count sentence and
 the food-row sentences are ours. How to hear all of it on a real watch is
 [check 40](wear_os_app.md). Not built: screen-reader actions to step a value,
 an accessible swipe between exercises; the menu reaches every exercise.
+
+## The menu and rest wording matches the Apple watch (plan 340, group A)
+
+The session menu's exercise list keeps a divider between the exercise rows
+and `Add Exercise` (`test/wear_menu_screen_test.dart`: `S-34002 a divider
+sits between the exercise rows and Add Exercise`). The rest screen shows a
+small `Rest` caption above the effort name — in the ordinary look and in
+the always-on look, the caption in the muted colour when the screen is not
+dimmed (`test/wear_ambient_screen_test.dart`: `S-34002 the rest screen
+shows the Rest caption above the effort name`, `S-34002 the Rest caption
+stays in the always-on look`, `S-34002 the caption colour is the muted one
+when not dimmed`). The Add Exercise list opened from the menu says, when
+empty, `No exercises yet. Sync with your phone.`, while the Start picker
+keeps `No exercises yet. Search on the phone and send one over.`
+(`test/wear_menu_screen_test.dart`: `S-34015 the Add list, empty, says to
+sync with the phone`). The Finish and Discard Session questions list the
+action button above `Cancel` (`test/wear_menu_screen_test.dart`: `S-34016
+the Finish question lists Finish above Cancel`, `S-34016 the Discard
+question lists Discard above Cancel`). The menu still opens from Wear's
+own bottom `Menu` button, not Apple's top list icon — a Wear-only keep, a
+round screen with the clock in the corner (`test/wear_app_test.dart`:
+`S-28120 an active session shows the logging surface with the Menu
+button`).
 
 > **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.

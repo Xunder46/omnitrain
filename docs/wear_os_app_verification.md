@@ -120,7 +120,8 @@
   restores the clock and the filled button, Next still ends the rest, an
   ambient redraw only at a minute boundary, the spoken value unchanged, and
   the shell with a fake source, with none, and with a stream change back
-  (S-33618, S-33619).
+  (S-33618, S-33619); the `Rest` caption above the effort name, in the
+  always-on look too, in the muted colour when not dimmed (S-34002).
 - `test/wear_rest_ping_cap_test.dart` — the rest screen stops pinging 30
   minutes into a rest (plan 336c): the last boundary under the cap still
   pings, a boundary exactly at the cap and a rest already past it ping
@@ -165,7 +166,10 @@
   work-clock lock, and what End has to save.
 - `test/wear_menu_screen_test.dart` — the menu over the shell: the ladder rows,
   the three actions, the Finish and Discard questions, the add path and the
-  phone-side removal.
+  phone-side removal; the divider between the exercise rows and `Add
+  Exercise`, the empty Add list telling you to sync with the phone, and the
+  Finish and Discard questions listing the action above `Cancel` (S-34002,
+  S-34015, S-34016).
 - `test/watch_pager_state_test.dart` — the pager rule: page, count and label,
   the lock, the neighbour page with no wrap, the jump a settled swipe makes,
   and the notice window.
@@ -402,6 +406,16 @@
   `totalDistance` in metres with the calories and retries once without both,
   asks `DISTANCE_DELTA` with the workout on Android only, and the manifest
   declares the write (S-33201..S-33206).
+- `test/wear_start_order_test.dart` — the Start screen as one scrolling list
+  in Apple's order on a roomy and a compact screen, nothing pinned under it,
+  the list without the divider and Sync when the watch offers no Sync, and
+  the missing-routine sentence clearing on an arrival in either direction
+  (S-34001, S-34013).
+- `test/wear_start_restore_shell_test.dart` — the shell while it restores: a
+  frame from the phone clearing the missing-routine sentence through the
+  shell (S-34013), and a held restore painting the Start screen with no
+  spinner, ignoring a tap until the restore ends and the same tap then
+  opening the picker (S-34014).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

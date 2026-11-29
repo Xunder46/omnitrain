@@ -1,6 +1,6 @@
 # Plan 340 — The smaller differences between the two watches, closed in four small PRs: Start and menu order and wording, the picker, the dial and portion screen, and steps (parity sweep 2, gaps J and K; index plan)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Four independent PRs, one builder run each, in the order below; each is a Dart change with its own tests (steps adds a Kotlin stream the lead writes). The owner can drop any item before its PR is built: the items marked **Wear-only, keep** are differences where Wear has something Apple lacks.
+Status: seeded 2026-11-27. Group A (A1 and A2) built and verified 2026-11-29 (base `1900babc`); groups B, C and D not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. Four independent PRs, one builder run each, in the order below; each is a Dart change with its own tests (steps adds a Kotlin stream the lead writes). The owner can drop any item before its PR is built: the items marked **Wear-only, keep** are differences where Wear has something Apple lacks.
 
 ## What the sweep found
 
@@ -19,6 +19,9 @@ Each group is accepted on its own scenarios below. Acceptance: S-34001..S-34012 
 | ID | Decision | Backing |
 |---|---|---|
 | D-34001 | Group A: Start-screen order and lines follow Apple's (`WatchStartView.swift` order read by the builder from the file, pinned by a Dart widget test): Nutrition before Sync; the 'routine not found' sentence clears when any frame arrives; the restore shows the empty start surface, not a splash; the menu gets a divider before End and Discard; the rest screen shows the 'Rest' caption; the add-list empty text, confirm-button order and the menu's list icon take Apple's. The 'Search on phone' hint stays (Wear-only). | sheet 1 #11, #29-31, #19; sheet 2 rows 18, 21, 23; `watch_start_screen.dart`; `watch_menu_screen.dart` |
+| D-34005 | Group A1 (built first, 2026-11-29; base `f92e9a90`): the Start screen is ONE scrolling list on every screen size in Apple's order (`WatchStartView.body`): grid, planned button, routines or the empty sentence, the missing-routine sentence, `Nutrition`, a divider and `Sync` (or the Syncing row; both only when the shell offers Sync), the status line, the phone-problem line, the entries-waiting line, the Health line, `Diagnostics`, then Wear's own `Search on phone` hint last. Nothing is pinned under the list any more; compact keeps its 40 dp heights and 16 dp edge room. | `watch_start_screen.dart` `_body`/`_compactBody`; `WatchStartView.swift` 164-266 |
+| D-34006 | Group A1: the missing-routine sentence clears when any frame arrives (Apple `.onChange(of: revision) { routineNotice = nil }`): `WatchStartScreen` takes `revision` (int, default 0) and clears its notice in `didUpdateWidget` when it changed; the shell bumps one counter after every `orchestrator.receive`. While the shell restores (`!_ready`) it paints the same Start screen at once under `IgnorePointer` instead of a spinner (Apple paints its empty start surface); the restore's end enables taps. | `wear_app.dart` `_onFrame`, `_surface`; `WatchStartView.swift` 270 |
+| D-34007 | Group A2: the menu gets a divider between the exercise rows and `Add Exercise` (Apple `WatchMenuView.menu`); the rest screen shows the `Rest` caption above the effort name (Apple `WatchRestSurfaceCopy.restCaption`, always, dimmed too); the Add list opened from the menu says `No exercises yet. Sync with your phone.` when empty (the Start picker keeps `... Search on the phone and send one over.`, as on Apple); the Finish and Discard questions list the action first and `Cancel` second (Apple order). The menu's opener stays Wear's bottom `Menu` button, not Apple's top list icon (**Wear-only, keep**: a round screen with the clock in the corner; the icon is a layout choice with no behaviour). | `watch_menu_screen.dart`; `watch_rest_screen.dart`; `watch_exercise_picker.dart` `_nothingToOffer`; `WatchMenu.swift` 123 |
 | D-34002 | Group B: the picker offers the session's own rows (Apple `WatchExerciseListView.swift`) and never an exercise already on the ladder; a pick of an existing slot jumps to it instead of adding a second one. | sheet 1 #18; `watch_exercise_picker.dart`; `WatchExerciseListView.swift` |
 | D-34003 | Group C: the Wear metric stepping gains the fine step (1 kg, 1 s, the shared stepping contract's `fine` values) on the second click and a per-detent tick on the rotary; the food portion buttons read `Less` and `More`; the banner text colour rule is Apple's (black on every accent). The portion screen stays inline (a structural choice with no user-visible effect on a round screen: **Wear-only, keep**). The pager fades instead of sliding when the platform's reduce-motion flag is on (`MediaQuery.disableAnimations`). | sheet 2 row 7; sheet 3 #4, #3; `watch_metric_stepping.dart`; `watch_personal_record_banner.dart`; `watch_logging_pager.dart` |
 | D-34004 | Group D: Health Services' step count is read through the same exercise callback as heart rate when the exercise type supports it (`ExerciseTypeCapabilities.supportedDataTypes` includes steps), stored as `steps` sensor samples, summed over a timed entry's window and sent as the entry's `steps` field (the wire and the phone's import already accept it); a watch or type without steps sends none. Kotlin by the lead. | `watch_sensor_summaries.dart`; `watch_sensor_contract.json` kinds; `WearWorkout.kt` |
@@ -39,8 +42,12 @@ Fixtures: the existing widget test rigs per screen (copy, do not import); plain 
 
 | ID | Fixture | Expect | Fails without the change because |
 |---|---|---|---|
-| S-34001 | the Start screen pumped with a catalog and a routine | Nutrition appears before Sync; the missing-routine sentence disappears when a frame arrives | the order and the clearing rule are Wear's own |
-| S-34002 | the menu pumped | a divider separates the exercises from End and Discard; the rest screen shows `Rest` | neither exists |
+| S-34001 | the Start screen pumped (roomy 400x400 and compact 192x192) with a routine, a plan, Sync, Nutrition, Diagnostics, a status line, a problem line, a waiting line, the Health line and a reachable phone | one list, top to bottom: grid, plan, routine, `Nutrition`, divider, `Sync`, status, problem, waiting, Health, `Diagnostics`, `Search on phone`; no button outside the list | the order is Wear's own and the buttons are pinned under the list |
+| S-34013 | the Start screen after a routine tap that found the routine gone (notice shown), then pumped again with `revision` + 1 | the sentence is gone; pumped again with the same revision it stays | the notice only clears on the next tap |
+| S-34014 | the shell before its restore finishes (`_boot` held open) | the Start screen is on screen (the grid), no spinner, and a tap on a grid cell opens nothing; after the restore a tap opens the picker | the shell shows a spinner until the restore ends |
+| S-34002 | the menu pumped with two exercises; the rest screen pumped | a `Divider` sits between the last exercise row and `Add Exercise`; the rest screen shows `Rest` above the effort name (dimmed too) | neither exists |
+| S-34015 | the Add list opened from the menu with no exercises; the Start picker with none | the Add list reads `No exercises yet. Sync with your phone.`; the Start picker still reads `No exercises yet. Search on the phone and send one over.` | the Add list shows the Start picker's sentence |
+| S-34016 | End Session and Discard Session questions pumped | the action button (Finish / Discard) is above `Cancel` in both | Cancel is listed first |
 | S-34003 | the picker over a ladder holding the exercise | that exercise is not offered; choosing the session's own row jumps without adding a slot | a pick adds a duplicate slot |
 | S-34004 | the metric stepping for weight and duration | the fine step is 1 kg or 1 s and a plain click steps 2.5 kg or 5 s (the shared stepping contract's values) | there is no fine step |
 | S-34005 | a rotary detent over a field | one selection tick per detent | the rotary plays no tick per detent today |
@@ -56,7 +63,8 @@ Fixtures: the existing widget test rigs per screen (copy, do not import); plain 
 
 | Phase | Agent | Scope | Marks |
 |---|---|---|---|
-| A | `crew-builder-watch` | `lib/watch/start/watch_start_screen.dart`, `lib/watch/logging/watch_menu_screen.dart`, `lib/watch/logging/watch_rest_screen.dart`, `lib/watch/app/wear_app.dart`, tests | serial; exact code in the brief |
+| A1 | `crew-builder-watch` | `lib/watch/start/watch_start_screen.dart`, `lib/watch/app/wear_app.dart`, the Start/shell tests | first; S-34001, S-34013, S-34014; exact code in the brief |
+| A2 | `crew-builder-watch` | `lib/watch/logging/watch_menu_screen.dart`, `watch_menu_state.dart`, `watch_rest_screen.dart`, `lib/watch/start/watch_exercise_picker.dart`, the menu/rest/picker tests | after A1; S-34002, S-34015, S-34016 |
 | B | `crew-builder-watch` | `lib/watch/start/watch_exercise_picker.dart` and its state, tests | after A |
 | C | `crew-builder-watch` | `lib/watch/logging/watch_metric_stepping.dart`, `watch_logging_screen.dart`, `watch_logging_pager.dart`, `lib/watch/widgets/*`, `lib/watch/nutrition/watch_nutrition_screen.dart`, tests | after B |
 | D | `crew-builder-watch` and the lead | `lib/watch/sensors/*`, `lib/watch/session/watch_sensor_summaries.dart`, `android/app/src/wear/kotlin/.../WearWorkout.kt` | after C; Kotlin by the lead |
@@ -68,11 +76,13 @@ Stale-term sweep: each group's keeper pass greps its own words (`Less food`, `Mo
 
 | Doc | Change | Old marker | New marker | Backed by |
 |---|---|---|---|---|
-| `docs/wear_os_app_parity_checks.md` | ADDED | - | 58. (owner) on a real Wear watch: the small ones | S-34001 (owner check) |
+| `docs/wear_os_app_parity_checks.md` | ADDED | - | 58. (owner) on a real Wear watch: Start reads in the Apple order | S-34001 (owner check) |
+| `docs/wear_os_app_start.md` | MODIFIED | then `Sync`, `Nutrition`, `Diagnostics` (debug and profile builds) and the `Search on phone` hint | then `Nutrition`, a divider, `Sync`, the status lines, `Diagnostics` (debug and profile builds) and the `Search on phone` hint | S-34001 |
+| `docs/wear_os_app_start.md` | MODIFIED | with the other buttons pinned under it | with every other button after it in the same list | S-34001 |
 
 ## Progress
 
-- [ ] Group A built
+- [x] Group A built
 - [ ] Group B built
 - [ ] Group C built
 - [ ] Group D built
