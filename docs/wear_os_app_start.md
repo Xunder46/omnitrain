@@ -199,7 +199,7 @@ platform status`). Owner checks 51 and 52 are in
 
 When heart rate access was refused at the up-front question the Start
 screen ends its list with `Health access is off. Turn it on in the
-phone's Health settings.` (`WatchSensorNoticeCopy.healthAccessOff`,
+watch's settings.` (`WatchSensorNoticeCopy.healthAccessOff`,
 key `wear-start-health-access`, read from
 `WatchSessionSensors.healthAccessOff`) after the status, problem and
 entries-waiting lines, in both layouts
