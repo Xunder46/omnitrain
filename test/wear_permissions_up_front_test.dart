@@ -53,7 +53,7 @@ const MethodChannel _workoutMethods = MethodChannel(
 );
 
 const String _healthAccessOffSentence =
-    "Health access is off. Turn it on in the phone's Health settings.";
+    "Health access is off. Turn it on in the watch's settings.";
 
 TestDefaultBinaryMessenger get _messenger =>
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

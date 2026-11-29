@@ -12,7 +12,8 @@ abstract final class WatchSensorNoticeCopy {
       'No heart rate, the workout did not start';
 
   /// The Start screen's Health line (plan 339, D-33902): Apple's sentence
-  /// (`WatchHealthAccessCopy`) with the one platform word changed.
+  /// (`WatchHealthAccessCopy`) with the place changed to the watch's own
+  /// settings, where a Wear user turns the permission back on.
   static const String healthAccessOff =
-      "Health access is off. Turn it on in the phone's Health settings.";
+      "Health access is off. Turn it on in the watch's settings.";
 }
