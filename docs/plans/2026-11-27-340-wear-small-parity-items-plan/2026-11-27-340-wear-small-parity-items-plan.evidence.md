@@ -88,9 +88,58 @@ Facts from the lead's build (D-34008, D-34002):
 
 (The lead appends the observed counts and mutants here.)
 
-## Group C
+## Group C — built and verified 2026-11-29, base `26ee206f`
 
-Not built.
+Facts from the lead's build (D-34003):
+
+- **The fine step.** On the Apple watch one Crown click moves a weight by
+  1 kg or 1 lb and a duration by 1 s, while the minus and plus buttons take
+  the quick step (2.5 kg, 5 lb, 5 s); counts and distance keep their one
+  step. The Wear drag and rotary turn now does the same:
+  `WatchMetricStepping.fineStepFor`, `adjust(..., fine: true)` and the
+  constants `fineKilogramsPerDetent`, `finePoundsPerDetent`,
+  `fineSecondsPerDetent` (`lib/watch/logging/watch_metric_stepping.dart`),
+  `WatchLoggingState.adjust(metricKey, detents, {fine})`, and `_turnField`
+  in `lib/watch/logging/watch_logging_screen.dart`; the buttons keep the
+  quick step. Held by `test/wear_dial_fine_step_test.dart`:
+  `S-34004 the fine step is one unit of the digit`,
+  `S-34004 the quick step is unchanged`,
+  `S-34004 adjust takes the fine step only when asked`,
+  `S-34004 a turn on the weight row moves one kilogram, the buttons move
+  2.5`, `S-34004 a turn on a duration row moves one second, the buttons
+  five` (the period-length row of a sports workout is the one duration row
+  the wrist dials; holds and timed efforts have none).
+- **The tick.** Each turn that completes a detent plays one selection click
+  (`WatchHaptics.playDetent`, `SystemWatchHaptics.playDetent` = one
+  `HapticFeedback.selectionClick`) on the logging rows and on the food
+  portion; a turn too short for a detent plays nothing, the buttons play
+  nothing. Held by `S-34005 a turn that completes a detent ticks once, half
+  a detent does not`, `S-34005 the buttons do not tick`,
+  `S-34005 the food portion ticks per detent too`,
+  `S-34005 SystemWatchHaptics.playDetent is one selection click` (same
+  file). Apple's Crown clicks come from SwiftUI's own Crown haptics.
+- **The portion words.** The food portion step buttons are named `Less` and
+  `More` (their tooltip and spoken name), Apple's words, where they read
+  `Less food` and `More food`. Held by
+  `S-34006 the portion buttons are named Less and More` (same file). The
+  portion screen stays inline on Wear (a pushed screen on Apple): a
+  structural choice, Wear-only keep.
+- **Two items not built (D-34009), owner to confirm.** (a) The New PR
+  banner's text stays Wear's black-or-white by accent where Apple's is
+  always black: on the accents the wrist wears whose luminance is below
+  0.18 black reads 3.0 to 4.6:1 and white 4.6 to 7:1, so matching Apple
+  would lower legibility, and the design system forbids relaxing a contrast
+  rule to match; the existing banner tests guard it
+  (`test/wear_personal_record_banner_test.dart`). (b) The pager already
+  fades instead of sliding when the system's reduce-motion flag is on
+  (`S-28720 with reduced motion the new page only fades`,
+  `test/wear_pager_screen_test.dart`), so the sweep's row was stale;
+  nothing was changed.
+- **Caveat.** Wear's tick is Flutter's selection click, an impact pattern:
+  how it feels against Apple's Crown click is owner check 58, and a native
+  vibration step is open if it is too faint.
+
+(The lead appends the observed counts and mutants here.)
 
 ## Group D
 
@@ -111,3 +160,11 @@ Not built.
 - Mutation pass: 13 one-line mutants over `watch_session_start_paths.dart` and `watch_exercise_picker.dart`. 11 killed, 2 survive and are not observable: the `if (_adding) return;` guard in `_select` (a second tap inside one frame never reaches the handler in the widget tester; it is the same guard and field `_add` uses, held by S-28134), and the compact-branch condition `isCompact && !nothing` (with leading rows and no available rows the Column branch draws the same rows; only the hint's place differs).
 - Review: APPROVE with CHANGES-level docs finding fixed (`docs/wear_os_app.md` said the in-workout rows were not built; sentences changed, file kept under the 80% band at 52,369 bytes, 59 bytes of room: it needs a split before its next edit).
 - Full suite: `+10476 ~4 -1` with the one red being the docs size band after the first docs edit (fixed, `test/docs_indexing_contract_test.dart` and `test/ui_standards_contract_test.dart` `+54 All tests passed`). `flutter analyze`: 174 issues (baseline). Not seen on a real watch: the picker over a workout the phone filled (owner check 58).
+
+## Group C observed output (lead, 2026-11-29, base `26ee206f`)
+
+- Fifteen existing test files (stepping, logging surfaces and layout, work clock, haptics parity, banner, rest alarm and ping cap, ambient, alert timing, nutrition, screen-reader labels, water bar and wiring, shell): `+294 All tests passed` with no existing test body changed; eight `WatchHaptics` fakes gained a one-line `playDetent`.
+- New file `test/wear_dial_fine_step_test.dart`: 12 tests (S-34004 fine step table, adjust, the logging screen's turn and buttons; S-34005 tick per detent, none for a half detent or a button, the food portion, `SystemWatchHaptics.playDetent` is one selection click, a refused turn plays none; S-34006 the portion labels): `+12 All tests passed`.
+- Mutation pass: 18 one-line mutants (each fine-step constant and arm, `adjust`'s fine branch, the state's pass-through, `_turnField`'s `fine: true` and its tick and the tick gate, `playDetent`'s effect, the portion tick, both labels, the tick-before-check order): all killed.
+- Full suite: `+10489 ~4: All tests passed!`; `flutter analyze` 174 issues (baseline); docs contract tests green.
+- Not built, owner to confirm (D-34009): the banner text colour (Apple's black-only reads worse on accents below luminance 0.18) and the pager fade (already built, `S-28720`). Not seen on a real watch: how Flutter's selection click feels against Apple's Crown click (owner check 58).

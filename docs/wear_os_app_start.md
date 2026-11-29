@@ -323,5 +323,54 @@ phone's order decide nothing` now reads the ladder's own Charlie leading as
 a prominent row with the A-to-Z list below it no longer offering Charlie
 again.
 
+## The dial and the portion buttons (plan 340, group C)
+
+The Wear drag and rotary turn now takes Apple's fine step: one turn that
+completes a detent moves a weight (and an extra weight) by one kilogram or
+one pound, and a duration row by one second, the way one Crown click does on
+Apple, while the minus and plus buttons keep the quick step (2.5 kg, 5 lb,
+5 s) and counts and distance keep their one step
+(`WatchMetricStepping.fineStepFor` with the constants `fineKilogramsPerDetent`,
+`finePoundsPerDetent` and `fineSecondsPerDetent`,
+`lib/watch/logging/watch_metric_stepping.dart`; the `fine` flag on
+`WatchLoggingState.adjust` and `_turnField` in
+`lib/watch/logging/watch_logging_screen.dart`). Held by
+`test/wear_dial_fine_step_test.dart` (`S-34004 the fine step is one unit of
+the digit`, `S-34004 the quick step is unchanged`,
+`S-34004 adjust takes the fine step only when asked`,
+`S-34004 a turn on the weight row moves one kilogram, the buttons move 2.5`,
+`S-34004 a turn on a duration row moves one second, the buttons five` — the
+period-length row of a sports workout is the one duration row the wrist
+dials; holds and timed efforts have none).
+
+Each turn that completes a detent plays one selection click
+(`WatchHaptics.playDetent`, whose `SystemWatchHaptics.playDetent` is one
+`HapticFeedback.selectionClick`) on the logging rows and on the food
+portion; a turn too short for a detent plays nothing, and the buttons play
+nothing (`test/wear_dial_fine_step_test.dart`: `S-34005 a turn that
+completes a detent ticks once, half a detent does not`,
+`S-34005 the buttons do not tick`, `S-34005 the food portion ticks per
+detent too`, `S-34005 SystemWatchHaptics.playDetent is one selection
+click`). Apple's Crown clicks come from SwiftUI's own Crown haptics. How
+Wear's selection click feels against Apple's Crown click is owner check 58;
+if it is too faint, a native vibration step follows.
+
+The food portion step buttons are named `Less` and `More` — their tooltip
+and the name the screen reader speaks — Apple's words, where Wear read
+`Less food` and `More food` (`test/wear_dial_fine_step_test.dart`:
+`S-34006 the portion buttons are named Less and More`). The portion screen
+stays inline on Wear where Apple pushes a screen: a Wear-only keep.
+
+Two items are not built (D-34009, owner to confirm). The New PR banner's
+text stays Wear's black-or-white by accent where Apple's is always black:
+on the accents the wrist wears whose luminance is below 0.18 black text
+reads 3.0 to 4.6:1 and white 4.6 to 7:1, so matching Apple would lower
+legibility, and the design system forbids relaxing a contrast rule to
+match; the existing banner tests guard it
+(`test/wear_personal_record_banner_test.dart`). The pager already fades instead of sliding when the system's
+reduce-motion flag is on (`test/wear_pager_screen_test.dart`:
+`S-28720 with reduced motion the new page only fades`), so the sweep's row
+was stale; nothing was changed.
+
 > **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.

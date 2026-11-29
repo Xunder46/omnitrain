@@ -106,7 +106,10 @@ length stepping one unit per click while the buttons keep the quick step,
 pounds moving the display by one, and a field without a fine step borrowing its
 step). How a click *feels* — the rotation one step needs at the chosen
 sensitivity — is checked on a device, not in the package tests: the simulator
-has no Crown.
+has no Crown. On the Wear wrist the drag and rotary turn on a value row takes
+the same fine step while the buttons keep the quick step (plan 340, D-34003),
+held by `test/wear_dial_fine_step_test.dart` (`S-34004 a turn on the weight
+row moves one kilogram, the buttons move 2.5`).
 
 **Each exercise keeps its own dialled numbers.** `WatchLoggingState.dialled` is
 keyed by the slot's `sessionExerciseId` (Dart mirror `_dialled` in

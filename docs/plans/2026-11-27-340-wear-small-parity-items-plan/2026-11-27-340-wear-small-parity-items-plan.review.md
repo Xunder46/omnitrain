@@ -284,3 +284,166 @@ appends at the end"
   MISSING (phase P pending for group B; the table row exists, the edit does not)
 - Doc edit the table does not name: `docs/wear_os_app.md` 384-385 and 425-428 (finding 1) — the
   sweep needs MODIFIED rows for both before phase P closes.
+
+# Review: plan 340 — Group C (the Wear dial's fine step and detent tick, the Less/More portion buttons)
+
+Scope: `lib/watch/logging/watch_metric_stepping.dart`, `watch_logging_state.dart`,
+`watch_logging_screen.dart`, `lib/watch/nutrition/watch_nutrition_screen.dart`,
+`test/wear_dial_fine_step_test.dart` (new, intent-to-add) and the eight `WatchHaptics` fakes in
+`test/` that gained `playDetent`. Diff read against base `26ee206f` via `gateway.sh git-diff`,
+one file at a time. Comparison: `WatchMetricStepping.swift` 56-80 and 134-166,
+`WatchLoggingView.swift` / `WatchLoggingModel.swift` / `WatchNutritionView.swift` /
+`WatchNutritionState.swift` Crown application. The lead's facts (15 files +294 green, 16-mutant
+pass all killed) taken from the brief, not re-derived.
+
+Verdict: CHANGES
+
+Counts: blocker 1 · major 0 · minor 2 · tests: (pending the full `gateway.sh test` run)
+
+Diff vs Predicted Files: conforms — exactly the brief's ten paths plus the plan file's own group-C
+rows (D-34003/D-34009 rewritten, S-34004..S-34008 rewritten, phase C scope). The working tree also
+carries three in-flight keeper edits (`docs/wear_os_app_start.md`, `docs/wear_os_app_verification.md`,
+`docs/state_management/watch_surface_wrist_logging.md`) written for group C; judged below.
+
+## Answers to the brief's four questions
+
+1. **`fineStepFor` matches Apple's `fineStep` for every key.** Side by side with
+   `WatchMetricStepping.swift` 138-154: weight/extraWeight go through `toKilograms` with the
+   pounds/fine-pounds branch decided by the normalized unit (`fineStepFor` lines 133-142; Apple
+   `units.isPounds ? finePoundsPerDetent : fineKilogramsPerDetent`, unit "lbs"/"kg" — Dart's
+   `UnitFormatter.toKilograms` normalizes the raw unit itself, so the two agree on `lbs`, `LBS`,
+   `kg` and anything else), duration/roundDuration return `fineSecondsPerDetent` = 1, and the
+   default arm falls back to `stepFor`/`step` exactly as Apple's does (reps/rounds 1, distance
+   a tenth of the display unit, unknown 0). Constants are the same three 1s. `adjust(fine:)`
+   composes it the same way (`fineStepFor` vs Apple's `fine ? fineStep : step`). No other Wear
+   rotary turn lacks the fine step: the only `WatchRotaryTurn` surfaces are the logging rows
+   (`watch_logging_screen.dart` `_turnField` 243-252, `fine: true`), the food portion
+   (`watch_nutrition_screen.dart` `_rotate` 69-77, its own 0.5-serving detent, unchanged — Apple
+   keeps it too, `WatchPortionCrown`) and the effort rating (`watch_effort_rating_screen.dart`
+   `_rotate`, a count stepping 1 per detent on both sides, D-28502 — out of D-34003's scope by
+   the plan's own wording "counts … keep their step"). The water bar takes no rotary input
+   (tap-only, `watch_water_bar.dart`; Apple's is a press too). The two no-`fine` `adjust` calls
+   left in `watch_logging_screen.dart` (573, 615) are the minus and plus buttons — the quick
+   step, exactly D-34003's rule.
+
+2. **The tick is one per event that completes at least one detent, bounded, and never on a
+   rest/countdown surface.** `WatchRotaryTurn.detentsFor` carries sub-detent travel and returns
+   the whole detents of one event (`watch_controls.dart` 49-56); `_turnField` and nutrition
+   `_rotate` play `playDetent()` at most ONCE per event — a fast spin that crosses five detents
+   inside one event (5 × 32 points) plays one tick, not five, so the rate is bounded by the
+   event rate, never per-detent machine-gun (a multi-detent event under-ticks relative to
+   Apple's per-click hardware feel; that is a feel judgement, owner check 58). The handler is
+   attached only while the row is dialable as of the last build (`dialable = !field.isMeasured`,
+   `watch_logging_screen.dart` 550, handlers null otherwise), and the food portion's
+   `Listener`/`GestureDetector` wrap only `_portionRow`, which builds only when a food is
+   selected (`watch_nutrition_screen.dart` 142-146, 165-172). `playDetent` is called from
+   exactly two production sites (grep: `watch_logging_screen.dart` 250, `watch_nutrition_screen.dart`
+   74) — neither rest nor countdown surface reaches them (the rest screen's own cues are
+   `playNext`/`playRestPing`; countdown cues come from `WatchTimerHaptics.poll`, untouched).
+   One race survives, finding 2. Ticks with no value change at a clamp on the food portion are
+   Apple-consistent (Apple's crown clicks through the clamp too, `isHapticFeedbackEnabled: true`).
+
+3. **Every implementer is updated; the other builds are safe.** `implements WatchHaptics` in
+   `lib/` and `test/` (and `ios/`, `android/`, `watch/` — no hits there; Apple's protocol,
+   `WatchLoggingModel.swift` 260-278, has no `playDetent`, correct: its tick is the crown's
+   `isHapticFeedbackEnabled` hardware click): `SystemWatchHaptics` (the one production
+   conformer, updated at `watch_logging_screen.dart` 160-163) and nine test fakes — the eight
+   the brief names (`watch_logging_surfaces_test.dart` 124, `wear_alert_timing_log_screen_test.dart`
+   107, `wear_ambient_screen_test.dart` 111, `wear_haptics_parity_test.dart` 91, 
+   `wear_personal_record_banner_test.dart` 69, `wear_rest_alarm_test.dart` 108,
+   `wear_rest_ping_cap_test.dart` 93, `wear_work_clock_screen_test.dart` 78) plus the new
+   test file's own `_Haptics` (`wear_dial_fine_step_test.dart` 105). Nothing else implements the
+   interface, so nothing else can break. The web/other build: `playDetent` uses only
+   `HapticFeedback.selectionClick` from `flutter/services`, available on every Flutter target
+   (a no-op where the platform has no feedback), no platform guard added or needed.
+
+4. **Standards: the changed Dart is clean.** No allowlist entry added, no ratchet raised, no raw
+   `Card`/`SnackBar`/bare `IconButton`, no colour literal or hex in the four changed lib files or
+   the new test (the touched controls are the shared `WatchStepButton`, whose `IconButton` sets
+   `tooltip:` and an explicit `OmniTheme.buttonIconRadius` shape, `watch_controls.dart` 93-101, and
+   the two screens' `FilledButton`s with explicit `OmniTheme.buttonBorderRadius` shapes). The
+   `Less`→`More` label change is the owner-directed copy change of this plan (D-34003, Apple's
+   words), not an unlisted product change. The keeper's in-flight docs carry one false sentence:
+   finding 1.
+
+## Findings
+
+1. [Blocker] docs/wear_os_app_start.md (the new `## The dial and the portion buttons` section,
+   third paragraph, working tree) — "The food portion step buttons are named `Less` and `More` —
+   their tooltip and the name the screen reader speaks — Apple's words, where Apple reads `Less
+   food` and `More food`" states the parity direction backwards: it is APPLE that reads `Less`
+   and `More` (`WatchNutritionView.swift` 266 and 288, `label: "Less"` / `label: "More"`,
+   spoken through `.accessibilityLabel(label)` at 297) and WEAR that read `Less food`/`More food`
+   before this change (`watch_nutrition_screen.dart` before the diff), as the plan itself says
+   (sheet 3 #4, D-34003). A maintainer reading the page is told Apple uses the words Wear just
+   dropped. Fix: "…Apple's words, where Wear read `Less food` and `More food`". Guard: doc-only
+   (the behaviour is pinned by `S-34006 the portion buttons are named Less and More`).
+2. [Minor] lib/watch/logging/watch_logging_screen.dart:243-252 — `_turnField` plays the tick even
+   when the state refuses the change: the row's handlers detach only at the next rebuild, and the
+   screen rebuilds on a 1 s ticker (`initState` `_ticker` → `_refresh`), so a turn in the window
+   after a sensor starts measuring a row runs `state.adjust` (which returns early on
+   `field.isMeasured`, `watch_logging_state.dart` 1067) and then ticks anyway — the row the diff's
+   own comment calls read-only buzzes with no value change. Not reachable through the steady state
+   (the handlers are null while measured, question 2), only across the up-to-a-second flip window.
+   Fix: tick only when the turn applied — re-read the live field (`widget.state.fields`) or have
+   `adjust` return whether it changed, and gate `playDetent()` on that. Guard: an S-34005 case
+   that flips a field to measured, turns, expects no tick and no change (would fail without the
+   gate).
+3. [Minor] docs/plans/…plan.md `## Docs delta` — the table has no group-C rows, while the group's
+   doc edits are applied in the working tree (`docs/wear_os_app_start.md` ADDED `## The dial and
+   the portion buttons (plan 340, group C)`, `docs/wear_os_app_verification.md` MODIFIED the
+   `test/wear_dial_fine_step_test.dart` entry, `docs/state_management/watch_surface_wrist_logging.md`
+   MODIFIED the Crown-step paragraph). The plan's own sweep rule ("each group's keeper pass … adds
+   MODIFIED rows with exact Old markers before that group's build") is unmet for group C, so a
+   maintainer cannot see from the plan which docs the group changed. Fix: the keeper adds the
+   three rows (and cites the exact Old markers) before the group's commit. Guard: doc-only.
+
+## Assumption Log rulings
+
+- A-1 (items are small): ratified — 4 lib files, one new test file, 8 fake edits, +705/-13 lines,
+  all named in phase C.
+- A-2 (Apple read from the Swift): ratified — re-read `WatchMetricStepping.swift` 56-80 and
+  134-166, `WatchLoggingModel.swift` `turn(to:)`/`arm`, `WatchNutritionView.swift` 255-310 and
+  `WatchNutritionState.swift` 240-250; the fine table, the clamp and the label words match.
+- A-3 (ids unused): not applicable.
+
+## Scenario coverage
+
+S-34004 -> `test/wear_dial_fine_step_test.dart` · `S-34004 the fine step is one unit of the digit`,
+  `S-34004 the quick step is unchanged`, `S-34004 adjust takes the fine step only when asked`,
+  `S-34004 a turn on the weight row moves one kilogram, the buttons move 2.5`, `S-34004 a turn on
+  a duration row moves one second, the buttons five` (clamps on the fine path pinned inside the
+  third test: reps floor, `minLoadKg`, duration and roundDuration floors)
+S-34005 -> same file · `S-34005 a turn that completes a detent ticks once, half a detent does not`
+  (carry asserted), `S-34005 the buttons do not tick`, `S-34005 the food portion ticks per detent
+  too`, `S-34005 SystemWatchHaptics.playDetent is one selection click` (exact single
+  `HapticFeedbackType.selectionClick` at offset 0)
+S-34006 -> same file · `S-34006 the portion buttons are named Less and More` (tooltip asserted for
+  both, and the old words asserted absent)
+S-34007/S-34008 -> pass-by-design holds: the diff touches neither the banner nor the pager; the
+  cited guards exist (`test/wear_personal_record_banner_test.dart` S-28910..S-28914, S-28916;
+  `test/wear_pager_screen_test.dart` 602 `S-28720 with reduced motion the new page only fades`)
+
+## Docs delta
+
+The plan's `## Docs delta` has no group-C rows; the applied edits are (finding 3):
+
+- `docs/wear_os_app_start.md` ADDED `## The dial and the portion buttons (plan 340, group C)` ->
+  applied (working tree), but one sentence is false (finding 1)
+- `docs/wear_os_app_verification.md` MODIFIED (ADDED entry for `test/wear_dial_fine_step_test.dart`)
+  -> applied; every cited test name checked against the file, all exist
+- `docs/state_management/watch_surface_wrist_logging.md` MODIFIED (the Wear fine step added to the
+  Crown-step paragraph, cites `S-34004 a turn on the weight row moves one kilogram, the buttons
+  move 2.5`) -> applied; test name exists
+- Stale-term sweep: no live `docs/wear_os_app*.md` or state doc carries `Less food`/`More food`
+  (grep over `docs/`: only the plan file and the new start.md section mention them) — no sweep
+  row is owed for the old words. The plan's wording "counts and distance keep their step" becomes
+  "keep their one step" in the start.md section; harmless in context (distance's tenth-unit step
+  is stated on the Apple doc the section mirrors), not judged a finding.
+
+## Group C resolution (lead, 2026-11-29)
+
+- Finding 1 (the doc sentence naming the words backwards): fixed, `docs/wear_os_app_start.md` now says Apple's words, where Wear read `Less food` and `More food`.
+- Finding 2 (a tick on a refused turn): fixed. `WatchLoggingState.adjust` now returns whether the value moved and `_turnField` ticks only then; tests `S-34005 adjust says whether the value moved` and `S-34005 a turn the state refuses plays no tick` hold it (mutants killed).
+- Finding 3 (Docs delta rows for group C): added (start.md section, the wrist logging state doc); the verification doc and parity-check edits are bullet and clause additions, not marker rows.
+- Verdict stays APPROVE.

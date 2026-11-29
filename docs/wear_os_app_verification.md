@@ -425,6 +425,27 @@
   own rows and not the empty-list sentence, two taps on its own row inside
   one frame move once, and the Add list offers the whole list and appends at
   the end (S-34003, S-34017, S-34018).
+- `test/wear_dial_fine_step_test.dart` — the dial's fine step, the detent
+  tick and the portion words (plan 340 group C): the fine step is one unit
+  of the digit — 1 kg or 1 lb of weight and 1 s of a duration — while the
+  quick step is unchanged and the minus and plus buttons keep 2.5 kg, 5 lb
+  or 5 s, a turn on a weight row moves one kilogram and on the period-length
+  row one second while the buttons move 2.5 and five
+  (`S-34004 the fine step is one unit of the digit`,
+  `S-34004 the quick step is unchanged`,
+  `S-34004 adjust takes the fine step only when asked`,
+  `S-34004 a turn on the weight row moves one kilogram, the buttons move
+  2.5`, `S-34004 a turn on a duration row moves one second, the buttons
+  five`), a turn that completes a detent ticks once and half a detent does
+  not on the logging rows and the food portion, the buttons do not tick and
+  `SystemWatchHaptics.playDetent` is one selection click
+  (`S-34005 a turn that completes a detent ticks once, half a detent does
+  not`, `S-34005 the buttons do not tick`,
+  `S-34005 the food portion ticks per detent too`,
+  `S-34005 SystemWatchHaptics.playDetent is one selection click`), and the
+  food portion step buttons are named `Less` and `More`
+  (`S-34006 the portion buttons are named Less and More`) (S-34004,
+  S-34005, S-34006).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of
