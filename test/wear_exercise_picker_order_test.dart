@@ -314,9 +314,20 @@ void main() {
     final alpha = tester.getTopLeft(find.text('Alpha')).dy;
     final bravo = tester.getTopLeft(find.text('Bravo')).dy;
     final charlie = tester.getTopLeft(find.text('Charlie')).dy;
+    // The ladder's own exercise leads as a prominent row (plan 340 D-34008)
+    // and the A-to-Z list below it no longer offers Charlie again.
+    expect(charlie, lessThan(aardvark));
+    expect(
+      find.ancestor(
+        of: find.text('Charlie'),
+        matching: find.byType(FilledButton),
+      ),
+      findsOneWidget,
+      reason: 'the ladder row is the prominent one',
+    );
+    expect(find.text('Charlie'), findsOneWidget, reason: 'offered once');
     expect(aardvark, lessThan(alpha));
     expect(alpha, lessThan(bravo));
-    expect(bravo, lessThan(charlie));
     expect(tester.takeException(), isNull);
   });
 

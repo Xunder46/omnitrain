@@ -22,6 +22,8 @@ import 'watch_routine_catalog.dart';
 import 'watch_session_start_paths.dart';
 import 'watch_start_screen.dart';
 
+/// The Start picker lists the workout's own exercises first when there are
+/// some.
 class WatchExercisePickerScreen extends StatefulWidget {
   const WatchExercisePickerScreen({
     super.key,
@@ -59,7 +61,16 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final exercises = widget.paths.addableExercises;
+    // The Start picker shows the workout's own ladder first and the list minus
+    // what the ladder holds (plan 340 D-34008); the menu's Add list
+    // (`keepPosition`) offers the whole list so a superset can be built.
+    final leading = widget.keepPosition
+        ? const <({String slotId, WatchCatalogExercise exercise})>[]
+        : widget.paths.inSessionRows;
+    final exercises = widget.keepPosition
+        ? widget.paths.addableExercises
+        : widget.paths.availablePickerExercises;
+    final nothing = leading.isEmpty && exercises.isEmpty;
     final groups = deriveExerciseGroups(
       exercises,
       modality: widget.paths.listModality,
@@ -77,15 +88,15 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
               horizontal: WatchStartScreen.surfaceInset,
               vertical: WatchStartScreen.surfaceInsetCompact,
             ),
-            child: WatchLayout.isCompact(context) && exercises.isNotEmpty
-                ? _compactList(context, groups)
+            child: WatchLayout.isCompact(context) && !nothing
+                ? _compactList(context, leading, groups)
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: exercises.isEmpty
+                        child: nothing
                             ? _nothingToOffer(context)
-                            : _exerciseList(context, groups),
+                            : _exerciseList(context, leading, groups),
                       ),
                       if (widget.paths.phoneReachable) ...[
                         const SizedBox(height: WatchStartScreen.rowGap),
@@ -115,12 +126,21 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
     );
   }
 
-  /// The rows, one header item before each titled group (plan 315 D-31505).
+  /// The rows: the workout's own exercises first, prominent (a tap moves to
+  /// the slot), then one header item before each titled group (plan 315
+  /// D-31505).
   List<Widget> _items(
     BuildContext context,
+    List<({String slotId, WatchCatalogExercise exercise})> leading,
     List<WatchExerciseGroup> groups, {
     required bool compact,
   }) => [
+    for (final row in leading)
+      WatchPrimaryButton(
+        label: row.exercise.name,
+        compact: compact,
+        onPressed: () => _select(context, row.slotId),
+      ),
     for (final group in groups) ...[
       if (group.title != null) _GroupHeader(group.title!),
       for (final exercise in group.exercises)
@@ -132,8 +152,12 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
     ],
   ];
 
-  Widget _exerciseList(BuildContext context, List<WatchExerciseGroup> groups) {
-    final items = _items(context, groups, compact: false);
+  Widget _exerciseList(
+    BuildContext context,
+    List<({String slotId, WatchCatalogExercise exercise})> leading,
+    List<WatchExerciseGroup> groups,
+  ) {
+    final items = _items(context, leading, groups, compact: false);
     return ListView.separated(
       itemCount: items.length,
       separatorBuilder: (context, index) =>
@@ -146,9 +170,13 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
   /// height (plan 312b): one scrolling list at the compact row height, the hint
   /// last, with room above the first row and below the last for the round
   /// bezel (the Start screen's rule, plan 296).
-  Widget _compactList(BuildContext context, List<WatchExerciseGroup> groups) {
+  Widget _compactList(
+    BuildContext context,
+    List<({String slotId, WatchCatalogExercise exercise})> leading,
+    List<WatchExerciseGroup> groups,
+  ) {
     final items = <Widget>[
-      ..._items(context, groups, compact: true),
+      ..._items(context, leading, groups, compact: true),
       if (widget.paths.phoneReachable) const SearchOnPhoneHint(),
     ];
     return ListView.separated(
@@ -182,6 +210,28 @@ class _WatchExercisePickerScreenState extends State<WatchExercisePickerScreen> {
     } on Object {
       if (mounted) setState(() => _adding = false);
       rethrow;
+    }
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+    widget.onExerciseAdded?.call(session);
+  }
+
+  /// A tap on one of the workout's own rows moves the workout to that slot and
+  /// hands the session back, exactly as a pick does, but adds nothing. A slot
+  /// that is gone by the time the tap lands changes nothing and keeps the list.
+  Future<void> _select(BuildContext context, String slotId) async {
+    if (_adding) return;
+    setState(() => _adding = true);
+    final WatchSessionRecord? session;
+    try {
+      session = await widget.paths.selectExercise(slotId);
+    } on Object {
+      if (mounted) setState(() => _adding = false);
+      rethrow;
+    }
+    if (session == null) {
+      if (mounted) setState(() => _adding = false);
+      return;
     }
     if (!context.mounted) return;
     Navigator.of(context).pop();

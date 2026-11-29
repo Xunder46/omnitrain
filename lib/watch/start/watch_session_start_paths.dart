@@ -165,6 +165,47 @@ class WatchSessionStartPaths {
     return List.unmodifiable(sorted);
   }
 
+  /// The live, active session's own ladder as picker rows, in the ladder's
+  /// order: one row per SLOT, so a superset's second slot of the same exercise
+  /// keeps a row of its own (plan 340 D-34008; the Apple `pickerRows`'
+  /// in-session rows). Empty when no workout is running.
+  List<({String slotId, WatchCatalogExercise exercise})> get inSessionRows {
+    final held = _engine.session;
+    if (held == null || held.status != WatchSessionStatus.active) {
+      return const [];
+    }
+    return [
+      for (final slot in held.exercises)
+        if (WatchCatalogExercise.fromSlot(slot) case final exercise?)
+          (
+            slotId: (slot['sessionExerciseId'] as String?) ?? exercise.slotId,
+            exercise: exercise,
+          ),
+    ];
+  }
+
+  /// What the Start picker offers besides the ladder's own rows:
+  /// [addableExercises] minus every exercise the live session's ladder already
+  /// holds, so an exercise on the ladder is offered once, as its own row, and
+  /// never again as one that would add a second copy (Apple
+  /// `availablePickerExercises`).
+  List<WatchCatalogExercise> get availablePickerExercises {
+    final onLadder = {for (final row in inSessionRows) row.exercise.exerciseId};
+    return List.unmodifiable([
+      for (final exercise in addableExercises)
+        if (!onLadder.contains(exercise.exerciseId)) exercise,
+    ]);
+  }
+
+  /// Picking a row the session already holds: moves the user to that slot and
+  /// adds nothing. Null, and nothing changes, when no workout is running or the
+  /// slot is gone by the time the tap lands (Apple `selectExercise`).
+  Future<WatchSessionRecord?> selectExercise(String slotId) async {
+    final held = _engine.session;
+    if (held == null || held.status != WatchSessionStatus.active) return null;
+    return _engine.selectExercise(slotId);
+  }
+
   // ---------------------------------------------------------------------------
   // Storage
   // ---------------------------------------------------------------------------
