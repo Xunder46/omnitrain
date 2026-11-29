@@ -24,6 +24,7 @@ library;
 import 'dart:math' as math;
 
 import 'diagnostics_log.dart';
+import 'watch_routine_blocks.dart';
 import 'watch_routine_matcher.dart';
 import '../constants/block_types.dart';
 import '../constants/metric_ids.dart';
@@ -603,8 +604,9 @@ class _Pass {
     required List<_Entry> materialised,
     required List<_Entry> live,
   }) async {
+    WorkoutTemplate? createdFrom;
     if (existing == null) {
-      await _createSession(
+      createdFrom = await _createSession(
         rows,
         slotIds: {
           for (final entry in materialised) entry.key.sessionExerciseId,
@@ -668,6 +670,23 @@ class _Pass {
       await _placeEntries(key, effortId, earlier, now[key]!, freshCorrections);
     }
 
+    // D-34604: the pass that created the session gives it the routine's blocks.
+    // A later top-up pass never builds them.
+    if (createdFrom != null) {
+      await WatchRoutineBlocks(_repository).apply(
+        sessionId: sessionId,
+        templateId: createdFrom.id,
+        atMs: end!.startedAtMs,
+        efforts: [
+          for (final key in ranked)
+            WatchSlotEffort(
+              effortId: key.effortId(sessionId),
+              slotId: key.sessionExerciseId,
+            ),
+        ],
+      );
+    }
+
     // Every entry of an effort was deleted after it was imported.
     for (final key in before.keys) {
       if (now.containsKey(key)) continue;
@@ -705,7 +724,7 @@ class _Pass {
 
   /// D-125-4: the session's identity comes from the routine its slot ids
   /// spell (create-only — an existing session is never rewritten here).
-  Future<void> _createSession(
+  Future<WorkoutTemplate?> _createSession(
     List<WatchInboxEntry> rows, {
     required Set<String> slotIds,
   }) async {
@@ -760,6 +779,7 @@ class _Pass {
       detail: 'who=import instant=${_noteIso(end.endedAtMs)} status=${end.status}',
     );
     await _attachSessionSummary();
+    return template;
   }
 
   /// D-138: the phone's own staged rating, else the wrist's, else none.
@@ -894,6 +914,19 @@ class _Pass {
     }
 
     final priorRank = prior.topLevelOrderIndex ?? prior.orderIndex;
+    if (prior.blockId != null) {
+      // A blocked effort's two order numbers are its block's, not its rank's.
+      if (prior.createdAtMs == firstAt) return;
+      await _repository.updateEffort(
+        SegmentEffort.fromMap({
+          ...prior.toMap(),
+          'created_at_ms': firstAt,
+          'updated_at_ms': firstAt,
+        }),
+      );
+      changed = true;
+      return;
+    }
     if (prior.orderIndex == rank &&
         priorRank == rank &&
         prior.createdAtMs == firstAt) {

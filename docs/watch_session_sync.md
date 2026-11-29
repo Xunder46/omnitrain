@@ -74,7 +74,7 @@ rewrites a session that already exists
 `S-12515 a provider-only run imports as the routine, Focus won`,
 `S-12516 the wrist's end.modality wins and the routine still links`,
 `S-12521 an adopted session is never rewritten by the importer (create-only)`,
-`S-12519 a free workout slot ids never link`). A `routines_down` routine
+`S-12519 a free workout slot ids never link`). The session, on either path (an import, or the adoption of a live snapshot), is then given the routine's blocks by `WatchRoutineBlocks`, one block per routine block that has an exercise in the run, named as the routine names it (`Block n` when it has no name), so it opens in the edit-session screen as the phone's own routine start would; an exercise the routine does not list stays loose after the blocks, and a later top-up pass never rebuilds them. Both watches name a routine's slots `sx-<routine effort id>~<token>`, so the Apple Watch and the Wear OS app share this (`test/watch_routine_blocks_test.dart`, `test/watch_routine_blocks_import_test.dart`, `S-34601`, `S-34606`, `S-34609`). A `routines_down` routine
 carries `focusModality`: the phone sends it whenever the routine has one and
 omits it for a routine with none or an empty Focus, unknown keys verbatim
 (`test/watch_routine_focus_send_test.dart`, group `125b D-12564 the phone

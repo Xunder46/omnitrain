@@ -2879,6 +2879,37 @@ void main() {
       expect(slotIn(projected, roundSlot)['plannedEfforts'], 4);
     });
 
+    test('S-34606 an adopted routine session opens with the routine block',
+        () async {
+      final repository = await _repository();
+      await seedCatalog(repository);
+      await seedRoutine(repository);
+
+      final phone = await adopt(repository);
+      expect(phone.failures, isEmpty,
+          reason: 'the adoption writes rows the in-memory store takes');
+
+      final blocks = phone.state.getSessionBlocks();
+      expect(blocks, hasLength(1),
+          reason: 'S-34606 one block for the routine one segment');
+      expect(blocks.single.name, 'Main',
+          reason: 'S-34606 the block is the routine segment');
+
+      final efforts = await repository.getSegmentEfforts(
+        (await repository.getSessionSegments(sessionId)).single.id,
+      );
+      final hold =
+          efforts.singleWhere((effort) => effort.exerciseId == 'ex-plank');
+      final round =
+          efforts.singleWhere((effort) => effort.exerciseId == 'ex-soccer');
+      expect(hold.blockId, blocks.single.id,
+          reason: 'S-34606 the hold effort sits in the block');
+      expect(round.blockId, blocks.single.id,
+          reason: 'S-34606 the round effort sits in the block');
+      expect(hold.blockOrderIndex!, lessThan(round.blockOrderIndex!),
+          reason: 'S-34606 the hold is before the round inside the block');
+    });
+
     test('S-14909 a template with no per-index targets still seeds the count',
         () async {
       final repository = await _repository();
