@@ -131,8 +131,8 @@ written as `rest_ping` lines with `boundary=Ns late=Xms path=native`
 (group `S-33609 native fires into the log`, test `S-33609 two native fires
 write two path=native lines in order`), the screen's own lines look as
 before. The wake and vibrate policy is the owner's to confirm: a wake lock
-capped at 30 minutes keeps the timer on time (a wrist-down rest longer than
-that loses its taps until the next arming), the tap is the on-screen
+held from the arming until the rest ends or the workout stops (no cap, as the
+Apple workout session keeps its app running) keeps the timer on time, the tap is the on-screen
 ping's pattern played with notification usage, so do-not-disturb silences
 it, and no exact-alarm permission is used (owner check 53 in [the parity
 checks](wear_os_app_parity_checks.md)).
