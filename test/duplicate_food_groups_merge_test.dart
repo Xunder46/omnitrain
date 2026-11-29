@@ -355,14 +355,16 @@ void main() {
       expect(await _activeNamed(repo, 'Dairy'), [_shippedDairy]);
     });
 
-    test('S-30310 the step is appended as 21 in both stores and the data '
-        'version is 21', () {
+    test('S-30310 the step is registered as 21 in both stores (plan 347 '
+        'appended step 22 after it)', () {
       final mock = MockWorkoutRepository().dataMigrationStepsForTest();
       final hive = HiveWorkoutRepository().dataMigrationStepsForTest();
-      expect(mock.last.targetVersion, 21);
-      expect(mock.last.name, _mergeStep);
-      expect(hive.last.targetVersion, 21);
-      expect(hive.last.name, _mergeStep);
+      final mockStep = mock.singleWhere((step) => step.targetVersion == 21);
+      final hiveStep = hive.singleWhere((step) => step.targetVersion == 21);
+      expect(mockStep.name, _mergeStep);
+      expect(hiveStep.name, _mergeStep);
+      expect(mock[mock.length - 2], same(mockStep));
+      expect(hive[hive.length - 2], same(hiveStep));
     });
   });
 

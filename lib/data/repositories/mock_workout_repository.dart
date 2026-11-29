@@ -14,6 +14,7 @@ import '../../core/services/retired_template_rows_cleanup.dart';
 import '../../core/services/routine_session_modality_backfill.dart';
 import '../../core/services/duplicate_food_groups_merge.dart';
 import '../../core/services/shipped_food_groups_repair.dart';
+import '../../core/services/watch_routine_blocks_repair.dart';
 import '../../core/utils/fuzzy_search.dart';
 import '../../core/utils/exercise_helpers.dart';
 import '../../core/utils/entry_rows.dart';
@@ -353,6 +354,13 @@ class MockWorkoutRepository implements WorkoutRepository {
           repo,
           shippedGroups: SeedData.defaultFoodGroups,
         ).run(),
+      ),
+      // ONE-OFF (plan 347) — retire after launch. See
+      // WatchRoutineBlocksRepair and docs/db_integration.md.
+      _MockMigrationStep(
+        22,
+        'repairWatchRoutineBlocks',
+        () => WatchRoutineBlocksRepair(repo).run(),
       ),
     ];
   }
