@@ -119,6 +119,9 @@ class _RecordingHaptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
 }
 
 /// The sensor hardware, with the answers a test sets per case: location

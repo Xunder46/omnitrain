@@ -71,6 +71,7 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
     final detents = _turn.detentsFor(travel);
     if (detents == 0) return;
 
+    widget.haptics.playDetent();
     setState(() => _state.stepPortion(detents));
   }
 
@@ -177,7 +178,7 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
             _stepButton(
               key: WatchNutritionScreen.stepDownKey,
               icon: Icons.remove,
-              label: 'Less food',
+              label: 'Less',
               onPressed: () => setState(() => _state.stepPortion(-1)),
             ),
             Expanded(
@@ -192,7 +193,7 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
             _stepButton(
               key: WatchNutritionScreen.stepUpKey,
               icon: Icons.add,
-              label: 'More food',
+              label: 'More',
               onPressed: () => setState(() => _state.stepPortion(1)),
             ),
           ],

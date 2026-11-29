@@ -73,6 +73,9 @@ class _Haptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
 }
 
 /// The three work kinds and a set, as the phone writes their slots.

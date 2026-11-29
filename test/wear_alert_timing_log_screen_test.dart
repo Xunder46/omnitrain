@@ -102,6 +102,9 @@ class _RecordingHaptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
 }
 
 /// Counts the `rest_ping` lines the log already holds at the instant the ping

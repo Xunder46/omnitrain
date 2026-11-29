@@ -1060,18 +1060,23 @@ class WatchLoggingState {
   // ---------------------------------------------------------------------------
 
   /// Applies [detents] rotary steps to [metricKey] — positive turns the value
-  /// up. An unknown metric, or one the exercise does not carry, does nothing —
+  /// up. A rotary turn passes `fine: true` (one fine step per detent); the
+  /// minus and plus buttons leave it false and keep the quick step. An unknown
+  /// metric, or one the exercise does not carry, does nothing —
   /// and neither does a metric a sensor is keeping: a measurement outranks a
   /// dial, so the row is read-only while it is being measured (S-002).
-  void adjust(String metricKey, double detents) {
+  ///
+  /// Returns whether the value moved, so a rotary turn ticks only when it did.
+  bool adjust(String metricKey, double detents, {bool fine = false}) {
     final field = _fieldOrNull(metricKey);
-    if (field == null || field.isMeasured) return;
+    if (field == null || field.isMeasured) return false;
 
     (_dialled[_dialledKey] ??= {})[metricKey] = WatchMetricStepping.adjust(
       field.value,
       metricKey: metricKey,
       detents: detents,
       units: units,
+      fine: fine,
     );
 
     // A period's length outlives the Log that clears `_dialled`, so the next
@@ -1085,6 +1090,7 @@ class WatchLoggingState {
             : adjusted.round();
       }
     }
+    return true;
   }
 
   WatchMetricField? _fieldOrNull(String metricKey) {

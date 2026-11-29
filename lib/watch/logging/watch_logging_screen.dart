@@ -53,6 +53,10 @@ abstract interface class WatchHaptics {
 
   /// The session's Finish tap, played when the Finish question is confirmed.
   void playFinished();
+
+  /// One tick for a rotary turn that completed a detent on a value row or the
+  /// food portion (Apple's Crown clicks, plan 340 D-34003).
+  void playDetent();
 }
 
 /// One tap of a pattern: [effect] fires [afterMs] after the pattern began.
@@ -151,6 +155,11 @@ class SystemWatchHaptics implements WatchHaptics {
       _Tap(100, HapticFeedback.heavyImpact),
     ]);
   }
+
+  @override
+  void playDetent() {
+    _play([_Tap(0, HapticFeedback.selectionClick)]);
+  }
 }
 
 class WatchLoggingScreen extends StatefulWidget {
@@ -237,7 +246,14 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
     );
     if (detents == 0) return;
 
-    widget.state.adjust(field.metricKey, detents.toDouble());
+    // A row a sensor started keeping since the last rebuild refuses the turn:
+    // it neither moves nor ticks.
+    final moved = widget.state.adjust(
+      field.metricKey,
+      detents.toDouble(),
+      fine: true,
+    );
+    if (moved) widget.haptics.playDetent();
     setState(() {});
   }
 

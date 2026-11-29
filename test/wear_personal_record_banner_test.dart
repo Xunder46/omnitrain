@@ -64,6 +64,9 @@ class _Haptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
 }
 
 Map<String, Object?> _frame(List<Map<String, Object?>> bests) => {

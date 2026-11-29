@@ -106,6 +106,9 @@ class _RecordingHaptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
 }
 
 /// A fake ambient source for the shell: `current` answers a settable bool at

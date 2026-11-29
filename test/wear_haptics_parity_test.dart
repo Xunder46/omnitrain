@@ -67,6 +67,7 @@ class _Haptics implements WatchHaptics {
   int logged = 0;
   int nexts = 0;
   int finishes = 0;
+  int detents = 0;
 
   @override
   void play(WatchTimerMilestone milestone) => plays.add(milestone);
@@ -85,6 +86,9 @@ class _Haptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() => detents++;
 }
 
 /// A logged set the wrist already holds, the shape `wear_menu_screen_test.dart`

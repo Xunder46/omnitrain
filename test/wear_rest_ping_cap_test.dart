@@ -88,6 +88,9 @@ class _RecordingHaptics implements WatchHaptics {
 
   @override
   void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
 }
 
 List<DiagnosticsEvent> _ofKind(DiagnosticsLog log, String kind) => [
