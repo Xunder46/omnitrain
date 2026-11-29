@@ -185,6 +185,22 @@ void main() {
         expect(_messageText(tester).style?.color, theme.colorScheme.onSurface);
       });
 
+      testWidgets('an action such as Undo is drawn in the primary colour', (
+        tester,
+      ) async {
+        final theme = entry.value;
+
+        await _pumpAndTap(
+          tester,
+          theme: theme,
+          isError: false,
+          action: SnackBarAction(label: 'Undo', onPressed: () {}),
+        );
+
+        expect(_snackBar(tester).action?.textColor, theme.colorScheme.primary);
+        expect(_snackBar(tester).action?.label, 'Undo');
+      });
+
       testWidgets('show uses the dialog corner radius', (tester) async {
         await _pumpAndTap(tester, theme: entry.value, isError: false);
 
