@@ -31,9 +31,12 @@ Map<String, dynamic> _waterMap(int dateMs, int volumeMl) {
 }
 
 Future<void> _runRepair(HiveWorkoutRepository repo) async {
-  final step = repo.dataMigrationStepsForTest().last;
-  expect(step.name, 'repairDayKeys');
-  await step.run();
+  final matches = repo
+      .dataMigrationStepsForTest()
+      .where((s) => s.name == 'repairDayKeys')
+      .toList();
+  expect(matches, hasLength(1));
+  await matches.single.run();
 }
 
 void main() {
@@ -213,7 +216,12 @@ void main() {
 
       final restarted = await harness.restart() as HiveWorkoutRepository;
 
-      expect(await restarted.getDataVersion(), 20);
+      // Every step after 19 runs on that start, so the device lands on the
+      // newest step's version, not on this repair's own (20).
+      expect(
+        await restarted.getDataVersion(),
+        restarted.dataMigrationStepsForTest().last.targetVersion,
+      );
       expect(
         (await restarted.getNutritionTargetForDate(
           _oldKey(_yesterday),
