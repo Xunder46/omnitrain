@@ -384,8 +384,7 @@ rest`, under the group `S-31614 Next opens the exercise the line names`, and
 The exercise picker (`Add Exercise` in the menu, and the list a modality button opens)
 lists the phone's whole exercise list
 (`S-31217 the picker lists the whole list and adds the pick`,
-`test/wear_exercise_list_wiring_test.dart`); a Wear wrist before this unit
-listed only the exercises of its synced routines. The order is
+`test/wear_exercise_list_wiring_test.dart`; over a running workout it leads with the workout's own rows, `S-34003`, `test/wear_picker_session_rows_test.dart`). The order is
 A to Z by name, as the Apple wrist's Add Exercise list is —
 case-insensitive, the exercise id breaking a tie; the recents no
 longer lead and the phone's order no longer decides
@@ -422,7 +421,7 @@ carries `exercisesVersion`, the version of the held list (the key is left off
 when the wrist holds none), so the phone sends the list again only when it
 changed (the group `S-31214 the routines request echoes the exercise-list
 version`; `S-31215 wear_main wires the exercise-list version into the
-transport`). The Apple picker's in-workout rows are not built: the Wear
+transport`). The Apple picker's in-workout rows are built: the Wear
 picker opens from a modality button, a free plan's start, or the menu's
 Add list, the
 same list: two groups, `Recommended` then `Other`, each A to Z, when the button or the workout has a modality and both groups have rows (S-31510, S-31512), otherwise one A-to-Z run (S-31227 above).

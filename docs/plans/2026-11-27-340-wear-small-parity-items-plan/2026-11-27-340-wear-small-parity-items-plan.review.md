@@ -146,3 +146,141 @@ picker/orchestrator suites (all green); pass-by-design holds
 - Finding 2 (`keepPosition` carrying the empty text): fixed by a comment at `_nothingToOffer` naming the coupling; `S-34015` holds today's mapping.
 - Finding 1 (`docs/design_system.md:376`, confirmation order): not edited here. That file carries another session's uncommitted edits (plans 342-345), so a commit of it would absorb their hunks. Open item: scope the ordering sentence to the phone's confirmation dialogs and point at `docs/wear_os_app_start.md` for the wrist's action-first order, after that session commits.
 - Verdict stays APPROVE.
+
+# Review: plan 340 — Group B (the Start picker shows the workout's own exercises first and never re-offers one already on the ladder)
+
+Scope: `lib/watch/start/watch_session_start_paths.dart`, `lib/watch/start/watch_exercise_picker.dart`,
+`test/wear_picker_session_rows_test.dart`, `test/wear_exercise_picker_order_test.dart`; Apple
+`WatchStartPaths.swift` 176-260 and 855-940, `WatchStartView.swift` 440-522 for comparison. Diff read
+against base `d5d02f70` via `gateway.sh git-diff`, scoped to the brief's paths.
+
+Verdict: APPROVE
+
+Counts: blocker 0 · major 1 · minor 2 · tests: 10476 passed, 0 failed, 4 skipped (`gateway.sh test`,
+full suite, 2026-11-29 18:08, 33033 lines, `.work/gateway/test-20261129-180828-16303.log`:
+`05:28 +10476 ~4: All tests passed!` — 10 more than Group A's +10466, exactly the ten tests of
+`wear_picker_session_rows_test.dart`)
+
+Diff vs Predicted Files: conforms (the working tree also carries the plan file's own group-B rows —
+D-34008, S-34017/S-34018, phase B, the `## The picker over a running workout` docs-delta row, the
+progress checkbox — all the plan's own edits).
+
+## Answers to the brief's four questions
+
+1. **`inSessionRows` / `availablePickerExercises` / `selectExercise` match Apple's
+   `pickerRows` / `availablePickerExercises` / `selectExercise`.** Live session: both sides require
+   `engine.session` with `status == .active` (`watch_session_start_paths.dart:176-179`; Apple
+   `liveSession`, `WatchStartPaths.swift:765-770`) — a completed or abandoned workout lends no rows
+   (pinned by the "a completed workout lends no rows either" half of S-34017's second test). Order:
+   the ladder's slots in ladder order, one row per slot, skipping a slot whose exercise does not
+   parse (`if (WatchCatalogExercise.fromSlot(slot) case final exercise?)`,
+   `watch_session_start_paths.dart:183-185`; Apple `guard let ... else { continue }`,
+   `WatchStartPaths.swift:220-227`), then `addableExercises` minus every ladder exercise id
+   (`availablePickerExercises`, `watch_session_start_paths.dart:196-202`; Apple
+   `WatchStartPaths.swift:885-896`) — the A-to-Z order is unchanged, so available rows keep
+   `addableExercises` order on both sides. Slot id: `(slot['sessionExerciseId'] as String?) ??
+   exercise.slotId`, the same fallback Apple uses (`WatchStartPaths.swift:228-231`). `selectExercise`
+   guards the same live check and delegates to the engine's move (`watch_session_start_paths.dart:203-207`
+   → `watch_session_engine.dart:457-467`, which returns null and changes nothing for a gone slot),
+   as Apple's `selectExercise` does (`WatchStartPaths.swift:924-938`). Two structural differences,
+   both equivalent: Apple routes available rows through one `select(.available)` that calls
+   `addExerciseToSession`, while Dart keeps `_add` → `addExerciseToSession` for them
+   (`watch_exercise_picker.dart:150-157`); Apple's `select` special-cases `startModality` on
+   available rows (`WatchStartView.swift:512-517`), as `_add` does
+   (`watch_exercise_picker.dart:201-203`). No difference in what is live, the row order, or the
+   filter.
+
+2. **`_select` cannot double-pop; the shared `_adding` flag covers both handlers.** `_add`
+   (`watch_exercise_picker.dart:199-200`) and `_select` (`:233-234`) both begin
+   `if (_adding) return; setState(() => _adding = true);` on the one field set synchronously before
+   either handler's first await, so a second handler entered in the same turn — either kind of row —
+   returns at once: no second `Navigator.pop` (`:247`, `:214`), no second `onExerciseAdded`
+   hand-back. A back gesture while a pick or a move is in flight is refused by the shared
+   `PopScope(canPop: !_adding)` (`:83`). `_select` is the null-safe twin: the gone-slot / no-session
+   path resets `_adding` and keeps the list (`:241-244`), so the surface stays usable after a refused
+   move, and only the success path pops and hands back (`:246-248`) — a move that lands after the
+   list was popped cannot re-enter because the state is gone. Caveat: the `if (_adding) return;`
+   guard in `_select` is unproven — the prover's 12-mutant pass left it alive (the brief's facts;
+   the widget tester cannot deliver a second tap inside one frame, so the S-34003 double-tap test
+   passes with the guard mutated away). It is the same guard and the same field as `_add`'s, which
+   S-28134 covers; keep it, but it is unproven on its own line.
+
+3. **`build`: the empty state, the hint and the bezel inset are right at 192 dp.** `nothing` is
+   `leading.isEmpty && exercises.isEmpty` (`:73`), so with leading rows but no available exercises the
+   compact branch still takes the list (`isCompact && !nothing`, `:91`), not the empty sentence: the
+   ladder's rows render as the list's only items, the `SearchOnPhoneHint` rides last inside the same
+   ListView when the phone is reachable (`:179-181`), and the 16 dp vertical `compactEdgeInset`
+   (`:183-185`) plus the 4 dp outer `surfaceInsetCompact` (`:88-89`) are unchanged from plan 312b, so
+   the round-bezel clearance rule holds and the ListView scrolls — nothing can overflow at 192 dp.
+   Grouping: `deriveExerciseGroups` is called on `exercises` only (`:74-78`), never on `leading`, so
+   the `Recommended`/`Other` groups rank the available rows exactly as Apple's
+   `deriveExerciseGroups(paths.availablePickerExercises, ...)` does (`WatchStartView.swift:490`) —
+   the prominent rows sit above all headers, ungrouped, on both sides. The keepPosition Add list
+   keeps its whole `addableExercises` and no leading rows (`:66-69`), S-34018-pinned. One coverage
+   gap, finding 3 below.
+
+4. **Standards: nothing broken.** The new leading rows use the shared `WatchPrimaryButton` and the
+   available rows the shared `WatchUtilityButton` (`watch_exercise_picker.dart:140-155`), both of
+   which set `shape:` explicitly from `OmniTheme.buttonBorderRadius` /
+   `OmniTheme.buttonUtilityRadius` (`watch_start_screen.dart:452-457`, `:492-497`); no raw `Card`,
+   `SnackBar` or bare `IconButton`, no colour literal or hex in the changed Dart, no allowlist entry
+   added, no ratchet raised. The changed test files assert by type and text, no new helpers outside
+   the file. The docs-delta table now carries the group-B row (`docs/wear_os_app_start.md` ADDED
+   `## The picker over a running workout`); the doc edit is not applied yet — phase P is pending for
+   group B, so the missing edit is not judged here, but the stale-term sweep needs more rows than the
+   table has: finding 1.
+
+## Findings
+
+1. [Major] docs/wear_os_app.md:425-428 — "The Apple picker's in-workout rows are not built: the Wear
+   picker opens from a modality button, a free plan's start, or the menu's Add list, the same list…"
+   is false after this diff: the picker built them, and over a live session the modality button's and
+   a free plan's list now leads with the ladder's rows and drops ladder exercises from the groups.
+   docs/wear_os_app.md:384-385 ("lists the phone's whole exercise list") is stale in the same way for
+   that case (the menu Add list and a no-session start still read true, as do
+   `watch_surface_wrist_logging.md:12` and `watch-app-qa-wrist-logging.md:12`). A maintainer reading
+   the page is told the feature does not exist. Fix: phase P's stale-term sweep for group B adds
+   MODIFIED rows for these two sentences (the table today has only the ADDED row) and rewrites them:
+   in-workout rows built, the whole list only while nothing is on the ladder. Guard:
+   `test/wear_picker_session_rows_test.dart` S-34003/S-34017 pin the new behaviour the rewrite must
+   name.
+2. [Minor] test/wear_exercise_picker_order_test.dart:314-324 — the S-31227 roomy guard now proves
+   `charlie < aardvark` (the ladder row leads) and that Charlie left the A-to-Z run, but nothing
+   asserts Charlie's row is the prominent kind (the `FilledButton`/`OutlinedButton` split lives only
+   in `wear_picker_session_rows_test.dart`). A mutant that renders the leading row as
+   `WatchUtilityButton` survives this file. Fix: one ancestor assertion on the Charlie row in S-31227.
+   Guard: the row-kind expects in `wear_picker_session_rows_test.dart` cover the fixed three-name
+   rig; this file's own guard would stay green either way.
+3. [Minor] lib/watch/start/watch_exercise_picker.dart:91 — the compact selection
+   `isCompact && !nothing` is unpinned for the ladder-holds-the-whole-list case: the S-34003 test for
+   it pumps at the default roomy size (`wear_picker_session_rows_test.dart`, last test), and S-31228's
+   compact runs have an empty ladder. If the condition regressed to `exercises.isNotEmpty`, a 192 dp
+   watch with a full ladder would show "No exercises yet…" over three own rows and no test would fail.
+   Fix: run the existing ladder-holds-the-whole-list test at 192x192 too (or assert the compact branch
+   there). Guard: the same test, second size.
+
+## Assumption Log rulings
+
+- A-1 (small): ratified — 4 code/test files, +491/-11 lines, all named in phase B.
+- A-2 (Apple order read from the Swift): ratified — I re-read `WatchStartPaths.swift` 176-260 and
+  855-940 and `WatchStartView.swift` 440-522; the derived rows, the live check, the slot-id fallback
+  and the select paths match.
+- A-3 (ids unused): not applicable.
+
+## Scenario coverage
+
+S-34017 -> `test/wear_picker_session_rows_test.dart` · "S-34017 the session's ladder is the leading
+rows…", "no running workout…", "a superset keeps a row per slot", "selectExercise moves to a held
+slot and refuses a gone one"
+S-34003 -> same file · "the picker lists the workout's own rows first…", "a tap on the workout's own
+row…", "a tap on an available row…", "a ladder holding the whole list…", "two taps … inside one
+frame"; `test/wear_exercise_picker_order_test.dart` · S-31227 as re-pointed
+S-34018 -> `test/wear_picker_session_rows_test.dart` · "the Add list offers the whole list and
+appends at the end"
+
+## Docs delta
+
+- `docs/wear_os_app_start.md` ADDED `## The picker over a running workout (plan 340, group B)` ->
+  MISSING (phase P pending for group B; the table row exists, the edit does not)
+- Doc edit the table does not name: `docs/wear_os_app.md` 384-385 and 425-428 (finding 1) — the
+  sweep needs MODIFIED rows for both before phase P closes.

@@ -86,7 +86,10 @@ the other three keys likewise). A pick while a session is live adds to it
 and keeps its modality; an empty live session is filled in place and an
 ended one is not (S-31405a a live session with an exercise takes the pick
 and keeps its modality; S-31405b an empty live session is filled in
-place; S-31405c an ended session does not hold the slot). Backing out
+place; S-31405c an ended session does not hold the slot; a tap on the
+workout's own row in the Start picker adds nothing and moves to it
+instead, `S-34003 a tap on the workout's own row moves to it and adds
+nothing`). Backing out
 without a pick leaves nothing behind (S-31413 tapping Cardio and backing
 out leaves nothing behind); the free plan's picker does the same — its
 empty session is abandoned and the shell returns to the Start screen,
@@ -281,6 +284,44 @@ own bottom `Menu` button, not Apple's top list icon — a Wear-only keep, a
 round screen with the clock in the corner (`test/wear_app_test.dart`:
 `S-28120 an active session shows the logging surface with the Menu
 button`).
+
+## The picker over a running workout (plan 340, group B)
+
+When the Start exercise picker opens over a workout that already holds
+exercises, its first rows are those exercises in the workout's own order,
+one row per slot — a superset's second slot has its own row — in the
+primary (filled) button style; a tap on one moves the workout to that
+exercise and adds nothing, and hands the session back like any pick
+(`test/wear_picker_session_rows_test.dart`: `S-34003 the picker lists the
+workout's own rows first and never re-offers one`, `S-34003 a tap on the
+workout's own row moves to it and adds nothing`, `S-34017 a superset keeps
+a row per slot`; a quick double tap on one of those rows moves once,
+`S-34003 two taps on the workout's own row inside one frame move once`).
+Below them the usual A-to-Z list runs without the exercises the workout
+already holds, grouped `Recommended` / `Other` as before (`S-34017 the
+session's ladder is the leading rows and the list loses what the ladder
+holds`), and a ladder holding the whole list still shows its own rows
+instead of the empty-list sentence (`S-34003 a ladder holding the whole
+list still shows its own rows, not the empty-list sentence`). With no live
+workout — a finished one lends no rows either — there are no leading rows
+and the whole list is offered (`S-34017 no running workout: no leading
+rows, the whole list`), and a tap on an available row still appends it and
+follows (`S-34003 a tap on an available row still appends and follows`).
+The menu's Add Exercise list is unchanged: it offers the whole list and a
+pick appends a slot at the end, so a superset can still be built
+(`S-34018 the Add list offers the whole list and appends at the end`). The
+paths behind it are `WatchSessionStartPaths.inSessionRows`,
+`availablePickerExercises` and `selectExercise(slotId)`
+(`lib/watch/start/watch_session_start_paths.dart`), the screen is
+`WatchExercisePickerScreen` (`lib/watch/start/watch_exercise_picker.dart`),
+and the jump refuses a slot that is gone (`S-34017 selectExercise moves to
+a held slot and refuses a gone one`); this is Apple's
+`WatchExercisePickerView` behaviour. The older order test keeps its title
+and changed its body on purpose: `test/wear_exercise_picker_order_test.dart`
+`S-31227 800x600 the picker lists the whole list A to Z, the recent and the
+phone's order decide nothing` now reads the ladder's own Charlie leading as
+a prominent row with the A-to-Z list below it no longer offering Charlie
+again.
 
 > **Doc freshness** — Derived from `lib/watch/start/` on 2026-11-25. If a claim here disagrees with
 > the source, the source wins.

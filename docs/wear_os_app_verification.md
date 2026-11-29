@@ -416,6 +416,15 @@
   shell (S-34013), and a held restore painting the Start screen with no
   spinner, ignoring a tap until the restore ends and the same tap then
   opening the picker (S-34014).
+- `test/wear_picker_session_rows_test.dart` — the Start picker over a
+  workout that already holds exercises (plan 340 group B): the workout's own
+  rows lead and the list loses what the ladder holds, no running workout
+  lends no rows and offers the whole list, a superset keeps a row per slot,
+  a tap on the workout's own row moves to it and adds nothing while a tap on
+  an available row still appends, a ladder holding the whole list shows its
+  own rows and not the empty-list sentence, two taps on its own row inside
+  one frame move once, and the Add list offers the whole list and appends at
+  the end (S-34003, S-34017, S-34018).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of
