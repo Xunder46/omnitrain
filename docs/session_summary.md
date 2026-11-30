@@ -417,25 +417,49 @@ Share button sits right of Done and is enabled on both entry points`).
   group the session's modality prefers: lifting reads `SETS` and `VOLUME`
   (`S-35110 lifting readout`, `S-35111 lifting in lbs`), cardio reads
   `ROUNDS` and `DISTANCE` — the distance tile only when a distance exists,
-  its unit label getting ` est.` when any contributing entry is estimated
+  its unit label getting ` est.` when any contributing entry is estimated,
+  and the `ROUNDS` tile only when there is more than one round, so a single
+  continuous walk reads `TIME`, `DISTANCE` and then a spare slot
   (`S-35112 cardio with distance`, `S-35113 cardio, no distance, calories
-  measured`), sports reads the round noun alone — `PERIODS` in a sports
+  measured`, `S-35155 a single cardio round has no ROUNDS tile; distance and
+  heart rate take the slots`), sports reads the round noun alone — `PERIODS` in a sports
   session (`S-35117 sports`), isometric reads `HOLDS` and `HOLD TIME`
   (`S-35118 holds`). A free-training session, or a modality whose preferred
   group has no logged work, uses the first group present in the summary's
   group order — strength, cardio, rounds, isometric (`S-35119 free training,
   sets plus timed`, `S-35120 free training, timed only`, `S-35121 lifting
   modality, only holds logged`; `S-35122 rolling session`).
+- **One figure leads (plan 351c).** The card draws the figures above as one
+  hero, big and in the theme's accent colour with its label under it, and the
+  rest small beneath it. The hero is lifting's `VOLUME` (its `SETS` when no
+  weight was moved, e.g. pull-ups only), cardio's `DISTANCE` (else `TIME`, else
+  the count on a rolling session), a sports session's count, isometric's
+  `HOLD TIME`, and `TIME` for free training; with no figures there is no hero.
+  The card is topped by an accent bar, its title and date line are centred, and
+  the footer shows the app's logo (themed like the Home logo button) beside
+  `OmniTrain` (`S-35160 lifting with weight moved leads with VOLUME`, `S-35160
+  lifting with no weight moved leads with SETS`, `S-35160 cardio leads with
+  DISTANCE, else TIME, else the count`, `S-35160 a walk (one round, distance,
+  calories) reads DISTANCE over TIME and CALORIES`, `S-35160 sports leads with its
+  count, isometric with HOLD TIME`, `S-35160 free training timed only leads with
+  TIME`, `S-35160 a card with no figures has no hero`; layout in
+  `test/session_share_card_test.dart`).
 - **Spare slots fill in order, and absent tiles are dropped.** Fewer than
   three tiles fill with `CALORIES` first — `~` when the energy is estimated —
   then `AVG HEART RATE`; a slot with nothing behind it is dropped, never drawn
   blank (`S-35114 estimated calories`, `S-35115 heart rate fills the slot`,
   `S-35116 nothing for the spare slot`).
-- **Up to four exercise rows, then `+N more`.** The rows are the summary's
-  own exercise rows — name, then the logged items — and a session with more
-  than four ends the list with `+N more` (`S-35124 many exercises`,
+- **Up to eight exercise rows, then `+N more`; the card grows to fit them
+  (plan 351d).** The rows are the summary's own exercise rows — name, then the
+  logged items. The card keeps its 4:5 size (1080 x 1350 px) for up to four rows
+  and grows by one row slot for each further row, up to eight (1080 x 1866 px,
+  inside a 9:16 shape); a session with more than eight ends the list with `+N more`
+  (`S-35124 many exercises: the card carries eight (plan 351d)`, `S-35401: the card
+  grows one row slot per exercise past four`, `S-35403: eight long rows and a long
+  hero fit on every theme`, `S-35404 a six-exercise card is captured 1080 x 1608`,
   `S-35125 bodyweight with added weight`; the row text rule is the summary's,
-  see [Exercise list](#exercise-list)).
+  see [Exercise list](#exercise-list)). Feeds crop an image taller than 4:5; a
+  story or a message shows it whole.
 - **Header and footer.** The card's title is the session title, or the
   modality's name when the title is blank, and the date line is the summary's
   info-header text, which follows the phone's 12/24-hour setting; the footer
@@ -452,7 +476,8 @@ Share button sits right of Done and is enabled on both entry points`).
   `S-35134: the card prints no record text`; the pairings are held to 4.5:1
   by `test/palette_legibility_contract_test.dart`, `Check 20: the share
   card's text pairings clear 4.5:1 on the card background (every theme)`).
-- **`Share image` captures at 1080 x 1350 pixels in the active theme.** The
+- **`Share image` captures at 1080 pixels wide (1350 tall up to four exercise
+  rows) in the active theme.** The
   card is captured from its `RepaintBoundary` at three times its logical size,
   named `omnitrain-workout-<local start date>.png` (the day the session began,
   even if it ran past midnight), and handed to the

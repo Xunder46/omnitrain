@@ -66,7 +66,8 @@ class _SessionShareSheetState extends State<SessionShareSheet> {
   bool _busy = false;
   bool _showNewBest = true;
 
-  /// The card at pixel ratio 3.0: 360 x 450 logical is 1080 x 1350 px.
+  /// The card at pixel ratio 3.0: 360 logical px wide is 1080 px, and the
+  /// height is whatever the card is (1350 px for up to four exercise rows).
   Future<Uint8List> _capturePng() async {
     final boundary =
         _boundaryKey.currentContext!.findRenderObject()
@@ -167,19 +168,31 @@ class _SessionShareSheetState extends State<SessionShareSheet> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320),
                 child: AspectRatio(
-                  aspectRatio:
-                      SessionShareCard.logicalWidth /
-                      SessionShareCard.logicalHeight,
-                  child: FittedBox(
-                    child: widget.newBestContent != null && _showNewBest
-                        ? SessionNewBestCard(
-                            content: widget.newBestContent!,
-                            boundaryKey: _boundaryKey,
-                          )
-                        : SessionShareCard(
-                            content: widget.content,
-                            boundaryKey: _boundaryKey,
-                          ),
+                  // Each card sets its own ratio: the readout card grows with
+                  // its exercise rows (plan 351d).
+                  aspectRatio: widget.newBestContent != null && _showNewBest
+                      ? SessionNewBestCard.logicalWidth /
+                            SessionNewBestCard.logicalHeight
+                      : SessionShareCard.logicalWidth /
+                            SessionShareCard.heightFor(widget.content),
+                  // The outline sits outside the captured card, so the preview
+                  // reads as a picture without changing the shared image.
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: OmniTheme.colors.divider),
+                    ),
+                    child: FittedBox(
+                      child: widget.newBestContent != null && _showNewBest
+                          ? SessionNewBestCard(
+                              content: widget.newBestContent!,
+                              boundaryKey: _boundaryKey,
+                            )
+                          : SessionShareCard(
+                              content: widget.content,
+                              boundaryKey: _boundaryKey,
+                            ),
+                    ),
                   ),
                 ),
               ),

@@ -25,13 +25,20 @@ class ShareCardContent {
   final String dateLine;
   final List<ShareCardTile> tiles;
 
-  /// At most four rows.
+  /// At most [maxRows] rows.
   final List<ShareCardRow> rows;
 
-  /// `+3 more` when more than four exercises were logged, else null.
+  /// `+3 more` when more than [maxRows] exercises were logged, else null.
   final String? moreLine;
   final String footer;
   final bool hasLoggedWork;
+
+  /// The most exercise rows a card carries; the card grows to fit them
+  /// (plan 351d D-35401).
+  static const int maxRows = 8;
+
+  /// Which of [tiles] the card draws as its big figure (plan 351c D-35302).
+  final int heroIndex;
 
   const ShareCardContent({
     required this.title,
@@ -41,7 +48,18 @@ class ShareCardContent {
     required this.moreLine,
     required this.footer,
     required this.hasLoggedWork,
+    this.heroIndex = 0,
   });
+
+  /// The big figure, or null when the card has no figures.
+  ShareCardTile? get hero =>
+      heroIndex >= 0 && heroIndex < tiles.length ? tiles[heroIndex] : null;
+
+  /// The other figures, in order, drawn small under the hero.
+  List<ShareCardTile> get stats => [
+    for (var i = 0; i < tiles.length; i++)
+      if (i != heroIndex) tiles[i],
+  ];
 }
 
 /// Builds the share card's content from values only: no state, no settings
@@ -83,7 +101,11 @@ ShareCardContent buildShareCardContent({
         tiles.add(ShareCardTile(countLabel, '${metrics.primaryCount}'));
         tiles.add(ShareCardTile('VOLUME', formatWeight(metrics.totalVolumeKg)));
       case 'cardio':
-        tiles.add(ShareCardTile(countLabel, '${metrics.primaryCount}'));
+        // A count of one ("Rounds 1" on a single continuous walk) says
+        // nothing, so the slot goes to distance, calories or heart rate.
+        if (metrics.primaryCount > 1) {
+          tiles.add(ShareCardTile(countLabel, '${metrics.primaryCount}'));
+        }
         if (distanceMetres > 0) {
           var distance =
               '${(distanceMetres / metresPerUnit).toStringAsFixed(2)} '
@@ -116,7 +138,7 @@ ShareCardContent buildShareCardContent({
     tiles.add(ShareCardTile('AVG HEART RATE', '${heartRate.avgBpm} bpm'));
   }
 
-  const maxRows = 4;
+  const maxRows = ShareCardContent.maxRows;
   final cardRows = <ShareCardRow>[
     for (final row in exerciseRows.take(maxRows))
       ShareCardRow(row.name, row.items.join('  ')),
@@ -137,7 +159,41 @@ ShareCardContent buildShareCardContent({
     moreLine: moreLine,
     footer: 'OmniTrain',
     hasLoggedWork: exerciseRows.isNotEmpty,
+    heroIndex: _heroIndex(
+      group,
+      tiles,
+      volumeKg: group == null ? 0 : groupMetrics[group]!.totalVolumeKg,
+    ),
   );
+}
+
+/// Which figure is the card's hero (plan 351c D-35302): the one the
+/// session's group is mostly about, else the first figure.
+int _heroIndex(
+  String? group,
+  List<ShareCardTile> tiles, {
+  required double volumeKg,
+}) {
+  if (tiles.isEmpty) return 0;
+  final List<String> wanted = switch (group) {
+    // A strength session with no weight moved (pull-ups only) leads with
+    // its set count, not a volume of zero.
+    'strength' => volumeKg > 0 ? ['VOLUME', 'SETS'] : ['SETS'],
+    'cardio' => ['DISTANCE', 'TIME'],
+    'isometric' => ['HOLD TIME'],
+    'rounds' => const [],
+    _ => ['TIME'],
+  };
+  for (final label in wanted) {
+    final i = tiles.indexWhere((t) => t.label == label);
+    if (i >= 0) return i;
+  }
+  if (group == 'rounds' || group == 'cardio') {
+    // The count tile: the first figure that is not the clock.
+    final i = tiles.indexWhere((t) => t.label != 'TIME');
+    if (i >= 0) return i;
+  }
+  return 0;
 }
 
 /// The group the modality prefers, or — when the modality has none or its

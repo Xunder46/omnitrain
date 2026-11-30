@@ -442,8 +442,9 @@ void main() {
         formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
         settings: settings,
       );
-      _expectTiles(content, [('TIME', '25m 0s'), ('ROUNDS', '1')]);
-      expect(content.tiles, hasLength(2));
+      // One round says nothing (S-35155), so only the time is drawn.
+      _expectTiles(content, [('TIME', '25m 0s')]);
+      expect(content.tiles, hasLength(1));
     });
 
     test('S-35121 lifting modality, only holds logged', () async {
@@ -548,7 +549,7 @@ void main() {
       expect(contentB.footer, 'OmniTrain');
     });
 
-    test('S-35124 many exercises', () async {
+    test('S-35124 many exercises: the card carries eight (plan 351d)', () async {
       final settings = await _settings('kg');
       List<Map<String, dynamic>> exercises(int count) => [
         for (var i = 1; i <= count; i++)
@@ -556,42 +557,31 @@ void main() {
             {'reps': 5, 'weight': 20.0},
           ]),
       ];
-
-      final seven = _content(
+      ShareCardContent build(int count) => _content(
         title: 'Push Day',
         modality: 'resistance_lifting',
         totalDurationMs: 3723000,
-        exerciseRows: _rows(exercises(7), settings),
+        exerciseRows: _rows(exercises(count), settings),
         formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
         settings: settings,
       );
-      _expectRows(seven, [
-        ('E1', '5×20 kg'),
-        ('E2', '5×20 kg'),
-        ('E3', '5×20 kg'),
-        ('E4', '5×20 kg'),
-      ]);
-      expect(seven.moreLine, '+3 more');
 
-      final five = _content(
-        title: 'Push Day',
-        modality: 'resistance_lifting',
-        totalDurationMs: 3723000,
-        exerciseRows: _rows(exercises(5), settings),
-        formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
-        settings: settings,
-      );
-      expect(five.moreLine, '+1 more');
+      final eleven = build(11);
+      _expectRows(eleven, [for (var i = 1; i <= 8; i++) ('E$i', '5×20 kg')]);
+      expect(eleven.moreLine, '+3 more');
 
-      final four = _content(
-        title: 'Push Day',
-        modality: 'resistance_lifting',
-        totalDurationMs: 3723000,
-        exerciseRows: _rows(exercises(4), settings),
-        formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
-        settings: settings,
-      );
-      expect(four.moreLine, isNull);
+      final nine = build(9);
+      expect(nine.rows, hasLength(8));
+      expect(nine.moreLine, '+1 more');
+
+      // Eight and below fit whole: no more-line (S-35124 used to cut at four).
+      final eight = build(8);
+      expect(eight.rows, hasLength(8));
+      expect(eight.moreLine, isNull);
+      final five = build(5);
+      expect(five.rows, hasLength(5));
+      expect(five.moreLine, isNull);
+      expect(build(4).moreLine, isNull);
     });
 
     test('S-35125 bodyweight with added weight', () async {
@@ -701,6 +691,241 @@ void main() {
         ('VOLUME', '1080 kg'),
       ]);
       expect(content.tiles, hasLength(3));
+    });
+
+    test('S-35155 a single cardio round has no ROUNDS tile; distance and '
+        'heart rate take the slots', () async {
+      final settings = await _settings('kg');
+      final rows = _rows([
+        _exercise('e1', 'Brisk Walk', 'timed', [
+          {'elapsedSecs': 714},
+        ]),
+      ], settings);
+      final content = _content(
+        title: 'Walk',
+        modality: 'cardio_endurance',
+        totalDurationMs: 720000,
+        groupMetrics: {
+          'cardio': _group(
+            'cardio',
+            primaryLabel: 'Rounds',
+            primaryCount: 1,
+            effortDurationMs: 714000,
+          ),
+        },
+        exerciseRows: rows,
+        formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
+        distanceMetres: 5100,
+        energy: (kcal: 312, measured: true),
+        heartRate: (avgBpm: 101, maxBpm: 105),
+        settings: settings,
+      );
+      // TIME and DISTANCE, then the first spare slot (calories); a second
+      // spare slot would be heart rate, but the card holds three tiles.
+      _expectTiles(content, [
+        ('TIME', '12m 0s'),
+        ('DISTANCE', '5.10 km'),
+        ('CALORIES', '312 kcal'),
+      ]);
+
+      final noEnergy = _content(
+        title: 'Walk',
+        modality: 'cardio_endurance',
+        totalDurationMs: 720000,
+        groupMetrics: {
+          'cardio': _group(
+            'cardio',
+            primaryLabel: 'Rounds',
+            primaryCount: 1,
+            effortDurationMs: 714000,
+          ),
+        },
+        exerciseRows: rows,
+        formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
+        distanceMetres: 5100,
+        heartRate: (avgBpm: 101, maxBpm: 105),
+        settings: settings,
+      );
+      _expectTiles(noEnergy, [
+        ('TIME', '12m 0s'),
+        ('DISTANCE', '5.10 km'),
+        ('AVG HEART RATE', '101 bpm'),
+      ]);
+    });
+  });
+
+  group('Share card hero figure (plan 351c)', () {
+    Future<ShareCardContent> build({
+      required String? modality,
+      required Map<String, SessionGroupMetrics> groups,
+      bool isRolling = false,
+      double distanceMetres = 0,
+      ({int kcal, bool measured})? energy,
+    }) async {
+      final settings = await _settings('kg');
+      return _content(
+        title: null,
+        modality: modality,
+        isRolling: isRolling,
+        totalDurationMs: 1800000,
+        groupMetrics: groups,
+        formatWeight: (kg) => UnitFormatter.formatWeight(kg, settings),
+        distanceMetres: distanceMetres,
+        energy: energy,
+        settings: settings,
+      );
+    }
+
+    void expectHero(
+      ShareCardContent content,
+      String label,
+      List<String> otherLabels,
+    ) {
+      expect(content.hero?.label, label);
+      expect([for (final t in content.stats) t.label], otherLabels);
+    }
+
+    test('S-35160 lifting with weight moved leads with VOLUME', () async {
+      final content = await build(
+        modality: 'resistance_lifting',
+        groups: {
+          'strength': _group(
+            'strength',
+            primaryLabel: 'Sets',
+            primaryCount: 3,
+            totalVolumeKg: 1500,
+          ),
+        },
+      );
+      expectHero(content, 'VOLUME', ['TIME', 'SETS']);
+    });
+
+    test('S-35160 lifting with no weight moved leads with SETS', () async {
+      final content = await build(
+        modality: 'resistance_lifting',
+        groups: {
+          'strength': _group('strength', primaryLabel: 'Sets', primaryCount: 3),
+        },
+      );
+      expectHero(content, 'SETS', ['TIME', 'VOLUME']);
+    });
+
+    test(
+      'S-35160 cardio leads with DISTANCE, else TIME, else the count',
+      () async {
+        final cardio = {
+          'cardio': _group(
+            'cardio',
+            primaryLabel: 'Rounds',
+            primaryCount: 3,
+            effortDurationMs: 1800000,
+          ),
+        };
+        expectHero(
+          await build(
+            modality: 'cardio_endurance',
+            groups: cardio,
+            distanceMetres: 5000,
+          ),
+          'DISTANCE',
+          ['TIME', 'ROUNDS'],
+        );
+        // No distance: the clock leads.
+        expectHero(
+          await build(modality: 'cardio_endurance', groups: cardio),
+          'TIME',
+          ['ROUNDS'],
+        );
+        // A rolling session has no clock and no distance: the count leads.
+        expectHero(
+          await build(
+            modality: 'cardio_endurance',
+            groups: cardio,
+            isRolling: true,
+          ),
+          'ROUNDS',
+          [],
+        );
+      },
+    );
+
+    test('S-35160 a walk (one round, distance, calories) reads DISTANCE over '
+        'TIME and CALORIES', () async {
+      final content = await build(
+        modality: 'cardio_endurance',
+        groups: {
+          'cardio': _group(
+            'cardio',
+            primaryLabel: 'Rounds',
+            primaryCount: 1,
+            effortDurationMs: 714000,
+          ),
+        },
+        distanceMetres: 804.67,
+        energy: (kcal: 46, measured: true),
+      );
+      expectHero(content, 'DISTANCE', ['TIME', 'CALORIES']);
+    });
+
+    test(
+      'S-35160 sports leads with its count, isometric with HOLD TIME',
+      () async {
+        expectHero(
+          await build(
+            modality: 'sports',
+            groups: {
+              'rounds': _group(
+                'rounds',
+                primaryLabel: 'Periods',
+                primaryCount: 4,
+              ),
+            },
+          ),
+          'PERIODS',
+          ['TIME'],
+        );
+        expectHero(
+          await build(
+            modality: 'isometric_stretching',
+            groups: {
+              'isometric': _group(
+                'isometric',
+                primaryLabel: 'Holds',
+                primaryCount: 12,
+                effortDurationMs: 456000,
+              ),
+            },
+          ),
+          'HOLD TIME',
+          ['TIME', 'HOLDS'],
+        );
+      },
+    );
+
+    test('S-35160 free training timed only leads with TIME', () async {
+      final content = await build(
+        modality: null,
+        groups: {
+          'cardio': _group(
+            'cardio',
+            primaryLabel: 'Rounds',
+            primaryCount: 1,
+            effortDurationMs: 600000,
+          ),
+        },
+      );
+      expectHero(content, 'TIME', []);
+    });
+
+    test('S-35160 a card with no figures has no hero', () async {
+      final content = await build(
+        modality: null,
+        groups: const {},
+        isRolling: true,
+      );
+      expect(content.tiles, isEmpty);
+      expect(content.hero, isNull);
+      expect(content.stats, isEmpty);
     });
   });
 }

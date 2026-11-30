@@ -26,6 +26,7 @@ void main() {
     moreLine: null,
     footer: 'OmniTrain',
     hasLoggedWork: true,
+    heroIndex: 2,
   );
 
   ShareCardContent worstCaseContent() {
@@ -42,6 +43,7 @@ void main() {
       moreLine: '+3 more',
       footer: 'OmniTrain',
       hasLoggedWork: true,
+      heroIndex: 2,
     );
   }
 
@@ -122,7 +124,7 @@ void main() {
       expect(
         tester.widget<Text>(find.text('1080 kg')).style?.color,
         colors.primary,
-        reason: 'S-35130 (${theme.name}): tile value must be primary',
+        reason: 'S-35130 (${theme.name}): the hero value must be primary',
       );
       expect(
         tester.widget<Text>(find.text('Push Day')).style?.color,
@@ -190,6 +192,206 @@ void main() {
       expect(find.textContaining('New best'), findsNothing);
       expect(find.textContaining('est. 1RM'), findsNothing);
       expect(find.textContaining('record'), findsNothing);
+    }
+  });
+
+  testWidgets('S-35161: hero, small figures, accent bar and centred header '
+      'on every theme', (tester) async {
+    addTearDown(() => OmniTheme.activeTheme = AppTheme.abyssalNeon);
+    for (final theme in AppTheme.values) {
+      OmniTheme.activeTheme = theme;
+      await pumpCard(tester, s35110Content());
+      expect(tester.takeException(), isNull, reason: theme.name);
+      final colors = OmniTheme.colorsForTheme(theme);
+
+      final hero = tester.widget<Text>(find.text('1080 kg'));
+      expect(hero.style?.color, colors.primary, reason: theme.name);
+      final heroSize = hero.style!.fontSize!;
+      for (final small in ['1h 2m', '2']) {
+        final text = tester.widget<Text>(find.text(small));
+        expect(
+          text.style?.color,
+          colors.textDominant,
+          reason: '${theme.name}: $small is a small figure',
+        );
+        expect(
+          text.style!.fontSize!,
+          lessThan(heroSize),
+          reason: '${theme.name}: the hero is the biggest figure',
+        );
+      }
+      // The hero is drawn once: its tile is not repeated among the small ones.
+      expect(find.text('1080 kg'), findsOneWidget);
+
+      for (final label in ['TIME', 'SETS']) {
+        expect(
+          tester.widget<Text>(find.text(label)).style?.color,
+          colors.textMuted,
+          reason: '${theme.name}: small label $label',
+        );
+      }
+      // The hero's own label sits under it.
+      expect(find.text('VOLUME'), findsOneWidget);
+
+      final bar = find.byKey(const Key('share_card_accent_bar'));
+      expect(
+        tester.getSize(bar),
+        const Size(
+          SessionShareCard.logicalWidth,
+          SessionShareCard.accentBarHeight,
+        ),
+        reason: theme.name,
+      );
+      expect(
+        tester.getTopLeft(bar),
+        tester.getTopLeft(find.byType(SessionShareCard)),
+      );
+      expect(tester.widget<Container>(bar).color, colors.primary);
+
+      expect(
+        tester.widget<Text>(find.text('Push Day')).textAlign,
+        TextAlign.center,
+        reason: theme.name,
+      );
+      expect(
+        tester.widget<Text>(find.text('Nov 29 at 6:05 PM')).textAlign,
+        TextAlign.center,
+        reason: theme.name,
+      );
+    }
+  });
+
+  testWidgets('S-35162: the footer has the themed logo and the app name, '
+      'centred', (tester) async {
+    addTearDown(() => OmniTheme.activeTheme = AppTheme.abyssalNeon);
+    for (final theme in AppTheme.values) {
+      OmniTheme.activeTheme = theme;
+      await pumpCard(tester, s35110Content());
+      final logo = find.byKey(const Key('share_card_logo'));
+      expect(logo, findsOneWidget, reason: theme.name);
+      expect(find.text('OmniTrain'), findsOneWidget, reason: theme.name);
+
+      final tint = find.ancestor(
+        of: logo,
+        matching: find.byType(ColorFiltered),
+      );
+      if (theme == AppTheme.abyssalNeon) {
+        expect(tint, findsNothing, reason: 'Abyssal Neon keeps its own aqua');
+      } else {
+        expect(tint, findsOneWidget, reason: theme.name);
+      }
+
+      // Logo and name sit together, centred on the card.
+      final left = tester.getTopLeft(logo).dx;
+      final right = tester.getTopRight(find.text('OmniTrain')).dx;
+      final cardCentre = tester.getCenter(find.byType(SessionShareCard)).dx;
+      expect((left + right) / 2, closeTo(cardCentre, 1.0), reason: theme.name);
+    }
+  });
+
+  testWidgets('S-35163: a hero that cannot fit shrinks, and a card with no '
+      'figures still builds', (tester) async {
+    await pumpCard(tester, worstCaseContent());
+    expect(tester.takeException(), isNull);
+    // 99999.9 lbs at 64 pt is wider than the card: it is scaled down, not
+    // wrapped or clipped.
+    expect(find.text('99999.9 lbs'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('99999.9 lbs')).width,
+      lessThanOrEqualTo(SessionShareCard.logicalWidth - 48),
+    );
+
+    await pumpCard(
+      tester,
+      const ShareCardContent(
+        title: 'Push Day',
+        dateLine: 'Nov 29 at 6:05 PM',
+        tiles: [],
+        rows: [],
+        moreLine: null,
+        footer: 'OmniTrain',
+        hasLoggedWork: false,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Push Day'), findsOneWidget);
+  });
+
+  ShareCardContent withRows(int count, {String? name, String? items}) =>
+      ShareCardContent(
+        title: 'Push Day',
+        dateLine: 'Nov 29 at 6:05 PM',
+        tiles: const [
+          ShareCardTile('TIME', '1h 2m'),
+          ShareCardTile('SETS', '12'),
+          ShareCardTile('VOLUME', '1080 kg'),
+        ],
+        rows: [
+          for (var i = 1; i <= count; i++)
+            ShareCardRow(name ?? 'Exercise $i', items ?? '10×60 kg  8×60 kg'),
+        ],
+        moreLine: count > 8 ? '+${count - 8} more' : null,
+        footer: 'OmniTrain',
+        hasLoggedWork: true,
+        heroIndex: 2,
+      );
+
+  testWidgets('S-35401: the card grows one row slot per exercise past four', (
+    tester,
+  ) async {
+    const expected = {
+      0: 450.0,
+      1: 450.0,
+      4: 450.0,
+      5: 493.0,
+      6: 536.0,
+      8: 622.0,
+    };
+    for (final entry in expected.entries) {
+      final content = withRows(entry.key);
+      expect(
+        SessionShareCard.heightFor(content),
+        entry.value,
+        reason: '${entry.key} rows',
+      );
+      await pumpCard(tester, content);
+      expect(tester.takeException(), isNull, reason: '${entry.key} rows');
+      expect(
+        tester.getSize(find.byType(SessionShareCard)),
+        Size(SessionShareCard.logicalWidth, entry.value),
+        reason: '${entry.key} rows: the rendered card is that tall',
+      );
+    }
+  });
+
+  testWidgets('S-35403: eight long rows and a long hero fit on every theme', (
+    tester,
+  ) async {
+    addTearDown(() => OmniTheme.activeTheme = AppTheme.abyssalNeon);
+    final items = List.filled(12, '10×132.3 lbs').join('  ');
+    for (final theme in AppTheme.values) {
+      OmniTheme.activeTheme = theme;
+      final content = ShareCardContent(
+        title: 'Push Day',
+        dateLine: 'Nov 29 at 6:05 PM',
+        tiles: const [
+          ShareCardTile('TIME', '10h 59m'),
+          ShareCardTile('SETS', '999'),
+          ShareCardTile('VOLUME', '99999.9 lbs'),
+        ],
+        rows: [for (var i = 0; i < 8; i++) ShareCardRow(longName, items)],
+        moreLine: '+3 more',
+        footer: 'OmniTrain',
+        hasLoggedWork: true,
+        heroIndex: 2,
+      );
+      await pumpCard(tester, content);
+      expect(tester.takeException(), isNull, reason: theme.name);
+      expect(
+        tester.getSize(find.byType(SessionShareCard)),
+        const Size(SessionShareCard.logicalWidth, 622),
+        reason: theme.name,
+      );
     }
   });
 }

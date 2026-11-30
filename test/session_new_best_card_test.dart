@@ -232,4 +232,76 @@ void main() {
       ),
     );
   });
+
+  testWidgets('S-35405: the New best card has the readout card\'s look', (
+    tester,
+  ) async {
+    addTearDown(() => OmniTheme.activeTheme = AppTheme.abyssalNeon);
+    for (final theme in AppTheme.values) {
+      OmniTheme.activeTheme = theme;
+      await pumpCard(tester, s35220Content());
+      expect(tester.takeException(), isNull, reason: theme.name);
+      final colors = OmniTheme.colorsForTheme(theme);
+
+      // The accent bar tops the card.
+      final bar = find.byKey(const Key('share_card_accent_bar'));
+      expect(bar, findsOneWidget, reason: theme.name);
+      expect(tester.widget<Container>(bar).color, colors.primary);
+      expect(
+        tester.getTopLeft(bar),
+        tester.getTopLeft(find.byType(SessionNewBestCard)),
+      );
+
+      // Title and date line are centred.
+      for (final text in ['Push Day', 'Nov 30 at 6:05 PM']) {
+        expect(
+          tester.widget<Text>(find.text(text)).textAlign,
+          TextAlign.center,
+          reason: '${theme.name}: $text',
+        );
+      }
+
+      // The small figures have no outline box and use the stat colours.
+      expect(
+        find.descendant(
+          of: find.byType(SessionNewBestCard),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                // A rounded outline (the old tile boxes); a Divider's own
+                // hairline has no radius.
+                (w.decoration as BoxDecoration).border != null &&
+                (w.decoration as BoxDecoration).borderRadius != null,
+          ),
+        ),
+        findsNothing,
+        reason: '${theme.name}: no outlined tile boxes',
+      );
+      expect(
+        tester.widget<Text>(find.text('1h 2m')).style?.color,
+        colors.textDominant,
+        reason: theme.name,
+      );
+      expect(
+        tester.widget<Text>(find.text('TIME')).style?.color,
+        colors.textMuted,
+        reason: theme.name,
+      );
+
+      // The footer carries the themed logo, tinted off Abyssal Neon.
+      final logo = find.byKey(const Key('share_card_logo'));
+      expect(logo, findsOneWidget, reason: theme.name);
+      final tint = find.ancestor(
+        of: logo,
+        matching: find.byType(ColorFiltered),
+      );
+      expect(
+        tint,
+        theme == AppTheme.abyssalNeon ? findsNothing : findsOneWidget,
+        reason: theme.name,
+      );
+      expect(find.text('OmniTrain'), findsOneWidget, reason: theme.name);
+    }
+  });
 }

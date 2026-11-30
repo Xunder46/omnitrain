@@ -529,14 +529,16 @@ class _GatedRepo extends MockWorkoutRepository {
 
 // ─── Capture decoding (the avatar-capture precedent) ────────────────────────
 
-Future<({int width, int height, List<int> pixel55})> _decodePngPixel(
-  Uint8List pngBytes,
-) async {
+Future<({int width, int height, List<int> pixel55, List<int> pixelBody})>
+_decodePngPixel(Uint8List pngBytes) async {
   final codec = await ui.instantiateImageCodec(pngBytes);
   final frame = await codec.getNextFrame();
   final image = frame.image;
   final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
   final offset = (5 * image.width + 5) * 4;
+  // A point in the card's left padding, clear of the centred text: always
+  // the surface colour (the accent bar covers the top rows).
+  final bodyOffset = (600 * image.width + 30) * 4;
   final result = (
     width: image.width,
     height: image.height,
@@ -545,6 +547,12 @@ Future<({int width, int height, List<int> pixel55})> _decodePngPixel(
       data.getUint8(offset + 1),
       data.getUint8(offset + 2),
       data.getUint8(offset + 3),
+    ],
+    pixelBody: <int>[
+      data.getUint8(bodyOffset),
+      data.getUint8(bodyOffset + 1),
+      data.getUint8(bodyOffset + 2),
+      data.getUint8(bodyOffset + 3),
     ],
   );
   image.dispose();
@@ -898,14 +906,17 @@ void main() {
       expect(gateway.calls.single.origin, isNotNull);
       expect(find.byType(SessionShareSheet), findsNothing);
 
-      late ({int width, int height, List<int> pixel55}) decoded;
+      late ({int width, int height, List<int> pixel55, List<int> pixelBody})
+      decoded;
       await tester.runAsync(() async {
         decoded = await _decodePngPixel(gateway.calls.single.bytes);
       });
       expect(decoded.width, 1080);
       expect(decoded.height, 1350);
-      final expected = OmniTheme.colorsForTheme(theme).surface;
-      _expectPixel(decoded.pixel55, expected, '${theme.name} surface');
+      final colors = OmniTheme.colorsForTheme(theme);
+      // The top rows are the card's accent bar; the padding below is surface.
+      _expectPixel(decoded.pixel55, colors.primary, '${theme.name} accent bar');
+      _expectPixel(decoded.pixelBody, colors.surface, '${theme.name} surface');
 
       samples[theme] = decoded.pixel55;
       expect(state.currentSession!.id, 's-strength');
@@ -1117,6 +1128,47 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
+  // S-35156 — the preview card has an outline outside the captured card
+  // ══════════════════════════════════════════════════════════════════════════
+
+  testWidgets('S-35156 the preview outlines the card outside the capture', (
+    tester,
+  ) async {
+    final repo = await _freshRepo();
+    await _seedCardio(repo, sessionId: 's-cardio', daysAgo: 2);
+
+    await _pumpSummary(
+      tester,
+      repo,
+      sessionId: 's-cardio',
+      openedFromCalendar: true,
+      gateway: _FakeShareGateway(),
+    );
+
+    await tester.tap(find.byKey(_shareKey));
+    await tester.pumpAndSettle();
+
+    // A foreground border wraps the card, so the card's own RepaintBoundary
+    // (and the shared PNG) stay without it.
+    final outline = find.ancestor(
+      of: find.byType(SessionShareCard),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.position == DecorationPosition.foreground &&
+            (w.decoration as BoxDecoration).border != null,
+      ),
+    );
+    expect(outline, findsOneWidget);
+    final border =
+        ((tester.widget(outline) as DecoratedBox).decoration as BoxDecoration)
+                .border!
+            as Border;
+    expect(border.top.color, OmniTheme.colors.divider);
+    expect(border.top.width, greaterThan(0));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
   // S-35149a — the calendar card claims no record (351b: post-workout half
   // moved to test/session_summary_share_new_best_test.dart)
   // ══════════════════════════════════════════════════════════════════════════
@@ -1177,8 +1229,9 @@ void main() {
   // S-35150 — the DISTANCE tile sums the entries, in the display unit
   // ══════════════════════════════════════════════════════════════════════════
 
-  testWidgets('S-35150 the DISTANCE tile sums the entries in the display unit',
-    (tester) async {
+  testWidgets('S-35150 the DISTANCE tile sums the entries in the display unit', (
+    tester,
+  ) async {
     Future<void> run(String unit, {required bool estimated}) async {
       final repo = await _freshRepo();
       await _seedCardio(repo, sessionId: 's-cardio', daysAgo: 2);
@@ -1281,7 +1334,10 @@ void main() {
       findsNothing,
       reason: 'a rolling session shows no total time',
     );
-    expect(find.descendant(of: card, matching: find.text('SETS')), findsOneWidget);
+    expect(
+      find.descendant(of: card, matching: find.text('SETS')),
+      findsOneWidget,
+    );
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1390,7 +1446,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: card, matching: find.text('10×132.3 lbs  8×132.3 lbs')),
+      find.descendant(
+        of: card,
+        matching: find.text('10×132.3 lbs  8×132.3 lbs'),
+      ),
       findsOneWidget,
     );
   });

@@ -357,14 +357,16 @@ class _FakeShareGateway implements ShareImageGateway {
 
 // ─── Capture decoding (the avatar-capture precedent) ────────────────────────
 
-Future<({int width, int height, List<int> pixel55})> _decodePngPixel(
-  Uint8List pngBytes,
-) async {
+Future<({int width, int height, List<int> pixel55, List<int> pixelBody})>
+_decodePngPixel(Uint8List pngBytes) async {
   final codec = await ui.instantiateImageCodec(pngBytes);
   final frame = await codec.getNextFrame();
   final image = frame.image;
   final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
   final offset = (5 * image.width + 5) * 4;
+  // A point in the card's left padding, clear of the centred text: always
+  // the surface colour (the accent bar covers the top rows).
+  final bodyOffset = (600 * image.width + 30) * 4;
   final result = (
     width: image.width,
     height: image.height,
@@ -373,6 +375,12 @@ Future<({int width, int height, List<int> pixel55})> _decodePngPixel(
       data.getUint8(offset + 1),
       data.getUint8(offset + 2),
       data.getUint8(offset + 3),
+    ],
+    pixelBody: <int>[
+      data.getUint8(bodyOffset),
+      data.getUint8(bodyOffset + 1),
+      data.getUint8(bodyOffset + 2),
+      data.getUint8(bodyOffset + 3),
     ],
   );
   image.dispose();
@@ -705,8 +713,10 @@ void main() {
       reason: 'B and A must capture differently',
     );
 
-    late ({int width, int height, List<int> pixel55}) decodedB;
-    late ({int width, int height, List<int> pixel55}) decodedA;
+    late ({int width, int height, List<int> pixel55, List<int> pixelBody})
+    decodedB;
+    late ({int width, int height, List<int> pixel55, List<int> pixelBody})
+    decodedA;
     await tester.runAsync(() async {
       decodedB = await _decodePngPixel(gateway.calls[0].bytes);
       decodedA = await _decodePngPixel(gateway.calls[1].bytes);
@@ -715,9 +725,13 @@ void main() {
     expect(decodedB.height, 1350);
     expect(decodedA.width, 1080);
     expect(decodedA.height, 1350);
-    final expected = OmniTheme.colorsForTheme(OmniTheme.activeTheme).surface;
-    _expectPixel(decodedB.pixel55, expected, 'B surface');
-    _expectPixel(decodedA.pixel55, expected, 'A surface');
+    final colors = OmniTheme.colorsForTheme(OmniTheme.activeTheme);
+    // Both cards top with the accent bar (plan 351d) and are surface below.
+    _expectPixel(decodedB.pixel55, colors.primary, 'B accent bar');
+    _expectPixel(decodedB.pixelBody, colors.surface, 'B surface');
+    // Card A tops with its accent bar (plan 351c); its padding is surface.
+    _expectPixel(decodedA.pixel55, colors.primary, 'A accent bar');
+    _expectPixel(decodedA.pixelBody, colors.surface, 'A surface');
 
     expect(state.currentSession!.id, idBefore);
     expect(state.currentSession!.endedAtMs, endedBefore);

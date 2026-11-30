@@ -529,43 +529,71 @@ See [Session Summary](../session_summary.md#distance) for what the section lists
 
 **File**: `lib/widgets/share/session_share_card.dart`
 
-The workout readout card the Session Summary's Share sheet previews. A fixed
-360 x 450 logical card wrapped in a `RepaintBoundary`, laid out at normal text
-size whatever the phone's text size, and drawn in the user's selected theme:
-background `OmniTheme.colorsForTheme(OmniTheme.activeTheme).surface`, title,
-exercise names and the footer word `textDominant`, tile labels, items, the
-date line and the `+N more` line `textMuted`, tile values `primary`, row
-dividers `divider`. Presentation only: it renders the `ShareCardContent` built
-by `buildShareCardContent` and prints no record text. Verified by
-`test/session_share_card_test.dart` (tests `S-35127: a 62-char exercise name
-is one line, ellipsised, with no overflow`, `S-35130: the card follows all six
-themes`, `S-35132: phone text size does not change the card`,
-`S-35133: worst-case content fits on every theme`, `S-35134: the card prints
-no record text`) and by `test/palette_legibility_contract_test.dart`
-(`Check 20: the share card's text pairings clear 4.5:1 on the card background
-(every theme)`). What the content holds is in
-[Session Summary](../session_summary.md#share).
+The workout readout card the Session Summary's Share sheet previews. A 360 logical
+px wide card, 450 tall up to four exercise rows and one row slot (`SessionShareCard.rowSlotHeight`) taller for each
+further row up to eight (`SessionShareCard.heightFor`, plan 351d), wrapped in a
+`RepaintBoundary`, laid out at normal text
+size whatever the phone's text size, and drawn in the user's selected theme
+(plan 351c layout). From the top: a bar of `primary` (key `share_card_accent_bar`);
+the title (`textDominant`) and the date line (`textMuted`), both centred; one hero
+figure, the biggest text on the card, in `primary`, scaled down to one line, with its
+label under it (`textMuted`); the other figures (at most two) side by side below,
+values `textDominant` and labels `textMuted`; the exercise rows, each name
+(`textDominant`) over its logged work (`textMuted`) between `divider` rules; the
+`+N more` line (`textMuted`); and a footer with the themed logo (key
+`share_card_logo`, untouched on Abyssal Neon and tinted to `primary` on every other
+theme, as `HomeLogoButton` does) beside the footer word (`textDominant`), centred.
+Background `OmniTheme.colorsForTheme(OmniTheme.activeTheme).surface`.
+Presentation only: it renders the `ShareCardContent` built by
+`buildShareCardContent` (`hero` and `stats` come from its `heroIndex`) and prints no
+record text. Verified by `test/session_share_card_test.dart` (tests `S-35127: a
+62-char exercise name is one line, ellipsised, with no overflow`, `S-35130: the
+card follows all six themes`, `S-35132: phone text size does not change the card`,
+`S-35133: worst-case content fits on every theme`, `S-35134: the card prints no
+record text`, `S-35161: hero, small figures, accent bar and centred header on
+every theme`, `S-35162: the footer has the themed logo and the app name, centred`,
+`S-35401: the card grows one row slot per exercise past four`, `S-35403: eight long
+rows and a long hero fit on every theme`,
+`S-35163: a hero that cannot fit shrinks, and a card with no figures still
+builds`) and by `test/palette_legibility_contract_test.dart` (`Check 20: the share
+card's text pairings clear 4.5:1 on the card background (every theme)`). What the
+content holds is in [Session Summary](../session_summary.md#share).
 
 ### `SessionNewBestCard`
 
 **File**: `lib/widgets/share/session_new_best_card.dart`
 
-The `New best` card the Share sheet can preview instead of the readout card. Same frame as
-`SessionShareCard`: a fixed 360 x 450 logical card inside its own `MediaQuery` at
-`TextScaler.noScaling`, drawn in the active theme's tokens — background `surface`, title, exercise
-name and footer `textDominant`, badge, hero value and tile values `primary`, the date line, the
-hero label, the `was` line and any also-line `textMuted`, dividers `divider`. Presentation only:
-it renders the `NewBestContent` built by `buildNewBestContent` — a `New best` badge, the hero
-record (`est. 1RM` for a loaded lift, `reps` for a bodyweight exercise) with its `was <previous>`
-line, an optional `Also new bests: <names>` line and at most three tiles — and prints only what
-`content` carries, no exercise rows. The capture renders from the card's own `RepaintBoundary`,
-keyed by the `boundaryKey` the sheet supplies, so the PNG is the card alone. Verified by
-`test/session_new_best_card_test.dart` (`S-35220: the card follows all six themes`,
-`S-35221: every text colour is a Check 20 pairing`, `S-35222: phone text size does not change the
-card`, `S-35223: worst-case content fits on every theme`, `S-35224: the boundary key marks the
-card alone`) and the content rules by `test/share_card_new_best_test.dart` (group
-`New best card content (plan 351b Phase 1)`). What Share shows it for is in
+The `New best` card the Share sheet can preview instead of the readout card. The readout
+card's look, built from the same `share_card_parts.dart` pieces (plan 351d): a fixed 360 x 450
+logical card inside its own `MediaQuery` at `TextScaler.noScaling`, drawn in the active theme's
+tokens — background `surface`, the accent bar and the badge and hero value `primary`, title,
+exercise name, small-figure values and footer word `textDominant`, the date line, the hero
+label, the `was` line, any also-line and the small-figure labels `textMuted`, dividers
+`divider`. Presentation only: it renders the `NewBestContent` built by `buildNewBestContent` — a
+`New best` badge, the hero record (`est. 1RM` for a loaded lift, `reps` for a bodyweight
+exercise) with its `was <previous>` line, an optional `Also new bests: <names>` line and at most
+three small figures (no outline boxes) — and prints only what `content` carries, no exercise
+rows. The capture renders from the card's own `RepaintBoundary`, keyed by the `boundaryKey` the
+sheet supplies, so the PNG is the card alone. Verified by `test/session_new_best_card_test.dart`
+(`S-35220: the card follows all six themes`, `S-35221: every text colour is a Check 20
+pairing`, `S-35222: phone text size does not change the card`, `S-35223: worst-case content fits
+on every theme`, `S-35224: the boundary key marks the card alone`, `S-35405: the New best card
+has the readout card's look`) and the content rules by `test/share_card_new_best_test.dart`
+(group `New best card content (plan 351b Phase 1)`). What Share shows it for is in
 [Session Summary](../session_summary.md#share).
+
+### Share card parts
+
+**File**: `lib/widgets/share/share_card_parts.dart`
+
+The four pieces both share cards are made of (plan 351d): `ShareCardAccentBar` (a bar of
+`primary`, `ShareCardAccentBar.height` tall, key `share_card_accent_bar`), `ShareCardHeader` (the centred title in `textDominant`
+and date line in `textMuted`), `ShareCardStats` (the small figures side by side: a `textMuted`
+label over a `textDominant` value, no outline) and `ShareCardFooter` (the themed logo, key
+`share_card_logo`, untouched on Abyssal Neon and tinted to `primary` on every other theme as
+`HomeLogoButton` does, beside the footer word in `textDominant`). Colours come from the
+`OmniThemeColors` the card passes in. Verified through both cards' tests
+(`S-35161`, `S-35162`, `S-35405`).
 
 ### `SessionShareSheet`
 
@@ -575,7 +603,7 @@ The Session Summary's share preview sheet, opened by its own static
 `SessionShareSheet.show` (the `EffortRatingSheet.show` pattern, so the summary
 never calls `showModalBottomSheet` itself). It shows a share card — the
 readout `SessionShareCard`, or the `SessionNewBestCard` when the switch is on
-`New best` — scaled down to the sheet width and one `Share image` button (key
+`New best` — scaled down to the sheet width inside a thin `divider` outline (a foreground `DecoratedBox` outside the card's own `RepaintBoundary`, so the shared PNG has no outline; `S-35156 the preview outlines the card outside the capture`) and one `Share image` button (key
 `share_sheet_share_image`); tapping it captures the card at ratio 3.0
 (1080 x 1350) and hands the PNG to the `ShareImageGateway` with the button's
 on-screen rect (iPad needs it). The gateway returning true closes the sheet;
