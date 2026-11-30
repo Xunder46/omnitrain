@@ -447,3 +447,166 @@ The plan's `## Docs delta` has no group-C rows; the applied edits are (finding 3
 - Finding 2 (a tick on a refused turn): fixed. `WatchLoggingState.adjust` now returns whether the value moved and `_turnField` ticks only then; tests `S-34005 adjust says whether the value moved` and `S-34005 a turn the state refuses plays no tick` hold it (mutants killed).
 - Finding 3 (Docs delta rows for group C): added (start.md section, the wrist logging state doc); the verification doc and parity-check edits are bullet and clause additions, not marker rows.
 - Verdict stays APPROVE.
+
+# Review: plan 340 — Group D (the Wear wrist counts steps; a timed entry carries them)
+
+Scope: `lib/watch/session/watch_sensor_summaries.dart`, `lib/watch/session/watch_records.dart`,
+`lib/watch/sensors/watch_sensor_recording.dart`, `lib/watch/sensors/wear_sensor_source.dart`,
+`lib/watch/logging/watch_logging_state.dart`, `android/app/src/wear/kotlin/dev/sasha/omnitrain/`
+(`StepsStream.kt`, `WearWorkout.kt`, `SensorsRegistrar.kt`), `test/wear_steps_test.dart`,
+`test/wear_steps_native_test.dart`, `test/wear_calories_native_test.dart`,
+`test/wear_workout_native_test.dart`. Diff read against base `ae0d6794` via `gateway.sh git-diff`,
+one file at a time. Comparison: `WatchSensorSummaries.swift` 123-150,
+`WatchSensorRecording.swift` 252-262, `WatchLoggingState.swift` around 1372. Kotlin read as source
+text only (no Android SDK here; the lead's facts: related Dart tests green, 25-mutant pass — 16
+Dart, 9 Kotlin text — all killed; taken from the brief, not re-derived).
+
+Verdict: APPROVE
+
+Counts: blocker 0 · major 1 · minor 0 · tests: 10507 passed, 0 failed, 4 skipped (`gateway.sh test`,
+full suite, 2026-11-29 19:03, 33217 lines, `.work/gateway/test-20261129-190357-93476.log`:
+`05:05 +10507 ~4: All tests passed!` — 31 more than Group C's +10476, the new steps suites)
+
+Diff vs Predicted Files: conforms — exactly the brief's twelve paths plus the plan file's own
+group-D rows (D-34004 rewritten with the built text, S-34009/S-34010/S-34019 rows, phase D scope).
+
+## Answers to the brief's five questions
+
+1. **The Kotlin mirrors the calories' API shape throughout (read as source text; see the caveat).**
+   `WearWorkout.kt` requests steps exactly as it has requested calories since plan 306: the gate is
+   `held && supported.contains(DataType.STEPS_TOTAL)` (`WearWorkout.kt:94-95`), the same
+   `getExerciseTypeCapabilities(type).supportedDataTypes` call the calories branch uses
+   (`:88-90`), and `metricsCallback` reads it as
+   `update.latestMetrics.getData(DataType.STEPS_TOTAL)?.total` → `.toDouble()` (`:151-153`) — the
+   identical `getData(...)?.total` shape as the `CALORIES_TOTAL` line above it (`:148-149`), whose
+   cumulative-`.total` contract this repository has compiled and shipped since plan 306
+   (`android/app/build.gradle.kts:112`, health-services-client 1.0.0). `DataType.STEPS_TOTAL` is of
+   the same cumulative family as `DataType.CALORIES_TOTAL` — a cumulative count since the workout
+   began, reported through `latestMetrics` with a single `.total` — and
+   `ExerciseTypeCapabilities.supportedDataTypes` is a `Set<DataType<*, *>>`, so the three new type
+   shapes all line up: `mutableSetOf<DataType<*, *>>(DataType.HEART_RATE_BPM)` accepts both
+   adds (`:113-115`), and `emptySet<DataType<*, *>>()` is the right element type for the
+   `supported` fallback — the value is only ever read with `.contains(...)`, whose argument is
+   accepted against the star projection. Caveat: this is verified against the file's own compiled
+   calories precedent and the API's documented shape, NOT against the 1.0.0 artifact — no local
+   gradle cache was readable from this run (see Open questions), so the exact Kotlin signatures
+   (`STEPS_TOTAL`'s type parameters, `setDataTypes`' parameter type) remain owner-check-58
+   material on the Windows build, as the plan already says.
+2. **The begin path degrades per-metric, and adopt behaves as calories did.** `supported` is built
+   once (`WearWorkout.kt:87-91`), then `calories` and `steps` are derived independently
+   (`:94-95`), so a calories-capable but steps-incapable type starts with HR + CALORIES
+   (`:113-114`), the reverse with HR + STEPS, both with the callback attached (`:111`) — a metric
+   the exercise never reports is simply never emitted (`metricsCallback`, `:150-153`, skips a
+   null `getData`). Total capability failure or a `getCapabilitiesAsync` throw still starts with
+   heart rate only (`:80`, `:96-97`). The adopt path (`WearWorkout.kt:242-253`) swapped
+   `energyCallback()` for `metricsCallback()` under the same `if (holdsActivity())`, so a process
+   restart re-subscribes to both streams and the platform keeps emitting the cumulative totals it
+   was begun with — a workout begun by an older build or a steps-incapable type emits calories
+   only, which the same skip handles, exactly as the calories comment says; the Dart side reads
+   the continuing counter through the summaries' chain, with a smaller count read as a restart
+   (`watch_sensor_summaries.dart:95-103`).
+3. **`WatchSensorSummaries.steps` is the Apple algorithm, line for line, and the wire accepts the
+   field.** Against `WatchSensorSummaries.swift:130-156`: both filter to finite, non-negative step
+   samples and sort by (millisecond, sequence) (Dart `_byTime`, `watch_sensor_summaries.dart:346-349`
+   = Swift's tuple sort); both take the window's ends inclusive (`>= first && <= last`,
+   `:91`); both chain from the last count before the window, zero when there is none (`:95-97` =
+   Swift's `counts.last { ... < first }?.value ?? 0`); both treat a smaller count as a restart by
+   adding the count itself (`:99-101`); a measured zero sums to zero and is returned (Dart
+   `total.round()`, `:103`); and the rounding agrees — Dart's `round()` and Swift's `rounded()`
+   are both round-half-away-from-zero. `_sensorSummary`
+   (`watch_logging_state.dart:1256-1262`) gates steps on `kind == WatchObservationKind.timed` and
+   returns `{...?pair?.fields, 'steps': ?steps}`, so a timed entry with no heart-rate pair carries
+   `steps` alone and every other kind omits the key — matching the validator's
+   `_captureFieldKinds['steps'] = ['timed']` (`lib/core/sync_protocol/message_validator.dart:142`)
+   and the schema's `integer` / `minimum: 0` (`watch/sync_protocol/schemas/envelope.schema.json:369-372`).
+   Every addend is non-negative (a count below `previous` takes the restart arm, adding a
+   non-negative value), so the total can never break `minimum: 0`, and `round()` yields an `int`.
+   The timed-effort test validates every emitted frame through the real schemas.
+4. **No double subscription, no stale count, no live use.** `_startSteps`
+   (`watch_sensor_recording.dart:380-389`) cancels `_steps` before re-subscribing — the same guard
+   `_startActiveEnergy` has (`:367-369`) — so a recorder started twice over a recovered session
+   replaces its subscription rather than doubling it, and `stop` cancels and nulls it
+   (`:327`, `:335`). There is no `readings`-style accumulator for steps on the Dart side at all:
+   `_onSteps` only appends a sample at the arrival instant (`:390-391` → `_record`, `:463-470`),
+   with no `announceEnergy`-style live frame (contrast `_onEnergy`, `:398-409`). The only readers
+   of `WatchSensorKind.steps` in `lib/` are the stream handler and the log-time summary (grep:
+   `watch_sensor_summaries.dart:84`, `watch_sensor_recording.dart:390`) — no readout, no frame.
+5. **Standards: the changed Dart is clean; one doc sentence the change makes false, finding 1.**
+   No unit, colour, card, or state-notify rule from `docs/global_conventions.md` is touched (steps
+   is a unitless count; the sample is stored canonical; no widget code changed). No allowlist
+   entry added, no ratchet raised. The doc gap is finding 1.
+
+## Findings
+
+1. [Major] docs/state_management/watch_sensors.md:19 — "The steps sensor and the summaries
+   (`WatchSensorSummaries.swift`) exist only in the watchOS package: `lib/watch/` records no steps
+   and computes no summaries" is false after this diff: `lib/watch/` now records steps
+   (`WatchStepsSource`, `watch_sensor_recording.dart:121-131`) and computes step summaries
+   (`WatchSensorSummaries.steps`, `watch_sensor_summaries.dart:65`). A maintainer reading the
+   sensor page is told the Dart side has no steps. The plan's `## Docs delta` table had no
+   group-D row for it, so phase P had nothing telling the keeper to fix the page. Fix: the keeper
+   adds a MODIFIED row for `docs/state_management/watch_sensors.md` and applies it in group D's
+   phase P pass. Guard: doc-only (the behaviour is pinned by S-34009's tests and S-34019's
+   recorder tests).
+   RESOLVED while this review ran: the keeper added both group-D rows to the plan's Docs delta
+   table and applied the edits (see Docs delta below); every test, group and file name the new
+   doc sentences cite was checked against the tree and exists.
+
+## Assumption Log rulings
+
+- A-1 (items are small): ratified — 4 lib files, 3 Kotlin files, 4 test files, +893/-44 lines,
+  all named in phase D.
+- A-2 (Apple read from the Swift): ratified — re-read `WatchSensorSummaries.swift` 110-165,
+  `WatchSensorRecording.swift` 240-275 and `WatchLoggingState.swift` 1350-1400; the steps
+  algorithm, the no-readout rule and the timed-only summary match.
+- A-3 (ids unused): not applicable to this group (S-34019 was claimed in the plan's own diff).
+
+## Scenario coverage
+
+S-34009 -> `test/wear_steps_test.dart` · "S-34009 steps sums a window from the cumulative counter"
+  (base-before-window and base-zero both asserted), "S-34009 a smaller count is a restart",
+  "S-34009 a measured zero is zero and no sample is null" (NaN/negative/infinity filtered, both
+  orders), "S-34009 a timed effort carries the step total of its own window" (payload int, every
+  emitted frame validated against the real schemas), "S-34009 no step sample inside the window
+  sends no steps" (outside-only, none, and a measured zero), "S-34009 only a timed entry carries
+  steps" (set, hold and round carry none)
+S-34010 -> `test/wear_steps_native_test.dart` · "its channel is the one Dart listens to", "a
+  number goes to the main thread and is dropped with no listener", "the stream is a constructor
+  dependency", "steps only under the permission and the capability", "the step total joins the
+  data types only when asked", "an update puts the cumulative count on the stream", "an adopted
+  exercise reports steps too, under the same permission", "the stream is built and handed to the
+  workout" (source-text guards; the Kotlin itself is owner check 58)
+S-34019 -> `test/wear_steps_test.dart` · "S-34019 the recorder stores each count and stops
+  listening at stop", "S-34019 a refused (denied or unavailable) or absent steps source records
+  none", "S-34019 the Wear source asks for steps through the activity permission and remembers
+  one refusal" (asks `activeEnergyPermission`, one ask per source, a new source asks again),
+  "S-34019 the Wear source streams the numbers of its steps channel" (non-numbers dropped)
+
+## Docs delta
+
+The plan's `## Docs delta` gained two group-D rows while this review ran (the keeper's phase-P
+pass), both applied:
+
+- `docs/wear_os_app_sensors.md` ADDED `## Steps on the Wear wrist (plan 340, group D)` -> applied
+  (working tree); every test, group and file name it cites checked, all exist (`wear_steps_test.dart`,
+  `wear_steps_native_test.dart`, their S-34009/S-34010/S-34019 groups and tests,
+  `EnergyStream.kt`, `wear_calories_test.dart`, `wear_heart_rate_per_effort_test.dart`), and the
+  one limit sentence ("a watch whose Health Services does not support the calorie total answers
+  `unavailable` for steps too") is true: `stepsPermission` delegates to `activeEnergyPermission`,
+  whose native answer is `unavailable` when `ExerciseType.WORKOUT`'s capabilities lack
+  `CALORIES_TOTAL` (`WearSensors.kt:204-215`) — the plan's own one-prompt tradeoff
+- `docs/state_management/watch_sensors.md` MODIFIED (finding 1's sentence) -> applied; the
+  replacement names `test/wear_steps_test.dart` and `test/wear_steps_native_test.dart`, both exist
+- Doc edits the table does not name (the sweep's other fixes, all true and test-named):
+  `docs/wear_os_app_sensors.md:273` ("Steps are not sent (the Wear wrist has no step source)"
+  rewritten to the timed-only rule), `docs/wear_os_app_parity_checks.md` 58 (the steps clause
+  appended), `docs/wear_os_app_verification.md` 449-469 (the two new suite entries, and the
+  four re-pointed older text guards it names exist: `S-30604 the workout carries calories
+  (source guards)` at `test/wear_calories_native_test.dart:274`, `S-30009 the exercise client:
+  permission, types, config, service` at `test/wear_workout_native_test.dart:62`)
+
+
+## Group D resolution (lead, 2026-11-29)
+
+- Finding 1 (the sensor page saying `lib/watch/` records no steps): fixed by the keeper in the same pass (`docs/state_management/watch_sensors.md`, row added to the Docs delta, marker corrected by the lead to match the edited line). Verdict stays APPROVE.
+- Open, said plainly: the Kotlin was never compiled (no Android SDK on this Mac) and the `DataType.STEPS_TOTAL` / `setDataTypes` signatures were not checked against the 1.0.0 artifact; they are guarded as source text and the Windows build is where they are proved.

@@ -141,9 +141,65 @@ Facts from the lead's build (D-34003):
 
 (The lead appends the observed counts and mutants here.)
 
-## Group D
+## Group D — built and verified 2026-11-29, base `ae0d6794`
 
-Not built.
+Facts from the lead's build (D-34004, scenarios S-34009, S-34010, S-34019):
+
+- **What the user gets.** The Wear wrist counts steps in every session the
+  user allows physical activity for, as the Apple wrist does, and a timed
+  effort (a run, a timed block) reaches the phone with the steps taken
+  during its own window. No step total appears on the wrist's screen and no
+  live frame carries it. A watch or exercise type that does not report steps
+  sends none; a set, a hold and a round carry none (the wire accepts `steps`
+  for `timed` only). Held by `test/wear_steps_test.dart`
+  (`S-34009 a timed effort carries the step total of its own window`,
+  `S-34009 no step sample inside the window sends no steps`,
+  `S-34009 only a timed entry carries steps`) and
+  `test/wear_steps_native_test.dart` (`S-34010 the workout asks for the step
+  total (source guards)`).
+- **Dart.** `WatchSensorSummaries.steps`
+  (`lib/watch/session/watch_sensor_summaries.dart`) sums the platform's
+  cumulative counter: the chain starts at the last count before the window
+  (zero when there is none), a smaller count is a restart so the new count
+  is itself the steps since, a measured zero is zero and is sent, no count
+  inside the window is null, and non-finite and negative counts are ignored
+  (`test/wear_steps_test.dart`, group `S-34009 the steps chain`).
+  `WatchStepsSource` (`lib/watch/sensors/watch_sensor_recording.dart`) is a
+  separate optional interface like `WatchEnergySource`; the recorder stores
+  each count as a `steps` sample and cancels the subscription at `stop`
+  (`S-34019 the recorder stores each count and stops listening at stop`,
+  `S-34019 a refused or absent steps source records none`).
+  `WearSensorSource` (`lib/watch/sensors/wear_sensor_source.dart`) opens the
+  channel `omnitrain/wear_sensors/steps` and answers `stepsPermission`
+  through `activeEnergyPermission` (one prompt, one remembered refusal)
+  (`S-34019 the Wear source asks for steps through the activity permission
+  and remembers one refusal`, `S-34019 the Wear source streams the numbers
+  of its steps channel`). `WatchLoggingState._sensorSummary` adds `steps`
+  for a timed entry (`S-34009 a timed effort carries the step total of its
+  own window`).
+- **Kotlin (lead-written, never compiled on the Mac, guarded as text).**
+  `StepsStream.kt` (a clone of `EnergyStream.kt` on the steps channel),
+  `WearWorkout.kt` (`DataType.STEPS_TOTAL` requested with the calories only
+  when the physical-activity permission is held and the exercise type
+  supports it; one `metricsCallback` forwards calories and steps; an
+  adopted exercise reports both) and `SensorsRegistrar.kt`. One limit to
+  say plainly: because steps share the calories' permission answer, a watch
+  whose Health Services does not support the calorie total answers
+  `unavailable` for steps too. Held by `test/wear_steps_native_test.dart`
+  (the three `S-34010` source-guard groups).
+- **Four older text guards updated to the new Kotlin statements**
+  (`metricsCallback`, `start(type, calories, steps, result)`):
+  `test/wear_calories_native_test.dart` group `S-30604 the workout carries
+  calories (source guards)` and `test/wear_workout_native_test.dart` test
+  `S-30009 the exercise client: permission, types, config, service`.
+- **Not proven.** The Kotlin has not been compiled (no Android SDK on the
+  Mac; it is built on the Windows machine) and the
+  `androidx.health.services` names (`DataType.STEPS_TOTAL`,
+  `getData(...)?.total`) are unchecked against the library; how Health
+  Services reports steps on a real watch, and the number the phone shows
+  for a run, are owner check 58.
+
+(The lead appends the observed counts and mutants here.)
 
 ## Group A observed output (lead, 2026-11-29, base `1900babc`)
 
@@ -168,3 +224,11 @@ Not built.
 - Mutation pass: 18 one-line mutants (each fine-step constant and arm, `adjust`'s fine branch, the state's pass-through, `_turnField`'s `fine: true` and its tick and the tick gate, `playDetent`'s effect, the portion tick, both labels, the tick-before-check order): all killed.
 - Full suite: `+10489 ~4: All tests passed!`; `flutter analyze` 174 issues (baseline); docs contract tests green.
 - Not built, owner to confirm (D-34009): the banner text colour (Apple's black-only reads worse on accents below luminance 0.18) and the pager fade (already built, `S-28720`). Not seen on a real watch: how Flutter's selection click feels against Apple's Crown click (owner check 58).
+
+## Group D observed output (lead, 2026-11-29, base `ae0d6794`)
+
+- Dart half: ten related existing test files `+182 All tests passed` after the production change (no existing Dart test body changed). Four older Kotlin text guards were re-pointed to the new statements on purpose (`wear_calories_native_test.dart` S-30604 x3, `wear_workout_native_test.dart` S-30009).
+- New: `test/wear_steps_test.dart` (10 tests: S-34009 chain, restart, zero and null, bad samples last, a timed effort through the logging state with schema validation, none outside the window, timed only; S-34019 recorder, refused or absent source, the Wear source's permission and stream) and `test/wear_steps_native_test.dart` (8 source guards, S-34010): `+18` and `+8`.
+- Mutation pass: 16 Dart one-line mutants and 9 Kotlin text mutants: all killed (two Dart survivors, the NaN filter being redundant with `>= 0` and a negative sample telescoping away, were killed by a test of bad samples placed last).
+- Full suite: `+10507 ~4: All tests passed!`; `flutter analyze` 174 issues (baseline); docs contract tests green.
+- Not seen: the Kotlin compiling and Health Services reporting steps on a real watch (owner check 58, built on the Windows machine).

@@ -14,9 +14,13 @@ summaries computed from the sensors' readings.
 
 Both watch clients run the same layer: `lib/watch/sensors/`
 and `watch/watchos/Sources/WatchSessionEngine/WatchPlatformWorkout.swift` +
-`WatchSensorRecording.swift`. The steps sensor and the summaries
-(`WatchSensorSummaries.swift`) exist only in the watchOS package:
-`lib/watch/` records no steps and computes no summaries.
+`WatchSensorRecording.swift`. The Apple steps sensor and its summaries live
+in the watchOS package; the Wear wrist records steps too and a timed entry
+carries `steps` on the wire (plan 340 group D: `test/wear_steps_test.dart`,
+with the Kotlin half guarded by `test/wear_steps_native_test.dart`), and the
+summaries were never Apple-only: the energy chain and the per-effort heart
+rate are computed in `lib/watch/` (`test/wear_calories_test.dart`,
+`test/wear_heart_rate_per_effort_test.dart`).
 
 ### Structure
 

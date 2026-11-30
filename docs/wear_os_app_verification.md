@@ -446,6 +446,27 @@
   food portion step buttons are named `Less` and `More`
   (`S-34006 the portion buttons are named Less and More`) (S-34004,
   S-34005, S-34006).
+- `test/wear_steps_test.dart` — the steps chain and the timed entry's step
+  total (plan 340 group D): the sum of a window from the platform's
+  cumulative counter — the chain from the last count before the window, a
+  smaller count a restart, a measured zero sent, no count inside the window
+  none, non-finite and negative counts ignored — a timed effort carrying the
+  step total of its own window through the logging state, a window with no
+  step sample sending none, a set, a hold and a round carrying none, the
+  recorder storing each count and cancelling the subscription at `stop`,
+  nothing asked of a refused or absent source, and `WearSensorSource`
+  asking for steps through `activeEnergyPermission`, remembering one refusal
+  and streaming the numbers of its steps channel (S-34009, S-34019).
+- `test/wear_steps_native_test.dart` — the Kotlin steps half as source
+  guards (plan 340 group D; no Kotlin test harness): the steps stream's
+  channel and emission, the workout asking for the step total only under the
+  permission and the exercise type's support and forwarding the cumulative
+  count from one `metricsCallback`, and the registrar building the stream
+  (S-34010). Four older text guards were updated to the new Kotlin
+  statements (`metricsCallback`, `start(type, calories, steps, result)`):
+  `test/wear_calories_native_test.dart` group `S-30604 the workout carries
+  calories (source guards)` and `test/wear_workout_native_test.dart` test
+  `S-30009 the exercise client: permission, types, config, service`.
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

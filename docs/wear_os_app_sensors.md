@@ -270,7 +270,9 @@ current session, in append order`), and the emission validator accepts every
 logged entry and refuses a `pausedMs` above its window (`S-31108 the emission
 validator accepts every logged entry` `the entries of S-31105..S-31107 pass
 the shared schemas` and `a round whose pausedMs exceeds its window is
-refused`). Steps are not sent (the Wear wrist has no step source).
+refused`). Steps go on a timed entry only, on Wear as on Apple (plan 340
+group D: `test/wear_steps_test.dart`,
+`S-34009 only a timed entry carries steps`; the steps section below).
 
 ## The route (plans 326a, 327, 328 and 329)
 
@@ -404,5 +406,70 @@ shows in Health Connect with its route, in an app that reads routes; a standing
 workout has none; declining the second sheet keeps the workout without a
 route. If the route does not appear there, the plugin's route builder may need
 a small Kotlin writer in the phone app: a separate plan.
+
+## Steps on the Wear wrist (plan 340, group D)
+
+The Wear wrist counts steps in every session the user allows physical
+activity for, as the Apple wrist does, and a timed effort — a run, a timed
+block — reaches the phone with the steps taken during its own window
+(`test/wear_steps_test.dart`, `S-34009 a timed effort carries the step total
+of its own window`). Nothing on the wrist's screen shows a step total and no
+live frame carries one: the steps stream feeds the recorder alone
+(`test/wear_steps_test.dart`, `S-34019 the recorder stores each count and
+stops listening at stop`). A set, a hold and a round carry none, because the
+wire accepts `steps` for a timed entry only, and a watch or exercise type
+that does not report steps sends none (`test/wear_steps_test.dart`,
+`S-34009 only a timed entry carries steps`;
+`test/wear_steps_native_test.dart`, `S-34010 the workout asks for the step
+total (source guards)`).
+
+In Dart, `WatchSensorSummaries.steps`
+(`lib/watch/session/watch_sensor_summaries.dart`) sums the platform's
+cumulative counter the Apple way: the chain starts at the last count before
+the window (zero when there is none), a count smaller than the one before is
+a restart so the new count is itself the steps since, a measured zero is
+zero and is sent, a window with no count inside it is null, and non-finite
+and negative counts are ignored (`test/wear_steps_test.dart`, group
+`S-34009 the steps chain`, tests `S-34009 steps sums a window from the
+cumulative counter`, `S-34009 a smaller count is a restart`,
+`S-34009 a measured zero is zero and no sample is null`,
+`S-34009 no step sample inside the window sends no steps`).
+`WatchLoggingState._sensorSummary` puts the total on a timed entry when its
+window has one (same file, `S-34009 a timed effort carries the step total of
+its own window`).
+
+The recorder stores each count as a `steps` sensor sample and cancels the
+subscription at `stop`; the source is `WatchStepsSource`
+(`lib/watch/sensors/watch_sensor_recording.dart`), a separate optional
+interface like `WatchEnergySource`, and no count is asked of a source
+without the interface or with the permission refused
+(`test/wear_steps_test.dart`: `S-34019 the recorder stores each count and
+stops listening at stop`, `S-34019 a refused or absent steps source records
+none`). `WearSensorSource` (`lib/watch/sensors/wear_sensor_source.dart`)
+streams the event channel `omnitrain/wear_sensors/steps` and answers
+`stepsPermission` through `activeEnergyPermission`, so there is one prompt
+and one remembered refusal for calories and steps together
+(`test/wear_steps_test.dart`: `S-34019 the Wear source streams the numbers
+of its steps channel`, `S-34019 the Wear source asks for steps through the
+activity permission and remembers one refusal`).
+
+The Kotlin half clones the calories' one and is guarded as source text
+(`test/wear_steps_native_test.dart`, groups `S-34010 the Kotlin steps stream
+(source guards)`, `S-34010 the workout asks for the step total (source
+guards)` and `S-34010 the registrar builds the stream (source guards)`):
+`StepsStream.kt` is a clone of `EnergyStream.kt` on the steps channel,
+`WearWorkout.kt` requests `DataType.STEPS_TOTAL` with the calories only when
+the physical-activity permission is held and the exercise type supports it,
+one `metricsCallback` forwards calories and steps, and an adopted exercise
+reports both. One limit to say plainly: because steps share the calories'
+permission answer, a watch whose Health Services does not support the
+calorie total answers `unavailable` for steps too.
+
+Not proven here: the Kotlin has never been compiled on this Mac (no Android
+SDK; it is built on the Windows machine), and the `androidx.health.services`
+names (`DataType.STEPS_TOTAL`, `getData(...)?.total`) are unchecked against
+the library. How Health Services reports steps on a real watch, and the
+number the phone shows for a run, are owner check 58 in
+[the parity checks](wear_os_app_parity_checks.md).
 
 > **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-27. If a claim here disagrees with the source, the source wins.
