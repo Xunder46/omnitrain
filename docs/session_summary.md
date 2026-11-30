@@ -64,6 +64,7 @@ The screen renders a CustomScrollView over OmniGradientBackground with this orde
 | Group Cards | One card per group that has data in this session |
 | Exercise list | One row per exercise with logged work |
 | Session Note | Inline TextField with debounce save (a note still pending when Done or Back is pressed is written first) |
+| Done bar | Done with the Share button ([Share](#share)) |
 
 What is not rendered in the active layout:
 
@@ -139,13 +140,16 @@ importer stores from the session end (see
 values together, so there is no average-only case. Without one the card is
 unchanged, and a rolling session — which has no Duration / Rest Time row —
 shows the heart-rate row too. The screen loads it in `_loadAsyncData` next to
-the rest time; that load runs only while `workoutState.currentSession` is
-non-null, so a past session opened from the calendar does not show the row.
-Verified by `test/session_summary_heart_rate_test.dart` (group
+the rest time; a past session opened from the calendar sets
+`workoutState.currentSession`, so it shows the row there as well, and the
+share card carries the same average figure. Verified by
+`test/session_summary_heart_rate_test.dart` (group
 `SessionSummaryScreen heart-rate row (S-9654..S-9657)`: `S-9654 seeded: the
 card shows avg and max side by side`, `S-9654 not seeded: the card is
 unchanged, no row`, `S-9656 a rolling session shows the heart-rate row too`,
-`S-9657 the row sits between Duration and Effort`).
+`S-9657 the row sits between Duration and Effort`) and by
+`test/session_summary_share_test.dart` (`S-35148 the card shows a past
+session's avg heart rate`).
 
 Notes:
 
@@ -385,6 +389,92 @@ Formatting:
 
 - Human-readable duration for positive values
 - 0 when no closed rests exist
+
+---
+
+## Share
+
+The Done bar carries a Share button right of Done (key
+`session_summary_share_button`, icon `Icons.ios_share`, tooltip
+`Share workout`): it opens a preview sheet that shows a readout card for the
+session, and `Share image` turns the card into a PNG and hands it to the
+system share sheet. The button works on both entry points — the post-workout
+summary and one opened from the calendar — and sits right of Done at Done's
+height. Verified by `test/session_summary_share_test.dart` (`S-35140 the
+Share button sits right of Done and is enabled on both entry points`).
+
+**Rules.**
+
+- **Share is enabled only when the figures are ready and something is
+  logged.** While the summary's figures are still loading the button is
+  disabled (`S-35141 the Share button is disabled while the figures load`),
+  and a session with no logged work keeps it disabled with the tooltip
+  `Nothing to share yet` (`S-35142 a session with no logged work disables
+  Share and says so`).
+- **Up to three stat tiles.** `TIME` first, absent on a rolling session —
+  which has no session clock, mirroring the summary — then two tiles from the
+  group the session's modality prefers: lifting reads `SETS` and `VOLUME`
+  (`S-35110 lifting readout`, `S-35111 lifting in lbs`), cardio reads
+  `ROUNDS` and `DISTANCE` — the distance tile only when a distance exists,
+  its unit label getting ` est.` when any contributing entry is estimated
+  (`S-35112 cardio with distance`, `S-35113 cardio, no distance, calories
+  measured`), sports reads the round noun alone — `PERIODS` in a sports
+  session (`S-35117 sports`), isometric reads `HOLDS` and `HOLD TIME`
+  (`S-35118 holds`). A free-training session, or a modality whose preferred
+  group has no logged work, uses the first group present in the summary's
+  group order — strength, cardio, rounds, isometric (`S-35119 free training,
+  sets plus timed`, `S-35120 free training, timed only`, `S-35121 lifting
+  modality, only holds logged`; `S-35122 rolling session`).
+- **Spare slots fill in order, and absent tiles are dropped.** Fewer than
+  three tiles fill with `CALORIES` first — `~` when the energy is estimated —
+  then `AVG HEART RATE`; a slot with nothing behind it is dropped, never drawn
+  blank (`S-35114 estimated calories`, `S-35115 heart rate fills the slot`,
+  `S-35116 nothing for the spare slot`).
+- **Up to four exercise rows, then `+N more`.** The rows are the summary's
+  own exercise rows — name, then the logged items — and a session with more
+  than four ends the list with `+N more` (`S-35124 many exercises`,
+  `S-35125 bodyweight with added weight`; the row text rule is the summary's,
+  see [Exercise list](#exercise-list)).
+- **Header and footer.** The card's title is the session title, or the
+  modality's name when the title is blank, and the date line is the summary's
+  info-header text, which follows the phone's 12/24-hour setting; the footer
+  word is `OmniTrain` (`S-35128 header text`). The same duration and date
+  texts come from `lib/core/utils/summary_text.dart`, so card and summary
+  cannot drift.
+- **The card is drawn in the user's selected theme.** Its colours come from
+  `OmniTheme` tokens — `surface`, `textDominant`, `textMuted`, `primary`,
+  `divider` — it lays out at a fixed 360 x 450 logical size at normal text
+  size whatever the phone's text size, and it prints no record text
+  (`test/session_share_card_test.dart`: `S-35130: the card follows all six
+  themes`, `S-35132: phone text size does not change the card`,
+  `S-35134: the card prints no record text`; the pairings are held to 4.5:1
+  by `test/palette_legibility_contract_test.dart`, `Check 20: the share
+  card's text pairings clear 4.5:1 on the card background (every theme)`).
+- **`Share image` captures at 1080 x 1350 pixels in the active theme.** The
+  card is captured from its `RepaintBoundary` at three times its logical size,
+  named `omnitrain-workout-<local start date>.png` (the day the session began,
+  even if it ran past midnight), and handed to the
+  `ShareImageGateway` with the button's on-screen rect (iPad needs it);
+  success closes the sheet (`S-35144 the captured image is the active theme at
+  1080 x 1350`).
+- **A failure says so and stays open.** The sheet shows
+  `Could not share the card. Try again.`, the sheet stays open and the button
+  works again (`S-35145 a failed share shows the retry message and keeps the
+  sheet open`). While the capture and share run the button is disabled, so two
+  taps share once (`S-35146 a double tap shares once`). On a 280 x 653 screen
+  at large text the sheet still fits (`S-35147 the sheet fits 280 x 653 with
+  large text`).
+- **Sharing touches nothing.** Opening the sheet, sharing or dismissing it
+  never ends or saves the session — Done after Share behaves exactly as Done
+  without it (`S-35143 sharing opens the sheet and leaves the session alone`).
+- **No record claim.** The card makes no record claim — a session that holds
+  a record gets the same readout card, with no `New best`, `est. 1RM` or
+  record text anywhere on it (`S-35149 the card claims no record, on either
+  entry point`).
+
+Verified by `test/share_card_content_test.dart` (group `Share card content
+(plan 351a)`) for the tile, row and header texts, and by
+`test/session_summary_share_test.dart` for the button and the sheet.
 
 ---
 

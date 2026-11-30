@@ -525,6 +525,48 @@ fit guard `S-3215`).
 See [Session Summary](../session_summary.md#distance) for what the section lists and
 [Distance Source & Pairing](../distance_source.md) for what a stored distance means.
 
+### `SessionShareCard`
+
+**File**: `lib/widgets/share/session_share_card.dart`
+
+The workout readout card the Session Summary's Share sheet previews. A fixed
+360 x 450 logical card wrapped in a `RepaintBoundary`, laid out at normal text
+size whatever the phone's text size, and drawn in the user's selected theme:
+background `OmniTheme.colorsForTheme(OmniTheme.activeTheme).surface`, title,
+exercise names and the footer word `textDominant`, tile labels, items, the
+date line and the `+N more` line `textMuted`, tile values `primary`, row
+dividers `divider`. Presentation only: it renders the `ShareCardContent` built
+by `buildShareCardContent` and prints no record text. Verified by
+`test/session_share_card_test.dart` (tests `S-35127: a 62-char exercise name
+is one line, ellipsised, with no overflow`, `S-35130: the card follows all six
+themes`, `S-35132: phone text size does not change the card`,
+`S-35133: worst-case content fits on every theme`, `S-35134: the card prints
+no record text`) and by `test/palette_legibility_contract_test.dart`
+(`Check 20: the share card's text pairings clear 4.5:1 on the card background
+(every theme)`). What the content holds is in
+[Session Summary](../session_summary.md#share).
+
+### `SessionShareSheet`
+
+**File**: `lib/widgets/share/session_share_sheet.dart`
+
+The Session Summary's share preview sheet, opened by its own static
+`SessionShareSheet.show` (the `EffortRatingSheet.show` pattern, so the summary
+never calls `showModalBottomSheet` itself). It shows the `SessionShareCard`
+scaled down to the sheet width and one `Share image` button (key
+`share_sheet_share_image`); tapping it captures the card at ratio 3.0
+(1080 x 1350) and hands the PNG to the `ShareImageGateway` with the button's
+on-screen rect (iPad needs it). The gateway returning true closes the sheet;
+false shows `Could not share the card. Try again.` through `OmniMessage` and
+the sheet stays open with the button working again. The button is disabled
+while the capture and share run, so two taps share once. The sheet writes
+nothing to the session and has no A/B switch. Verified by
+`test/session_summary_share_test.dart` (tests `S-35143 sharing opens the sheet
+and leaves the session alone`, `S-35144 the captured image is the active theme
+at 1080 x 1350`, `S-35145 a failed share shows the retry message and keeps the
+sheet open`, `S-35146 a double tap shares once`, `S-35147 the sheet fits
+280 x 653 with large text`).
+
 ### `LastSetsLine`
 
 **File**: `lib/widgets/session/last_sets_line.dart`

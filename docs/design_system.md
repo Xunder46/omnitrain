@@ -428,8 +428,11 @@ body or above the footer. It renders an outlined button directly above the
 primary one with the same height (`OmniTheme.buttonPrimaryHeight`), width,
 margins, radius (`OmniTheme.buttonBorderRadius`) and vertical anchor, separated
 by `OmniTheme.bottomCTASecondaryGap`; `isSecondaryDestructive` swaps the primary accent for the error colour,
-and `secondaryButtonKey` forwards a test key. A screen has at most one
-secondary action.
+and `secondaryButtonKey` forwards a test key. A side action right of the
+primary button (Share beside Done) is the `sideIcon` / `sideTooltip` /
+`onSidePressed` trio: an icon-only square `OmniUtilityIconButton` at
+`OmniTheme.buttonPrimaryHeight`. A screen has at most one secondary action and
+at most one side action.
 
 * ❌ `OutlinedButton(...)` with its own padding / `SizedBox` placed above a screen's `OmniBottomCTA`
 
@@ -437,7 +440,8 @@ secondary action.
 `S-93.1..3`: `S-93.2: the secondary button has the primary height, width and
 radius, and sits directly above it`) and, for the food editor, by
 `test/edit_food_save_test.dart` (`S-92a.9: Reset and Delete remain above Save`,
-which also pins Delete food to Save's size).
+which also pins Delete food to Save's size). The side action is *Guarded* by
+`test/omni_bottom_cta_side_action_test.dart`; the at-most-one rule is `unguarded`.
 
 **Per-screen hosts** that need a stable test target (e.g. the
 food library `Key('food_form_save')`) use the `buttonKey` prop on
@@ -736,8 +740,9 @@ the same file (group `S-18712 non-heading text keeps its case`).
 ### Bottom actions
 
 A screen's primary bottom action is one of three cases: the shared
-`OmniBottomCTA` (which also carries the optional secondary action, see
-"Primary Bottom CTA"); the Cancel + Save pair in the routine editor (a named
+`OmniBottomCTA` (which also carries the optional secondary action and the
+optional side action, see "Primary Bottom CTA"); the Cancel + Save pair in the
+routine editor (a named
 exception — the pair is the screen's content, not a single anchored action);
 or an inline button on a first-run or startup screen, where there is no screen
 to anchor to.

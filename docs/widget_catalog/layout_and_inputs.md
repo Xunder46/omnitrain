@@ -187,9 +187,24 @@ unaffected.
 | `onSecondaryPressed` | `VoidCallback?` | `null` | Tap handler; `null` disables it |
 | `isSecondaryDestructive` | `bool` | `false` | Error colours instead of the primary accent |
 | `secondaryButtonKey` | `Key?` | `null` | Forwarded to the secondary `OutlinedButton` |
+| `sideIcon` | `IconData?` | `null` | An icon-only side action right of the primary button; `null` renders none |
+| `sideTooltip` | `String?` | `null` | The side button's tooltip and screen-reader label; must be given together with `sideIcon` (assert) |
+| `onSidePressed` | `VoidCallback?` | `null` | Tap handler; `null` disables only the side button |
+| `sideButtonKey` | `Key?` | `null` | Forwarded to the side `OmniUtilityIconButton` |
 
 The food editor uses it for **Delete food**. Verified by
 `test/omni_bottom_cta_secondary_test.dart` (group `S-93.1..3`).
+
+The Session Summary uses it for **Share** beside Done. The side action is an
+icon-only square `OmniUtilityIconButton` to the right of the primary button, at
+the primary button's height, separated by `OmniTheme.bottomCTASecondaryGap`;
+with a secondary action too, the secondary stays full width above the
+Done + side row, and with no side props the layout is unchanged. Verified by
+`test/omni_bottom_cta_side_action_test.dart` (tests `S-35101: the side button
+is a primary-height square right of Done, inside the shared margins`,
+`S-35102: no side action renders exactly today's layout, also with a
+secondary`, `S-35103: a null onSidePressed disables only the side button`,
+`S-35105: with a secondary too, it is full width above the Done + side row`).
 
 ### `OmniHeaderAddButton`
 
@@ -234,9 +249,12 @@ Verified by `test/omni_utility_button_test.dart` (tests `S-94.1` and `S-94.2`).
 
 `OmniUtilityIconButton` props: `icon` (`IconData`, required), `tooltip` (`String`, required —
 tooltip and screen-reader label), `onPressed` (`VoidCallback?`, required; `null` disables it),
-`buttonKey` (`Key?`, placed on the inner `OutlinedButton`). It is a square at the minimum tap
-size. Verified by `test/omni_utility_button_test.dart` (test `the icon-only form is an outlined
-rounded square with a tooltip`).
+`buttonKey` (`Key?`, placed on the inner `OutlinedButton`), `dimension` (`double`, default the
+minimum tap size; the bottom action passes the primary-button height). It is a square at the
+minimum tap size unless `dimension` sizes it. Verified by
+`test/omni_utility_button_test.dart` (test `the icon-only form is an outlined
+rounded square with a tooltip`, `S-35106: dimension sizes the square (48 by
+default), the radius is unchanged`).
 
 ### `NoiseOverlayPainter`
 

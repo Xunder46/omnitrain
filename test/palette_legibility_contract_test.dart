@@ -349,6 +349,53 @@ void main() {
       }
     },
   );
+
+  // S-35131 (D-35108): the share card's text pairings clear 4.5:1 against
+  // the card background (`surface`), on every theme.
+  test(
+    'Check 20: the share card\'s text pairings clear 4.5:1 on the card background (every theme)',
+    () {
+      for (final theme in AppTheme.values) {
+        final colors = OmniTheme.colorsForTheme(theme);
+
+        final dominantContrast = contrastRatio(
+          _compositeOverSurface(colors.textDominant, colors.surface),
+          colors.surface,
+        );
+        expect(
+          dominantContrast,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              'Check 20 FAIL (${theme.name}): textDominant vs surface '
+              'contrast = $dominantContrast (required ≥ 4.5:1)',
+        );
+
+        final mutedContrast = contrastRatio(
+          _compositeOverSurface(colors.textMuted, colors.surface),
+          colors.surface,
+        );
+        expect(
+          mutedContrast,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              'Check 20 FAIL (${theme.name}): textMuted vs surface '
+              'contrast = $mutedContrast (required ≥ 4.5:1)',
+        );
+
+        final primaryContrast = contrastRatio(
+          _compositeOverSurface(colors.primary, colors.surface),
+          colors.surface,
+        );
+        expect(
+          primaryContrast,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              'Check 20 FAIL (${theme.name}): primary vs surface '
+              'contrast = $primaryContrast (required ≥ 4.5:1)',
+        );
+      }
+    },
+  );
 }
 
 /// Get CIELAB L* (lightness) for a color.

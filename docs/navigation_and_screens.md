@@ -125,7 +125,7 @@ described here.
 
 ```
 HomeScreen
-  ├── modality tiles / Free Training  → WorkoutSessionScreen → SessionSummaryScreen
+  ├── modality tiles / Free Training  → WorkoutSessionScreen → SessionSummaryScreen → SessionShareSheet
   │                                       └── CalendarScreen
   ├── My Routines tile                → MyRoutinesScreen → RoutineSetupScreen
   │                                       └── ExercisePickerScreen

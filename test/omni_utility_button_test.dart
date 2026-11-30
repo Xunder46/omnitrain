@@ -107,4 +107,58 @@ void main() {
       expect(taps, 1);
     },
   );
+
+  testWidgets(
+    'S-35106: dimension sizes the square (48 by default), the radius is '
+    'unchanged',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  OmniUtilityIconButton(
+                    buttonKey: const Key('i48'),
+                    tooltip: 'Default size',
+                    icon: Icons.edit_outlined,
+                    onPressed: () {},
+                  ),
+                  OmniUtilityIconButton(
+                    buttonKey: const Key('i56'),
+                    tooltip: 'Done height',
+                    icon: Icons.edit_outlined,
+                    onPressed: () {},
+                    dimension: OmniTheme.buttonPrimaryHeight,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byKey(const Key('i48'))), const Size.square(48));
+      expect(
+        tester.getSize(find.byKey(const Key('i56'))),
+        Size.square(OmniTheme.buttonPrimaryHeight),
+      );
+      for (final key in const [Key('i48'), Key('i56')]) {
+        final shape =
+            tester
+                .widget<OutlinedButton>(find.byKey(key))
+                .style!
+                .shape!
+                .resolve(<WidgetState>{})
+                as RoundedRectangleBorder;
+        expect(
+          shape.borderRadius,
+          BorderRadius.circular(OmniTheme.buttonUtilityRadius),
+          reason: 'radius unchanged for $key',
+        );
+      }
+    },
+  );
 }

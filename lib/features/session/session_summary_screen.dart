@@ -5,10 +5,13 @@ import '../../core/utils/date_utils.dart';
 import '../../core/constants/modality_display.dart';
 import '../../core/constants/modality_colors.dart';
 import '../../core/services/session_summary_service.dart';
+import '../../core/services/share_image_gateway.dart';
 import '../../core/models/session_summary.dart';
 import '../../core/utils/session_feeling_utils.dart';
+import '../../core/utils/share_card_content.dart';
 import '../../core/utils/unit_formatter.dart';
 import '../../core/utils/summary_exercise_rows.dart';
+import '../../core/utils/summary_text.dart';
 import '../../core/utils/distance_source.dart';
 import '../../state/settings/settings_state.dart';
 import '../../state/workout/workout_state.dart';
@@ -22,6 +25,7 @@ import '../../widgets/layout/omni_surface.dart';
 import '../../widgets/session/effort_rating_sheet.dart';
 import '../../widgets/session/metric_crown_widget.dart';
 import '../../widgets/session/session_distance_card.dart';
+import '../../widgets/share/session_share_sheet.dart';
 import '../../core/utils/timer_alert_service.dart';
 import '../../core/utils/rest_notification_service.dart';
 import 'workout_session_screen.dart';
@@ -38,6 +42,7 @@ class SessionSummaryScreen extends StatefulWidget {
   final SettingsState settingsState;
   final TimerAlertService timerAlertService;
   final RestNotificationService restNotificationService;
+  final ShareImageGateway shareImageGateway;
 
   /// True when this summary was reached from the calendar / day-list
   /// flow (i.e. viewing a historical session). Drives:
@@ -65,8 +70,10 @@ class SessionSummaryScreen extends StatefulWidget {
     RestNotificationService? restNotificationService,
     this.openedFromCalendar = false,
     this.originatingCalendarState,
+    ShareImageGateway? shareImageGateway,
   }) : restNotificationService =
-           restNotificationService ?? RestNotificationService.noop();
+           restNotificationService ?? RestNotificationService.noop(),
+       shareImageGateway = shareImageGateway ?? PlatformShareImageGateway();
 
   @override
   State<SessionSummaryScreen> createState() => _SessionSummaryScreenState();
@@ -272,6 +279,89 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       _summary = widget.workoutState.computeSessionSummary();
     });
     await _loadAsyncData();
+  }
+
+  /// The exercise rows the EXERCISES card and the share card both draw.
+  List<SummaryExerciseRow> _exerciseRows() => buildSummaryExerciseRows(
+    widget.workoutState.getExercisesWithEntries(),
+    weightUnitLabel: UnitFormatter.weightLabel(widget.settingsState),
+    formatWeight: (kg) =>
+        UnitFormatter.formatWeightValue(kg, widget.settingsState),
+  );
+
+  /// True once the first load has ended and no reload is running.
+  bool get _figuresReady => _hasLoadedOnce && !_isLoading;
+
+  /// Done, with the Share button beside it (plan 351a D-35103): enabled only
+  /// when the figures are ready AND something was logged.
+  Widget _buildDoneBar() {
+    final hasWork = _exerciseRows().isNotEmpty;
+    return OmniBottomCTA(
+      label: 'Done',
+      onPressed: _finishAndSaveSession,
+      sideIcon: Icons.ios_share,
+      sideTooltip: _figuresReady && !hasWork
+          ? 'Nothing to share yet'
+          : 'Share workout',
+      onSidePressed: _figuresReady && hasWork ? _openShareSheet : null,
+      sideButtonKey: const Key('session_summary_share_button'),
+    );
+  }
+
+  /// The total distance of every entry the DISTANCE card lists (D-35105),
+  /// and whether any contributing entry is an estimate.
+  ({double metres, bool estimated}) _distanceTotals() {
+    var metres = 0.0;
+    var estimated = false;
+    for (final exercise in widget.workoutState.getExercisesWithEntries()) {
+      final effortId = exercise['id'] as String;
+      for (final entry in widget.workoutState.getEffortDistanceEntries(
+        effortId,
+      )) {
+        if (entry.metres <= 0) continue;
+        metres += entry.metres;
+        if (DistanceSource.isEstimated(entry.row?.valueSource)) {
+          estimated = true;
+        }
+      }
+    }
+    return (metres: metres, estimated: estimated);
+  }
+
+  /// Opens the share preview. Reads the session, writes nothing (D-35103).
+  Future<void> _openShareSheet() async {
+    final session = widget.workoutState.currentSession;
+    if (session == null) return;
+    final startedAt = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs);
+    final unit = widget.settingsState.preferredDistanceUnit;
+    final distance = _distanceTotals();
+    final content = buildShareCardContent(
+      title: session.title,
+      modality: session.modality,
+      startedAt: startedAt,
+      localizations: MaterialLocalizations.of(context),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      isRolling: widget.workoutState.isRollingSession,
+      totalDurationMs: _summary.totalDurationMs,
+      groupMetrics: _groupMetrics,
+      exerciseRows: _exerciseRows(),
+      formatWeight: _formatWeight,
+      distanceMetres: distance.metres,
+      distanceEstimated: distance.estimated,
+      metresPerUnit: UnitFormatter.metresPerUnit(unit),
+      distanceUnitLabel: UnitFormatter.distanceLabelForUnit(unit),
+      energy: _energy,
+      heartRate: _heartRate,
+    );
+    String two(int n) => n.toString().padLeft(2, '0');
+    await SessionShareSheet.show(
+      context,
+      content: content,
+      gateway: widget.shareImageGateway,
+      fileName:
+          'omnitrain-workout-${startedAt.year}-${two(startedAt.month)}-'
+          '${two(startedAt.day)}.png',
+    );
   }
 
   Future<void> _showFeelingSheet(BuildContext context) async {
@@ -545,7 +635,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     }
     final date = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs);
     final draft = SessionTemplateDraft(
-      name: '${ModalityDisplay.getName(session.modality)} - ${_formatDate(date)}',
+      name: '${ModalityDisplay.getName(session.modality)} - ${formatSummaryDate(date)}',
       focusModality: session.modality,
       blocks: blocks,
     );
@@ -653,10 +743,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: OmniBottomCTA(
-              label: 'Done',
-              onPressed: _finishAndSaveSession,
-            ),
+            child: _buildDoneBar(),
           ),
         ],
       ),
@@ -674,7 +761,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         : DateTime.now();
     return OmniCardHeader(
       key: const Key('omni_session_info_header'),
-      title: _formatDateTime(startedAt),
+      title: formatSummaryDateTime(
+        startedAt,
+        MaterialLocalizations.of(context),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      ),
       actions: [_buildModalityChip(theme)],
     );
   }
@@ -715,7 +806,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 Expanded(
                   child: _StatPill(
                     label: 'Duration',
-                    value: _formatDuration(_summary.totalDurationMs),
+                    value: formatSummaryDuration(_summary.totalDurationMs),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -835,12 +926,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   /// logged work. One row per exercise in the session's order: its name and,
   /// under it, each set / hold / round that was logged.
   List<Widget> _buildExerciseSection(ThemeData theme) {
-    final rows = buildSummaryExerciseRows(
-      widget.workoutState.getExercisesWithEntries(),
-      weightUnitLabel: UnitFormatter.weightLabel(widget.settingsState),
-      formatWeight: (kg) =>
-          UnitFormatter.formatWeightValue(kg, widget.settingsState),
-    );
+    final rows = _exerciseRows();
     if (rows.isEmpty) return const [];
 
     final themeColors = OmniTheme.colorsForTheme(OmniTheme.activeTheme);
@@ -1005,7 +1091,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     if (basis == null) return null;
     final anyFigure = _groupDeltas.values.any((d) => d.delta != null);
     if (!anyFigure) return null;
-    final date = _formatDate(
+    final date = formatSummaryDate(
       DateTime.fromMillisecondsSinceEpoch(basis.previousStartedAtMs),
     );
     final what = basis.isRoutine ? basis.label : '${basis.label} session';
@@ -1203,26 +1289,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     );
   }
 
-  String _formatDuration(int durationMs) {
-    final totalSeconds = (durationMs / 1000).floor();
-    final hours = totalSeconds ~/ 3600;
-    final minutes = (totalSeconds % 3600) ~/ 60;
-    final seconds = totalSeconds % 60;
-
-    if (hours > 0) {
-      return '${hours}h ${minutes}m';
-    }
-    if (minutes > 0) {
-      return '${minutes}m ${seconds}s';
-    }
-    return '${seconds}s';
-  }
-
   String _formatDurationOrZero(int durationMs) {
     if (durationMs <= 0) {
       return '0s';
     }
-    return _formatDuration(durationMs);
+    return formatSummaryDuration(durationMs);
   }
 
   double _convertKgToPreferred(double kg) {
@@ -1241,34 +1312,6 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       return value.toStringAsFixed(0);
     }
     return value.toStringAsFixed(1);
-  }
-
-  /// Short "Mon D" date (e.g. "Sep 18").
-  static String _formatDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[date.month - 1]} ${date.day}';
-  }
-
-  String _formatDateTime(DateTime date) {
-    // Follows the phone's 12/24-hour setting (plan 259).
-    final time = MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay.fromDateTime(date),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
-    return '${_formatDate(date)} at $time';
   }
 }
 

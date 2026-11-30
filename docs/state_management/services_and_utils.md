@@ -320,6 +320,26 @@ Verified by `test/backup_service_test.dart` (groups `Mock — BackupService` and
 `S-27819 a store with 500 observations exports and restores in time`,
 `S-27820 after a refusal the repository still works`).
 
+### `ShareImageGateway`
+
+**File**: `lib/core/services/share_image_gateway.dart`
+**Depends on**: the `share_plus` plugin behind an injectable function, as `BackupFileGateway` does.
+
+Opens the system share sheet with a rendered PNG: `sharePng({fileName, bytes,
+origin})` returns true when the sheet was shown — whatever the user then did —
+and false on any failure, never throwing.
+`PlatformShareImageGateway({ShareImageFn? share})` takes the share function
+injectable. On a native platform the bytes are written into the temporary
+directory (`share_image_file_io.dart`) so the share sheet receives a real
+file; on web they are shared from memory (`share_image_file_stub.dart`,
+chosen by the conditional import). `origin` is the on-screen rect of the
+calling button (iPad needs it).
+
+Verified by `test/share_image_gateway_test.dart` (`S-35107: shares the file,
+bytes and origin through the injected fn`, `S-35108: a throwing share fn turns
+into a false result`, `S-35109: share_plus, dart:io and path_provider stay in
+their allowed files across lib/`).
+
 ---
 
 ## Utility Classes
