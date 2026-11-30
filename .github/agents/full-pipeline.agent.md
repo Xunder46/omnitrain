@@ -218,7 +218,7 @@ Before writing any implementation code, write tests against the
 | `lib/core/utils/`, `lib/core/constants/` | `test/utils_test.dart` |
 | `lib/core/services/` | `test/services_test.dart` |
 | `lib/state/` | `test/state_test.dart` |
-| `lib/features/`, `lib/widgets/` | `test/screen_widget_test.dart` (render) + `test/interaction_flow_test.dart` (interactions) |
+| `lib/features/`, `lib/widgets/` | the screen's own render-test file `test/*_screen(s)_widget_test.dart` (add `test/<screen>_screen_widget_test.dart` for a new screen) + `test/interaction_flow_test.dart` (interactions) |
 | Edge cases / boundary conditions | `test/edge_case_test.dart` |
 
 Rules:
@@ -478,7 +478,7 @@ For each changed file, verify against the test file map in Step
 2.1. New public methods need ≥1 happy-path test; validation/error
 branches need their own tests; model `fromMap`/`toMap` need
 round-trip tests with nulls; new screens need a render test in
-`test/screen_widget_test.dart`; new flows need an interaction test
+their own `test/<screen>_screen_widget_test.dart` (or the existing per-screen file); new flows need an interaction test
 in `test/interaction_flow_test.dart`. Stale tests (referencing
 removed/renamed code) are **WARNING** that breaks CI.
 

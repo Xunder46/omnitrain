@@ -357,7 +357,7 @@ Project facts every role needs. Details live in the docs they point at; read tho
   any theme value. Never relax a failing contrast assertion in `test/palette_legibility_contract_test.dart`.
 - **Where tests go:** models → `test/models_test.dart`; `lib/core/utils/` and constants →
   `test/utils_test.dart`; services → `test/services_test.dart`; state → `test/state_test.dart`;
-  screens and widgets → `test/screen_widget_test.dart` (render) and `test/interaction_flow_test.dart`
+  screens and widgets → the screen's own render-test file `test/*_screens_widget_test.dart` / `test/*_screen_widget_test.dart` (e.g. `test/home_screen_widget_test.dart`; none exists for a new screen yet: add `test/<screen>_screen_widget_test.dart`) (render) and `test/interaction_flow_test.dart`
   (interaction); boundaries → `test/edge_case_test.dart`; or the feature's own test file.
 - **Docs to read for the area:** `docs/app_philosophy.md` (product goals, session/block model);
   `docs/modality_tracking.md` and `docs/modality_based_exercise_ui.md` (capabilities, effort kinds,
