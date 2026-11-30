@@ -60,7 +60,7 @@ The docs deltas of 333a, 333b and 333c are written in their own seeds; this row 
 
 ## Progress
 
-- [ ] 333a seeded
+- [x] 333a seeded and built (plan 348)
 - [ ] 333b seeded
 - [ ] 333c seeded
 - [ ] Owner check 49

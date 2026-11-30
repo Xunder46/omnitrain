@@ -472,4 +472,36 @@ the library. How Health Services reports steps on a real watch, and the
 number the phone shows for a run, are owner check 58 in
 [the parity checks](wear_os_app_parity_checks.md).
 
+## The heart-rate series on the session end (plan 348)
+
+A completed Wear `session_end` now also carries `heartRate`: 2 to 360 points
+`{tMs, bpm}`, oldest first, `tMs` whole milliseconds from the session's start
+and `bpm` a number from 1 to 300, built by
+`WatchSensorSummaries.heartRateSeries`
+(`lib/watch/session/watch_sensor_summaries.dart`) and added by the engine's
+`_sessionEndEvent` (`lib/watch/session/watch_session_engine.dart`) — the
+window, the 1-to-300 bounds, the two-reading minimum, the absences for an
+abandoned or discarded session and the thinning of more than 360 readings
+into 360 equal buckets at their mean time and mean bpm are
+`test/wear_heart_rate_series_test.dart` (groups `S-34801 the series the
+summaries build` and `S-34802 the engine sends the series on a completed end
+only`: `S-34802b an abandoned session sends no series`, `S-34802c a session
+the phone discarded sends no series`, `S-34802e one reading or none sends no
+series`, `S-34802d a followed completed session carries its series`). The
+wire takes the field on a `session_end` alone, 2 to 360 points and 1 to 300
+bpm (`test/sync_protocol_heart_rate_test.dart`, the `S-34803` tests;
+`test/sync_protocol_fixtures_test.dart`, group `S-001 fixtures`; the Swift
+half `SyncProtocolValidatorTests.testS34803AHeartRateOf361PointsIsOneConstraintViolation`),
+and the emitted frame of a completed end passes the schemas
+(`test/wear_heart_rate_series_test.dart`, group `S-34804 the emission
+validator accepts a completed end with a series`). Nothing is shown anywhere
+yet: the phone accepts the frame and ignores the series until plan 333b
+stores it and 333c writes it into Health Connect
+(`test/watch_energy_import_test.dart`, test `S-34805 a session_end that
+carries a heart-rate series still imports its energy and its finish`). Not
+seen on a real watch: owner check 49 in
+[the parity checks](wear_os_app_parity_checks.md), with plans 333b and 333c,
+and the phone and watch builds installed together — a receiver that does not
+know the field refuses the whole frame.
+
 > **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-27. If a claim here disagrees with the source, the source wins.

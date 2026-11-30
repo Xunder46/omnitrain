@@ -467,6 +467,20 @@
   `test/wear_calories_native_test.dart` group `S-30604 the workout carries
   calories (source guards)` and `test/wear_workout_native_test.dart` test
   `S-30009 the exercise client: permission, types, config, service`.
+- `test/wear_heart_rate_series_test.dart` — the heart-rate series a completed
+  `session_end` carries (plan 348): the summaries building the points from
+  the stored readings — the window with its ends kept, the non-qualifying
+  readings dropped, two readings at one instant both kept in order, more
+  than 360 readings thinned into 360 equal buckets at their mean time and
+  mean bpm (S-34801a..S-34801j) — the engine putting the series on a
+  completed end only, an abandoned or discarded session and one reading or
+  none sending none, a followed session carrying its series
+  (S-34802a..S-34802e), and the emitted frame of a completed end with a
+  series passing the schemas. The wire's bounds are
+  `test/sync_protocol_heart_rate_test.dart` (the `S-34803` tests) and the
+  phone's ignoring is `test/watch_energy_import_test.dart` (`S-34805 a
+  session_end that carries a heart-rate series still imports its energy and
+  its finish`).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of
