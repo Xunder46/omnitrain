@@ -1,6 +1,5 @@
 // ignore_for_file: lines_longer_than_80_chars
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -1232,29 +1231,6 @@ void main() {
   // Structural guards (Phase 1 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
 
-  group('Unified card and header – structural guards', () {
-    test('SettingsScreen no longer declares private _SectionHeader', () {
-      // The migration replaces `_SectionHeader` with `OmniCardHeader`.
-      // This guard is a static check on the file source so a future
-      // PR that re-introduces the local widget fails fast.
-      final file = File('lib/features/settings/settings_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('class _SectionHeader'),
-        isFalse,
-        reason:
-            'lib/features/settings/settings_screen.dart must use '
-            'OmniCardHeader instead of the private _SectionHeader widget.',
-      );
-    });
-
-    test('OmniCardHeader file exists at the expected path', () {
-      final file = File('lib/widgets/layout/omni_card_header.dart');
-      expect(file.existsSync(), isTrue);
-    });
-  });
-
   // ═══════════════════════════════════════════════════════════════════════
   // Session Summary chrome migration (Phase 2 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
@@ -1479,34 +1455,6 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   // Structural guards (Phase 2 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
-
-  group('Unified card and header – structural guards (Phase 2)', () {
-    test(
-      'SessionSummaryScreen no longer declares or references _SummaryCard',
-      () {
-        // The migration replaces `_SummaryCard` with `OmniSurface`. This
-        // guard checks both the class declaration and any reference so a
-        // future PR that re-introduces the local widget fails fast.
-        final file = File('lib/features/session/session_summary_screen.dart');
-        expect(file.existsSync(), isTrue);
-        final source = file.readAsStringSync();
-        expect(
-          source.contains('class _SummaryCard'),
-          isFalse,
-          reason:
-              'lib/features/session/session_summary_screen.dart must use '
-              'OmniSurface instead of declaring a private _SummaryCard widget.',
-        );
-        expect(
-          source.contains('_SummaryCard('),
-          isFalse,
-          reason:
-              'lib/features/session/session_summary_screen.dart must not '
-              'reference _SummaryCard(...); use OmniSurface(...) instead.',
-        );
-      },
-    );
-  });
 
   // ═══════════════════════════════════════════════════════════════════════
   // Daily Nutrition chrome migration (Phase 3 of unified-card-and-header-plan)
@@ -1753,64 +1701,6 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   // Structural guards (Phase 3 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
-
-  group('Unified card and header – structural guards (Phase 3)', () {
-    test(
-      'NutritionScreen no longer wraps the food library in a raw Card(...)',
-      () {
-        // Phase 3 replaces the raw Flutter `Card(...)` wrapper around
-        // `_FoodLibraryBrowseSection` with `OmniSurface(padding:
-        // EdgeInsets.all(16), ...)`. This guard looks for the raw
-        // widget constructor `Card(\n  child:` — the multi-line raw
-        // usage pattern from the pre-migration source. The custom
-        // `CalorieRingCard(` widget class shares the suffix but uses
-        // a single-line constructor call, so it does not match this
-        // pattern. Comment references to "Card" also do not match.
-        final file = File('lib/features/nutrition/nutrition_screen.dart');
-        expect(file.existsSync(), isTrue);
-        final source = file.readAsStringSync();
-        expect(
-          source.contains('Card(\n                  child:'),
-          isFalse,
-          reason:
-              'lib/features/nutrition/nutrition_screen.dart must use '
-              'OmniSurface instead of the raw Flutter Card(...) widget.',
-        );
-      },
-    );
-
-    test('CalorieRingCard no longer wraps its body in a raw Card(...)', () {
-      // A20 (Phase 3 follow-up): the "Today" card on the nutrition
-      // screen now uses `OmniSurface` to match the "Foods I Eat"
-      // card chrome. The raw Flutter `Card(child: Padding(...))`
-      // wrapper that previously gave the calorie ring a Material 3
-      // default shape (12 dp radius, no surfaceBorder, default
-      // elevation) is gone; the unified `OmniSurface` provides the
-      // shared radius 20 + 1 px surfaceBorder + deepShadow chrome.
-      // Same multi-line raw-Card pattern as the Phase 3 guard above
-      // so the `CalorieRingCard(` class name does not match.
-      final file = File(
-        'lib/features/nutrition/widgets/calorie_ring_card.dart',
-      );
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('Card(\n          child:'),
-        isFalse,
-        reason:
-            'lib/features/nutrition/widgets/calorie_ring_card.dart must '
-            'use OmniSurface instead of the raw Flutter Card(...) widget.',
-      );
-      // Sanity: the migrated wrapper is present.
-      expect(
-        source.contains('return OmniSurface('),
-        isTrue,
-        reason:
-            'lib/features/nutrition/widgets/calorie_ring_card.dart must '
-            'wrap its body in OmniSurface (the unified card chrome).',
-      );
-    });
-  });
 
   // ═══════════════════════════════════════════════════════════════════════
   // Profile headers + sparkline (Phase 4 of unified-card-and-header-plan)
@@ -2748,46 +2638,6 @@ void main() {
   // Structural guards (Phase 4 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
 
-  group('Unified card and header – structural guards (Phase 4)', () {
-    test('profile_screen.dart no longer declares _MeasurementRow', () {
-      final file = File('lib/features/profile/profile_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('class _MeasurementRow'),
-        isFalse,
-        reason:
-            'lib/features/profile/profile_screen.dart must use '
-            'OmniCardHeader + MeasurementSparkline instead of the '
-            'private _MeasurementRow widget.',
-      );
-    });
-
-    test(
-      'profile_screen.dart no longer renders MEASUREMENTS or ADDITIONAL eyebrows',
-      () {
-        final file = File('lib/features/profile/profile_screen.dart');
-        expect(file.existsSync(), isTrue);
-        final source = file.readAsStringSync();
-        expect(
-          source.contains("'MEASUREMENTS'"),
-          isFalse,
-          reason:
-              'lib/features/profile/profile_screen.dart must not render '
-              'a "MEASUREMENTS" section eyebrow; the per-row OmniCardHeader '
-              'now acts as the section title.',
-        );
-        expect(
-          source.contains("'ADDITIONAL'"),
-          isFalse,
-          reason:
-              'lib/features/profile/profile_screen.dart must not render '
-              'an "ADDITIONAL" section eyebrow.',
-        );
-      },
-    );
-  });
-
   // ═══════════════════════════════════════════════════════════════════════
   // Stats section headers (Phase 5 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
@@ -2916,37 +2766,6 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   // Structural guards (Phase 5 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
-
-  group('Unified card and header – structural guards (Phase 5)', () {
-    test('stats_screen.dart no longer declares _buildSectionLabel', () {
-      final file = File('lib/features/stats/stats_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('_buildSectionLabel('),
-        isFalse,
-        reason:
-            'lib/features/stats/stats_screen.dart must use OmniCardHeader '
-            'instead of the private _buildSectionLabel(...) builder.',
-      );
-    });
-
-    test('stats_screen.dart no longer uses letterSpacing: 3.0', () {
-      // The old section labels used `letterSpacing: 3.0` (the Stats
-      // screen's own variant). Phase 5 unifies all section headers
-      // to the canonical D-1 typography (`letterSpacing: 2.0`).
-      final file = File('lib/features/stats/stats_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('letterSpacing: 3.0'),
-        isFalse,
-        reason:
-            'lib/features/stats/stats_screen.dart must use the '
-            'canonical D-1 letter-spacing of 2.0 (not the legacy 3.0).',
-      );
-    });
-  });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

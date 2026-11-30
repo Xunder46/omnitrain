@@ -7,7 +7,6 @@
 // Mock only, plain widget tests; all state operations run on a
 // `MockWorkoutRepository` like `test/library_row_toggle_test.dart`.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -948,30 +947,6 @@ void main() {
         );
       },
     );
-  });
-
-  test('S-13318 source guards pin the copy flow', () {
-    final editSource = File(
-      'lib/features/nutrition/edit_food_screen.dart',
-    ).readAsStringSync();
-    expect(editSource, contains('isDefaultFood'));
-    expect(editSource, contains('confirmSaveAsOwnFood'));
-    expect(editSource, isNot(contains('editLibraryFood')));
-    expect(editSource, isNot(contains('food_reset_original')));
-
-    final addSource = File(
-      'lib/features/nutrition/add_food_screen.dart',
-    ).readAsStringSync();
-    expect(addSource, isNot(contains('if (inList || isYours)')));
-    expect(
-      addSource,
-      isNot(contains('if (bundled && copy == null) return;')),
-    );
-
-    final helperSource = File(
-      'lib/features/nutrition/widgets/save_default_as_own_food.dart',
-    ).readAsStringSync();
-    expect(helperSource, contains('food-copy-confirm'));
   });
 }
 

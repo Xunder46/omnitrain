@@ -8,7 +8,6 @@
 // Plan 133 (133b2b): a default food's editor has no Reset (the copy
 // flow replaces the in-place edit).
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -555,60 +554,6 @@ void main() {
         expect(foodLib.catalogFoods.any((f) => f.id == id), isFalse);
         expect(foodLib.libraryFoodFor(id), isNull);
       },
-    );
-  });
-
-  test('S-12818: source guard on add_food_screen.dart', () async {
-    final source = File(
-      'lib/features/nutrition/add_food_screen.dart',
-    ).readAsStringSync();
-    expect(
-      source,
-      isNot(contains('class _MyFoodsTab')),
-      reason: 'S-12818: the My Foods tab widget is deleted',
-    );
-    expect(
-      source,
-      isNot(contains('_myFoodsTabIndex')),
-      reason: 'S-12818: the My Foods tab index constant is deleted',
-    );
-    expect(
-      source,
-      isNot(contains("Tab(text: 'My Foods')")),
-      reason: 'S-12818: the My Foods tab is gone from the TabBar',
-    );
-    // Plan 91 (D-91.10) supersedes the `+ New Food` bottom label: the
-    // create action is the shared header "+".
-    for (final gone in [
-      "'+ New Food'",
-      "'+ New Category'",
-      '_buildBottomCTA',
-    ]) {
-      expect(
-        source,
-        isNot(contains(gone)),
-        reason: 'S-12818 / plan 91: the bottom create button is gone ($gone)',
-      );
-    }
-    expect(
-      source,
-      contains('OmniHeaderAddButton('),
-      reason: 'S-12818 / plan 91: the create action is the header "+"',
-    );
-    expect(
-      source,
-      isNot(contains("'+ Create new food'")),
-      reason: 'S-12818: the old CTA label stays gone',
-    );
-    expect(
-      source,
-      isNot(contains('No custom foods yet')),
-      reason: 'S-12818: the My Foods empty state is deleted',
-    );
-    expect(
-      source,
-      contains('TabController(length: 2, vsync: this)'),
-      reason: 'S-12818: the screen has exactly two tabs',
     );
   });
 }

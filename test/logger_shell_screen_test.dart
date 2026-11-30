@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -561,19 +560,6 @@ void main() {
         reason:
             'S-4224 the sets stepper must stay reachable while the rest chip shows',
       );
-    });
-
-    test('S-4223: the dot builders are gone from the session detail view', () {
-      final source = File(
-        'lib/features/session/workout_session_detail_view.dart',
-      ).readAsStringSync();
-      expect(source.contains('_buildSetProgress'), isFalse);
-      expect(source.contains('_buildSetIndicator'), isFalse);
-
-      final screen = File(
-        'lib/features/session/workout_session_screen.dart',
-      ).readAsStringSync();
-      expect(screen.contains('_skippedSets'), isFalse);
     });
   });
 

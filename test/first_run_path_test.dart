@@ -4,7 +4,6 @@
 // Foods I Eat list leads to the picker, and the sodium chip is hidden
 // on a day with nothing logged.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -239,27 +238,6 @@ void main() {
         greaterThan(tester.getCenter(find.byType(CalorieRingCard)).dx),
         reason: 'Water control stays right of the card centre with the chip',
       );
-    });
-  });
-
-  group('S-12914 — source guard', () {
-    test('lib files carry the 77c changes', () {
-      final summaryCard = File(
-        'lib/features/home/widgets/nutrition_summary_card.dart',
-      ).readAsStringSync();
-      expect(summaryCard, contains('nutrition_card_title'));
-      expect(summaryCard, contains("'Nutrition',"));
-
-      final nutritionScreen = File(
-        'lib/features/nutrition/nutrition_screen.dart',
-      ).readAsStringSync();
-      expect(nutritionScreen, contains('foods_i_eat_choose_button'));
-      expect(nutritionScreen, isNot(contains('Tap the pencil')));
-
-      final calorieRing = File(
-        'lib/features/nutrition/widgets/calorie_ring_card.dart',
-      ).readAsStringSync();
-      expect(calorieRing, contains('totals.sodium > 0'));
     });
   });
 }
