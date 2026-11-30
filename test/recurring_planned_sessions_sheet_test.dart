@@ -25,6 +25,7 @@ import 'package:omnitrain/widgets/inputs/numeric_field_with_done_bar.dart';
 
 import 'helpers/fake_preferences_service.dart';
 import 'helpers/fake_timer_alert_service.dart';
+import 'helpers/show_month_of_day.dart';
 
 /// A mock repository whose planned-session writes can be switched to fail,
 /// so the screen's handling of a failed later-dates write can be observed.
@@ -116,6 +117,7 @@ Future<void> pumpDay(
   WorkoutState workoutState,
   CalendarState calendarState,
 ) async {
+  await showMonthOfDay(calendarState, day);
   await tester.binding.setSurfaceSize(const Size(600, 1200));
   addTearDown(() => tester.binding.setSurfaceSize(null));
 

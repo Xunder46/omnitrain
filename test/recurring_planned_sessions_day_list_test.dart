@@ -21,6 +21,7 @@ import 'package:omnitrain/state/workout/workout_state.dart';
 
 import 'helpers/fake_preferences_service.dart';
 import 'helpers/fake_timer_alert_service.dart';
+import 'helpers/show_month_of_day.dart';
 
 DateTime get _today {
   final now = DateTime.now();
@@ -92,6 +93,7 @@ Future<void> pumpDay(
   WorkoutState workoutState,
   CalendarState calendarState,
 ) async {
+  await showMonthOfDay(calendarState, day);
   await tester.binding.setSurfaceSize(const Size(600, 1200));
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
