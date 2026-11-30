@@ -15,13 +15,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
 import 'package:omnitrain/core/sync_protocol/message_validator.dart';
 import 'package:omnitrain/watch/session/hive_watch_session_store.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_engine.dart';
 import 'package:omnitrain/watch/session/watch_session_store.dart';
+
+import 'helpers/temp_hive.dart';
 
 const String _protocolRoot = 'watch/sync_protocol';
 
@@ -259,15 +260,7 @@ void main() {
 
     test('S-28405 Hive: pruneConfirmed forgets the row, not the answer',
         () async {
-      final tempDir = await Directory.systemTemp.createTemp(
-        'watch_effort_rating_',
-      );
-      addTearDown(() async {
-        await Hive.close();
-        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-      });
-      Hive.init(tempDir.path);
-
+      await initTempHive('watch_effort_rating_');
       await _ratingSurvivesPrune(HiveWatchSessionStore());
     });
   });
@@ -315,15 +308,7 @@ void main() {
 
     test('S-28407 Hive: one row per session, appended twice stays one',
         () async {
-      final tempDir = await Directory.systemTemp.createTemp(
-        'watch_effort_rating_',
-      );
-      addTearDown(() async {
-        await Hive.close();
-        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-      });
-      Hive.init(tempDir.path);
-
+      await initTempHive('watch_effort_rating_');
       await _promptRecordRoundTrip(HiveWatchSessionStore());
     });
   });

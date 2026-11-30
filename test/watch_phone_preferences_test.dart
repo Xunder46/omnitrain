@@ -23,13 +23,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
 import 'package:omnitrain/core/sync_protocol/message_validator.dart';
 import 'package:omnitrain/watch/session/hive_watch_session_store.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_store.dart';
 import 'package:omnitrain/watch/start/watch_phone_preferences.dart';
+
+import 'helpers/temp_hive.dart';
 
 const String _t1 = '2026-09-25T09:00:00Z';
 const String _t2 = '2026-09-25T10:00:00Z';
@@ -314,15 +315,7 @@ void main() {
 
     test('Hive: a new owner over the same boxes reads the copy back',
         () async {
-      final tempDir = await Directory.systemTemp.createTemp(
-        'watch_phone_preferences_',
-      );
-      addTearDown(() async {
-        await Hive.close();
-        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-      });
-      Hive.init(tempDir.path);
-
+      await initTempHive('watch_phone_preferences_');
       await _restoreRoundTrip(HiveWatchSessionStore());
     });
   });

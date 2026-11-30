@@ -26,7 +26,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
 import 'package:omnitrain/core/sync_protocol/message_validator.dart';
 import 'package:omnitrain/watch/logging/watch_personal_bests.dart';
 import 'package:omnitrain/watch/session/hive_watch_session_store.dart';
@@ -34,6 +33,8 @@ import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_engine.dart';
 import 'package:omnitrain/watch/session/watch_session_store.dart';
+
+import 'helpers/temp_hive.dart';
 
 const String _t0 = '2026-11-22T09:00:00Z';
 const String _tBefore = '2026-11-22T08:59:00Z';
@@ -403,14 +404,8 @@ void main() {
   );
 
   test('S-28822 (Hive) the same round trip over Hive', () async {
-    final tempDir = await Directory.systemTemp.createTemp('watch_bests_pb_');
-    Hive.init(tempDir.path);
-    try {
-      await restoreRoundTrip(HiveWatchSessionStore());
-    } finally {
-      await Hive.close();
-      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-    }
+    await initTempHive('watch_bests_pb_');
+    await restoreRoundTrip(HiveWatchSessionStore());
   });
 
   test('S-28825 a restore over two stored frames reads the newest', () async {
