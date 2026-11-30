@@ -358,10 +358,9 @@ See also: `docs/db_integration.md` — "Image Storage (managed directory)"
 
 - `test/profile_data_layer_test.dart`
 - `test/profile_state_test.dart`
-- `test/profile_navigation_test.dart`
 - `test/profile_screen_test.dart`
 
-These cover repository sorting/latest behavior, state bootstrapping and mutations, navigation wiring, and UI constraints (no note/date fields).
+These cover repository sorting/latest behavior, state bootstrapping and mutations, and UI constraints (no note/date fields). Opening Profile from the home hub has no test today: the former `profile_navigation_test.dart` was an empty, permanently skipped placeholder and was removed.
 
 ---
 

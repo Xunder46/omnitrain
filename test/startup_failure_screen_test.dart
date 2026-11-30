@@ -536,19 +536,18 @@ void main() {
     test(
       'file-write failure does not let an exception escape the write attempt',
       () async {
-        await handleStartupFailure(
-          error: StateError('still failing'),
-          stackTrace: StackTrace.current,
-          onStartupFailureLogged: _noopLog,
-          onStartupFailureReported: _noopPersist,
-          onStartupFailurePersisted: (Object _, StackTrace _) async {
-            throw FileSystemException('simulated diagnostic write failure');
-          },
+        await expectLater(
+          handleStartupFailure(
+            error: StateError('still failing'),
+            stackTrace: StackTrace.current,
+            onStartupFailureLogged: _noopLog,
+            onStartupFailureReported: _noopPersist,
+            onStartupFailurePersisted: (Object _, StackTrace _) async {
+              throw FileSystemException('simulated diagnostic write failure');
+            },
+          ),
+          completes,
         );
-
-        // If we reach this line, the failing persister did not escape
-        // through the startup-failure handler.
-        expect(true, isTrue);
       },
     );
   });

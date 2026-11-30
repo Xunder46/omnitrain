@@ -213,8 +213,9 @@ void main() {
       await tester.tap(logoFinder);
       await tester.pumpAndSettle();
 
-      // Verify the tap doesn't crash
-      expect(true, isTrue);
+      // The second tap neither closes the sheet nor duplicates it.
+      expect(tester.takeException(), isNull);
+      expect(find.text('HUB'), findsOneWidget);
     });
 
     testWidgets('logo tile is not in the training grid', (

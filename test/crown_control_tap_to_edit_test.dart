@@ -496,6 +496,30 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Tapping the value of an editable (not read-only, no onTap) editor must
+    // open the numeric entry dialog. Every step is asserted: a screen that
+    // shows no editors, or only read-only ones, fails instead of passing quietly.
+    Future<void> expectTapToEditOpensDialog(WidgetTester tester) async {
+      final editors = find.byType(InlineMetricEditor);
+      expect(editors, findsWidgets, reason: 'the set detail shows editors');
+      final editable = tester
+          .widgetList<InlineMetricEditor>(editors)
+          .where((e) => !e.isReadOnly && e.onTap == null)
+          .toList();
+      expect(
+        editable,
+        isNotEmpty,
+        reason: 'at least one editor takes a typed value',
+      );
+      await tester.tap(find.byWidget(editable.first));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      // Dismiss the dialog via barrier tap (no Cancel button).
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+
     // T-14
     testWidgets(
       'T-14: WorkoutSessionScreen live mode (free session, effortKind==set) '
@@ -539,25 +563,7 @@ void main() {
 
         await navigateToSetDetail(tester, exercise.name);
 
-        // Tap-to-edit: tapping an InlineMetricEditor opens the modal.
-        final editors = find.byType(InlineMetricEditor);
-        if (editors.evaluate().isNotEmpty) {
-          // Find the first editable (non-read-only) editor.
-          final editableEditor = tester
-              .widgetList<InlineMetricEditor>(editors)
-              .firstWhere(
-                (e) => !e.isReadOnly,
-                orElse: () => tester.widget<InlineMetricEditor>(editors.first),
-              );
-          if (!editableEditor.isReadOnly && editableEditor.onTap == null) {
-            await tester.tap(find.byWidget(editableEditor));
-            await tester.pumpAndSettle();
-            expect(find.byType(AlertDialog), findsOneWidget);
-            // Dismiss the dialog via barrier tap (no Cancel button).
-            await tester.tapAt(const Offset(10, 10));
-            await tester.pumpAndSettle();
-          }
-        }
+        await expectTapToEditOpensDialog(tester);
       },
     );
 
@@ -606,6 +612,7 @@ void main() {
         );
 
         await navigateToSetDetail(tester, exercise.name);
+        await expectTapToEditOpensDialog(tester);
       },
     );
 
@@ -649,20 +656,30 @@ void main() {
       );
 
       await navigateToSetDetail(tester, exercise.name);
+      await expectTapToEditOpensDialog(tester);
     });
 
     // T-17: read-only timer display in live mode is not tap-editable
     testWidgets(
       'T-17: live-mode timed editor (isReadOnly:true) is not tap-editable',
       (tester) async {
+        var changes = 0;
         await tester.pumpWidget(
           _buildEditor(
             metricType: 'duration',
             currentValue: 120,
             unitLabel: 'ELAPSED',
             isReadOnly: true,
+            onValueChanged: (_) => changes++,
           ),
         );
+
+        await tester.tap(find.text('02:00'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(changes, 0);
       },
     );
   });
@@ -672,20 +689,6 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════════
 
   group('Duration editor in routine setup', () {
-    testWidgets(
-      'duration editor (not read-only, no onTap) exposes tap-to-edit',
-      (tester) async {
-        await tester.pumpWidget(
-          _buildEditor(
-            metricType: 'duration',
-            currentValue: 180,
-            unitLabel: 'DURATION',
-            isReadOnly: false,
-          ),
-        );
-      },
-    );
-
     testWidgets(
       'duration editor tap-to-edit: tapping number, entering 120, confirming calls onValueChanged(120)',
       (tester) async {

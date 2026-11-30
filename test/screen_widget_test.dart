@@ -5862,7 +5862,10 @@ void main() {
       // Advance past timer and settle to clear pending timers
       await tester.pump(const Duration(milliseconds: 10));
       await tester.pumpAndSettle();
-      // No crash — reached HomeScreen without exception
+
+      // The splash hands over to the home screen.
+      expect(tester.takeException(), isNull);
+      expect(find.byType(HomeScreen), findsOneWidget);
     });
   });
 

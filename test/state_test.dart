@@ -1202,11 +1202,11 @@ void main() {
 
       await state.completePlannedSession(ps.id, 'linked-session-1');
 
-      // Reload and verify
-      await state.refresh();
-      // The planned session should now be excluded from calendar
-      // (it has linkedSessionId, and _loadMonth excludes those)
-      // OR it could show as completed - depends on the linked session existing.
+      final stored = (await repo.getPlannedSessions()).singleWhere(
+        (p) => p.id == ps.id,
+      );
+      expect(stored.isCompleted, isTrue);
+      expect(stored.linkedSessionId, 'linked-session-1');
     });
   });
 
