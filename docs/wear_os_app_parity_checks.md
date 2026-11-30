@@ -14,11 +14,7 @@ Checks 44 to 46 run on the plan 330b screen (the Start/Log button, the readout a
 
 48. (owner) on a real Wear watch with GPS and an Android phone: finish an outdoor run on the watch with Write workouts on (switch it off and on once if it was on before this version, so Health Connect asks for distance). The run in Health Connect, or an app that reads it, shows the distance the watch measured; a lift, a hold or a run with no GPS shows none, and a distance typed on the phone is never written.
 
-49. (owner) on a real Wear watch and an Android phone: heart rate. Today (plan
-348 only) a finished run's watch sends its heart-rate series and the phone
-ignores it, so nothing shows yet; install the phone and watch builds together.
-Once plans 333b and 333c land, the run's heart-rate line is in Health Connect
-and in apps that read it.
+49. (owner) on a real Wear watch and an Android phone, the phone and watch builds installed together: the heart-rate series is complete end to end (the stub said "Once plans 333b and 333c land"; they have). Switch "Write workouts to Health" off and on once, accept the extra heart-rate sheet after the workout and route ones, and do a 10-minute run: the heart-rate line is in Health Connect, and in an app that reads it, for the workout's span, and the Health Connect workout shows no duplicate heart-rate records after the watch syncs twice. Deleting the session in OmniTrain removes the records. Nothing was seen on a real watch and the speed and acceptance of the 360 one-second writes are what to watch. (the package tests are `test/wear_heart_rate_health_gateway_test.dart`, `test/wear_heart_rate_health_sync_test.dart` and `test/wear_heart_rate_health_inbox_test.dart`)
 
 50. (owner) on a real Wear watch with GPS: a 10-minute outdoor walk beside an Apple watch reads the same distance within GPS noise, and standing still adds nothing (the filter is Apple's: `test/wear_distance_tracker_test.dart`; the real fixes are the part no test can show, and the Kotlin raw event needs an Android build on a machine with the SDK).
 

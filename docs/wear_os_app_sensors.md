@@ -494,16 +494,75 @@ bpm (`test/sync_protocol_heart_rate_test.dart`, the `S-34803` tests;
 half `SyncProtocolValidatorTests.testS34803AHeartRateOf361PointsIsOneConstraintViolation`),
 and the emitted frame of a completed end passes the schemas
 (`test/wear_heart_rate_series_test.dart`, group `S-34804 the emission
-validator accepts a completed end with a series`). Nothing is shown anywhere
-yet: the phone accepts the frame and, since plan 349, stores the series with
-its session (`test/watch_heart_rate_import_test.dart`, group `S-34904`); plan
-333c writes it into Health Connect, and an end that carries one still imports
-its energy and its finish (`test/watch_energy_import_test.dart`, test
+validator accepts a completed end with a series`). Nothing is drawn in
+OmniTrain: the phone accepts the frame and, since plan 349, stores the series
+with its session (`test/watch_heart_rate_import_test.dart`, group `S-34904`),
+and since plan 350 writes it into Health Connect (the next section), and an
+end that carries one still imports its energy and its finish
+(`test/watch_energy_import_test.dart`, test
 `S-34805 a session_end that carries a heart-rate series still imports its
 energy and its finish`). Not
 seen on a real watch: owner check 49 in
 [the parity checks](wear_os_app_parity_checks.md), with plans 333b and 333c,
 and the phone and watch builds installed together — a receiver that does not
 know the field refuses the whole frame.
+
+## The heart-rate line in Health Connect (plan 350)
+
+On an Android phone with Write workouts to Health on, the phone writes a Wear
+run's stored heart-rate series into Health Connect for the workout's span:
+the series a session completes with is written right after the workout and
+the route, and the stored copy is deleted once the write succeeded, while a
+write that fails or is refused keeps the copy for a later write
+(`test/wear_heart_rate_health_sync_test.dart`, group `S-35004 onSessionCompleted
+writes the stored series`, test `a completed session writes its stored series
+after the workout and deletes the copy`, and test `no stored series, write
+disabled, a failed workout write and a refusing sink write nothing or keep
+the copy`), and a series that arrives after the session is written once for
+the session, from the inbox pass, without the pass waiting for the write
+(`test/wear_heart_rate_health_inbox_test.dart`, group `S-35006 the inbox
+hands the series on`, tests `a pass that stored a series calls
+onHeartRateAttached once` and `the inbox does not wait for the write`;
+`test/wear_heart_rate_health_sync_test.dart`, group `S-35005
+onHeartRateAttached`, tests `writes once for a ledgered session` and `two
+concurrent calls write once`). The write is one Health Connect record per
+reading, made sequentially: the value is rounded to a whole bpm, each record
+spans one second from its reading, and the record carries the deterministic
+id `omnitrain-hr-<sessionId>-<index>` with version 1, so a repeated write
+updates the records in place; the first failed call stops the rest, and
+fewer than two points and iOS write nothing
+(`test/wear_heart_rate_health_gateway_test.dart`, group `S-35001 writeHeartRate
+over the channel mock`, tests `S-35001 writeHeartRate on Android writes one
+record per reading in order`, `S-35001 the first failed write stops the rest`
+and `S-35001 fewer than two points and iOS write nothing`). Switching the
+toggle on asks one more Health Connect sheet, Android only, for heart-rate
+write after the workout and route ones, and its answer never decides the
+toggle — declining it keeps everything else working and writes no line
+(`test/wear_heart_rate_health_gateway_test.dart`, group `S-35003
+requestWritePermission asks the heart rate third`, test `S-35003 Android
+asks the heart rate third and never lets it decide`, and test `S-35003 the
+manifest declares the heart-rate write`); someone who already had the toggle
+on must switch it off and on once, the step owner check 49 in
+[the parity checks](wear_os_app_parity_checks.md) asks for. Points outside
+the session's window are dropped and fewer than two remaining points write
+nothing (`test/wear_heart_rate_health_sync_test.dart`, group `S-35004
+onSessionCompleted writes the stored series`, test `points outside the
+window are dropped`), and a rewrite of the workout — the end moved, measured
+energy arrived — writes the series no second time, because the copy is gone
+and the records update in place (`test/wear_heart_rate_health_sync_test.dart`,
+group `S-35007 the delete paths`, test `a rewrite does not write the series
+again`). Deleting the session deletes this app's heart-rate records of its
+span, whether or not the ledger names the session, and a session without an
+end or the toggle off deletes neither
+(`test/wear_heart_rate_health_sync_test.dart`, group `S-35007 the delete
+paths`, tests `deleting a session deletes the workout and its heart-rate
+records`, `deleting a session the ledger does not name still deletes both`,
+`a session without an end and a disabled toggle delete neither`). Nothing is
+drawn in OmniTrain, and the iPhone is unchanged — the Apple watch saves its
+own heart rate to Apple Health. Not proven here: Health Connect accepting
+360 one-second records, the speed of 360 sequential plugin calls, the
+heart-rate chart in an app that reads the line, and the manifest in a build
+(no Android SDK on this Mac) — owner check 49 in
+[the parity checks](wear_os_app_parity_checks.md).
 
 > **Doc freshness** - Derived from `lib/watch/` and `android/app/src/wear/` on 2026-11-27. If a claim here disagrees with the source, the source wins.

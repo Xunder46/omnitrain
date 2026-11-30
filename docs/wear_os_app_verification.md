@@ -498,6 +498,30 @@
   store nothing new and a series alone triggers no energy hook (group
   `the wrist's heart-rate series through the watch importer
   (${harness.name})`, the `S-34904` and `S-34905` tests).
+- `test/wear_heart_rate_health_gateway_test.dart`,
+  `test/wear_heart_rate_health_sync_test.dart` and
+  `test/wear_heart_rate_health_inbox_test.dart` — the phone writing a Wear
+  run's stored heart-rate series into Health Connect (plan 350, series 333c):
+  the gateway writing one Health Connect record per reading in order — the
+  value rounded to a whole bpm, each record one second from its reading, the
+  deterministic id and version 1 so a repeated write updates in place, the
+  first failed call stopping the rest, fewer than two points and iOS writing
+  nothing (group `S-35001 writeHeartRate over the channel mock`) — the
+  delete of this app's heart-rate records of a span (group `S-35002
+  deleteHeartRate over the channel mock`) and the third Android-only
+  permission ask after the route one that never decides the toggle, with the
+  manifest line as source text (group `S-35003 requestWritePermission asks
+  the heart rate third`); the service writing a completed session's stored
+  series right after the workout and deleting the copy once written — points
+  outside the window dropped, fewer than two inside writing nothing, a
+  refused or failed write keeping the copy (group `S-35004
+  onSessionCompleted writes the stored series`) — and a series that arrives
+  later written once for the ledgered session, two calls at once writing
+  once (group `S-35005 onHeartRateAttached`); the inbox asking for the
+  series without holding the pass (`test/wear_heart_rate_health_inbox_test.dart`,
+  group `S-35006 the inbox hands the series on`) and the session delete
+  removing the records while a rewrite writes the series no second time
+  (group `S-35007 the delete paths`).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

@@ -370,7 +370,11 @@ two qualifying readings: readings from 1 to 300 bpm inside the session's
 window, its ends included, are the qualifying ones. More than 360 qualifying
 readings are thinned into 360 equal time buckets, each point the bucket's
 mean time rounded to whole milliseconds and its mean bpm to one decimal, so
-the line stays ordered. A
+the line stays ordered. The phone then writes the stored series into Health
+Connect for the session's span and deletes its stored copy once written
+(plan 350; `test/wear_heart_rate_health_sync_test.dart`, group `S-35004
+onSessionCompleted writes the stored series`, test `a completed session
+writes its stored series after the workout and deletes the copy`). A
 receiver that does not know the field refuses the whole frame, so the phone
 and watch builds must be installed together. Verified by
 `test/wear_heart_rate_series_test.dart` (group `S-34801 the series the
@@ -408,8 +412,10 @@ The phone's importer stores the series a `completed` end carried as a
 and `loggedAt`; a malformed series, an abandoned end and a re-delivered end
 store nothing new, and the pass reports a write on
 `WatchSessionImport.heartRateAttached`, which is deliberately not part of
-`sensorSummaryAttached` — nothing reads it until plan 333c hangs the Health
-Connect write on it. Verified by `test/watch_heart_rate_import_test.dart`
+`sensorSummaryAttached` — plan 350 hangs the Health Connect write on it
+(the inbox asks for the series once, in
+`test/wear_heart_rate_health_inbox_test.dart`, group `S-35006 the inbox
+hands the series on`). Verified by `test/watch_heart_rate_import_test.dart`
 (group `the wrist's heart-rate series through the watch importer
 (${harness.name})`: `S-34904 a completed end stores the series, the energy
 and the route exactly as before`, `S-34904 the same end again changes
