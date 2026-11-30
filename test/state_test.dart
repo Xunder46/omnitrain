@@ -866,7 +866,7 @@ void main() {
       state.setAutosaveEnabled(false);
 
       await state.loadRoutineForEditing('nonexistent');
-      expect(state.error, isNotNull);
+      expect(state.error, 'Routine not found');
     });
 
     test('getSegmentForEffort returns correct segment', () async {
@@ -912,9 +912,18 @@ void main() {
 
       await state.addSetForEffort(effortId, 'set');
 
-      // Should now have targets for set 0 AND set 1
-      expect(state.getEffortTargetsForSet(effortId, 0), isNotEmpty);
-      expect(state.getEffortTargetsForSet(effortId, 1), isNotEmpty);
+      // Should now have targets for set 0 AND set 1, and the new set starts
+      // from the previous set's target.
+      for (final setIndex in [0, 1]) {
+        expect(
+          state
+              .getEffortTargetsForSet(effortId, setIndex)
+              .where((t) => t.metricId == 'metric-reps')
+              .map((t) => t.targetInt),
+          [10],
+          reason: 'set $setIndex carries the reps target',
+        );
+      }
     });
 
     test('added sets persist after save and reopen routine', () async {
@@ -1059,44 +1068,57 @@ void main() {
   group('CalendarState', () {
     test('init loads current month data', () async {
       final repo = await _freshRepo();
-      final state = CalendarState(repo);
+      final state = CalendarState(repo, now: () => DateTime(2026, 6, 15));
       await state.init();
 
-      expect(state.year, DateTime.now().year);
-      expect(state.month, DateTime.now().month);
+      expect(state.year, 2026);
+      expect(state.month, 6);
       expect(state.isLoading, false);
     });
 
-    test('goToNextMonth increments month', () async {
-      final repo = await _freshRepo();
-      final state = CalendarState(repo);
+    // A fixed clock: the year wrap-around used to run only in December and
+    // January, so the other ten months never exercised it.
+    Future<CalendarState> stateOn(DateTime day) async {
+      final state = CalendarState(await _freshRepo(), now: () => day);
       await state.init();
+      return state;
+    }
 
-      final startMonth = state.month;
+    test('goToNextMonth increments month', () async {
+      final state = await stateOn(DateTime(2026, 6, 15));
+
       await state.goToNextMonth();
 
-      if (startMonth == 12) {
-        expect(state.month, 1);
-        expect(state.year, DateTime.now().year + 1);
-      } else {
-        expect(state.month, startMonth + 1);
-      }
+      expect(state.year, 2026);
+      expect(state.month, 7);
+    });
+
+    test('goToNextMonth rolls December into January of the next year', () async {
+      final state = await stateOn(DateTime(2026, 12, 15));
+
+      await state.goToNextMonth();
+
+      expect(state.year, 2027);
+      expect(state.month, 1);
     });
 
     test('goToPreviousMonth decrements month', () async {
-      final repo = await _freshRepo();
-      final state = CalendarState(repo);
-      await state.init();
+      final state = await stateOn(DateTime(2026, 6, 15));
 
-      final startMonth = state.month;
       await state.goToPreviousMonth();
 
-      if (startMonth == 1) {
-        expect(state.month, 12);
-        expect(state.year, DateTime.now().year - 1);
-      } else {
-        expect(state.month, startMonth - 1);
-      }
+      expect(state.year, 2026);
+      expect(state.month, 5);
+    });
+
+    test('goToPreviousMonth rolls January into December of the year before',
+        () async {
+      final state = await stateOn(DateTime(2026, 1, 15));
+
+      await state.goToPreviousMonth();
+
+      expect(state.year, 2025);
+      expect(state.month, 12);
     });
 
     test('createPlannedSession persists and reloads', () async {
@@ -1543,9 +1565,11 @@ void main() {
       final repo = await _freshRepo();
       final state = WorkoutState(repo);
       await state.createNewSession();
+      final before = DateTime.now().millisecondsSinceEpoch;
       await state.endSession();
+      final after = DateTime.now().millisecondsSinceEpoch;
 
-      expect(state.currentSession!.endedAtMs, isNotNull);
+      expect(state.currentSession!.endedAtMs, inInclusiveRange(before, after));
     });
 
     test('addExerciseToSession returns effort ID', () async {
@@ -2895,7 +2919,10 @@ void main() {
         await state.recordRestEnd(effortId, 0);
 
         final rests = state.getEntryRests(effortId);
-        expect(rests.first.restEndMs, isNotNull);
+        expect(
+          rests.first.restEndMs,
+          greaterThanOrEqualTo(rests.first.restStartMs),
+        );
       });
 
       test('closeAllOpenRests is a no-op when there are no rests', () async {

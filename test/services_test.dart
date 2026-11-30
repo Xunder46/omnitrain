@@ -2180,7 +2180,7 @@ void main() {
       expect(manifest.totalExercises, 1);
     });
 
-    test('skipps efforts referencing deleted/missing exercises', () async {
+    test('skips efforts referencing deleted/missing exercises', () async {
       final repo = await _freshRepo();
       final service = RoutineSessionService(repo);
 
@@ -2218,7 +2218,13 @@ void main() {
       // All exercises skipped → should throw "no exercises"
       expect(
         () => service.buildSessionFromTemplate('tmpl-miss'),
-        throwsA(isA<Exception>()),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            contains('Template has no exercises'),
+          ),
+        ),
       );
     });
 

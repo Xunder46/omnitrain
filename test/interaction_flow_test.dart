@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omnitrain/core/constants/omni_theme.dart';
 import 'package:omnitrain/core/constants/profile_measurements.dart';
 import 'package:omnitrain/core/models/app_version_info.dart';
 import 'package:omnitrain/core/services/preferences_service.dart'
@@ -1356,15 +1357,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // GestureDetectors wrap individual theme tiles; tap the second one
-      final detectors = find.byType(GestureDetector);
-      if (detectors.evaluate().length >= 2) {
-        await tester.tap(detectors.at(1));
-        await tester.pumpAndSettle();
+      // Tap the tile of a theme that is not the current one.
+      final target = AppTheme.values.firstWhere(
+        (t) => t != settingsState.appTheme,
+      );
+      final tile = find.text(OmniTheme.displayNameForTheme(target));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
 
-        // appTheme should now be set (may be same if only one option exists)
-        expect(settingsState.appTheme, isNotNull);
-      }
+      expect(settingsState.appTheme, target);
     });
 
     testWidgets('unit toggles update preview values live', (
