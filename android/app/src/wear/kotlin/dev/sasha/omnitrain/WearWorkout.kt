@@ -32,6 +32,8 @@ class WearWorkout(
     private val holdsActivity: () -> Boolean,
     /** Where the workout's cumulative calories go (plan 306). */
     private val energy: EnergyStream,
+    /** Where the workout's cumulative steps go (plan 340). */
+    private val stepsStream: StepsStream,
 ) : MethodChannel.MethodCallHandler {
 
     companion object {
@@ -70,35 +72,41 @@ class WearWorkout(
         val capabilities = try {
             client().getCapabilitiesAsync()
         } catch (error: Exception) {
-            start(type, calories = false, result)
+            start(type, calories = false, steps = false, result)
             return
         }
         capabilities.addListener(
             {
-                // Calories ride along only when the permission is held and the type
-                // supports them; anything that fails here is a workout without them.
-                val calories = holdsActivity() && try {
+                // Calories and steps ride along only when the permission is held and
+                // the type supports them; anything that fails here is a workout
+                // without them.
+                val supported = try {
                     capabilities.get()
                         .getExerciseTypeCapabilities(type)
                         .supportedDataTypes
-                        .contains(DataType.CALORIES_TOTAL)
                 } catch (error: Exception) {
-                    false
+                    emptySet<DataType<*, *>>()
                 }
-                start(type, calories, result)
+                val held = holdsActivity()
+                val calories = held && supported.contains(DataType.CALORIES_TOTAL)
+                val steps = held && supported.contains(DataType.STEPS_TOTAL)
+                start(type, calories, steps, result)
             },
             activity.mainExecutor,
         )
     }
 
-    private fun start(type: ExerciseType, calories: Boolean, result: MethodChannel.Result) {
-        val callback = if (calories) energyCallback() else null
+    private fun start(
+        type: ExerciseType,
+        calories: Boolean,
+        steps: Boolean,
+        result: MethodChannel.Result,
+    ) {
+        val callback = if (calories || steps) metricsCallback() else null
         val future = try {
-            val dataTypes = if (calories) {
-                setOf(DataType.HEART_RATE_BPM, DataType.CALORIES_TOTAL)
-            } else {
-                setOf(DataType.HEART_RATE_BPM)
-            }
+            val dataTypes = mutableSetOf<DataType<*, *>>(DataType.HEART_RATE_BPM)
+            if (calories) dataTypes.add(DataType.CALORIES_TOTAL)
+            if (steps) dataTypes.add(DataType.STEPS_TOTAL)
             val config = ExerciseConfig.builder(type)
                 .setDataTypes(dataTypes)
                 .setIsAutoPauseAndResumeEnabled(false)
@@ -131,11 +139,16 @@ class WearWorkout(
         )
     }
 
-    /** Each update's cumulative calories go to the Dart recorder, which owns what is done with them. */
-    private fun energyCallback() = object : ExerciseUpdateCallback {
+    /**
+     * Each update's cumulative calories and steps go to the Dart recorder, which owns
+     * what is done with them. A metric the exercise does not report is skipped.
+     */
+    private fun metricsCallback() = object : ExerciseUpdateCallback {
         override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
-            val total = update.latestMetrics.getData(DataType.CALORIES_TOTAL)?.total ?: return
-            energy.emit(total)
+            val total = update.latestMetrics.getData(DataType.CALORIES_TOTAL)?.total
+            if (total != null) energy.emit(total)
+            val count = update.latestMetrics.getData(DataType.STEPS_TOTAL)?.total
+            if (count != null) stepsStream.emit(count.toDouble())
         }
 
         override fun onLapSummaryReceived(lapSummary: ExerciseLapSummary) {}
@@ -229,10 +242,11 @@ class WearWorkout(
                     result.success(false)
                 } else {
                     activityName = name
-                    // Calories ride along when the permission is held: an exercise that
-                    // does not report them simply never emits (the callback skips it).
+                    // Calories and steps ride along when the permission is held: an
+                    // exercise that does not report them simply never emits (the
+                    // callback skips it).
                     if (holdsActivity()) {
-                        val callback = energyCallback()
+                        val callback = metricsCallback()
                         updates = callback
                         try {
                             client().setUpdateCallback(activity.mainExecutor, callback)

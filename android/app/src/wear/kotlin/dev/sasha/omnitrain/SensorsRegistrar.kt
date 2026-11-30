@@ -8,12 +8,14 @@ fun registerSensors(activity: Activity, engine: FlutterEngine): SensorBridge? {
     val messenger = engine.dartExecutor.binaryMessenger
     val sensors = WearSensors(activity, messenger)
     val energy = EnergyStream(messenger)
+    val steps = StepsStream(messenger)
     WearWorkout(
         activity,
         messenger,
         holdsBodySensors = { sensors.heartRateGranted() },
         holdsActivity = { sensors.activityRecognitionGranted() },
         energy = energy,
+        stepsStream = steps,
     )
     // The rest ping with the wrist down (plan 336).
     WearRestChannel(activity.applicationContext, messenger)

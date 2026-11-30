@@ -118,6 +118,18 @@ abstract interface class WatchEnergySource {
   Stream<double> activeEnergy();
 }
 
+/// The platform's step counter, as an optional addition to a
+/// [WatchSensorSource] (plan 340, D-34004), separate from the source for the
+/// same reason [WatchEnergySource] is: a source that also implements this is
+/// asked for steps, and one that does not is simply a wrist without a step
+/// count.
+abstract interface class WatchStepsSource {
+  Future<WatchSensorPermission> stepsPermission();
+
+  /// The workout's step count since it began, cumulative.
+  Stream<double> steps();
+}
+
 /// The notification permission, as an optional addition to a
 /// [WatchSensorSource] (plan 309): the watch-face chip of a running workout is
 /// tied to a posted notification, which the system blocks without it. A separate
@@ -186,6 +198,7 @@ class WatchSensorRecorder {
   StreamSubscription<double>? _beats;
   StreamSubscription<WatchLocationFix>? _fixes;
   StreamSubscription<double>? _energy;
+  StreamSubscription<double>? _steps;
 
   bool _measuringDistance = false;
 
@@ -269,6 +282,7 @@ class WatchSensorRecorder {
     _locationAnswered = false;
     await _startHeartRate();
     await _startActiveEnergy();
+    await _startSteps();
     await _startLocationIfNeeded(session);
   }
 
@@ -310,9 +324,11 @@ class WatchSensorRecorder {
     await _beats?.cancel();
     await _fixes?.cancel();
     await _energy?.cancel();
+    await _steps?.cancel();
     _beats = null;
     _fixes = null;
     _energy = null;
+    _steps = null;
     _locationAccess = null;
     _locationAnswered = false;
 
@@ -354,6 +370,24 @@ class WatchSensorRecorder {
     await _energy?.cancel();
     _energy = source.activeEnergy().listen(_onEnergy);
   }
+
+  /// Steps are counted for every session the user allows it for, whatever its
+  /// modality: a timed effort can happen in any session, and a timed entry is
+  /// what carries a step total (plan 340, D-34004; Apple `startSteps`). They
+  /// feed no readout and no live frame.
+  Future<void> _startSteps() async {
+    final Object source = _source;
+    if (source is! WatchStepsSource) return;
+    if (await source.stepsPermission() != WatchSensorPermission.granted) {
+      return;
+    }
+    await _steps?.cancel();
+    _steps = source.steps().listen(_onSteps);
+  }
+
+  /// Stores each count at the instant it arrived; a failure to store never
+  /// reaches the sensor stream.
+  void _onSteps(double count) => _record(WatchSensorKind.steps, count);
 
   /// Stores the count at the instant it arrived, then announces the same
   /// reading with that instant, so the frame the phone gets is stamped with the

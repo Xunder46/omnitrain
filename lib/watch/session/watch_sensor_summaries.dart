@@ -2,7 +2,8 @@
 ///
 /// Plan: `docs/plans/2026-11-22-305-wear-calories-dart-plan/2026-11-22-305-wear-calories-dart-plan.md`
 /// (D-30503). The Dart twin of the Apple client's `WatchSensorSummaries`, for
-/// the part the Wear wrist sends: the session's active energy.
+/// the part the Wear wrist sends: the session's active energy and a timed
+/// entry's steps.
 library;
 
 import 'dart:math' as math;
@@ -61,6 +62,50 @@ final class WatchPauseInterval {
 }
 
 abstract final class WatchSensorSummaries {
+  /// The steps taken inside `[start, end]`, from the platform's cumulative
+  /// counter, or null when no count was sampled inside the window (Apple
+  /// `steps`, plan 340 D-34004).
+  ///
+  /// The chain starts at the last count before the window (zero when there is
+  /// none) and adds each step forward. A count smaller than the one before it
+  /// means the counter restarted (a recovered workout), so the new count is
+  /// itself the steps since the restart. A measured zero is zero, and is
+  /// reported.
+  static int? steps(
+    Iterable<WatchSensorSampleRecord> samples,
+    DateTime start,
+    DateTime end,
+  ) {
+    final first = start.toUtc().millisecondsSinceEpoch;
+    final last = end.toUtc().millisecondsSinceEpoch;
+
+    final counts = [
+      for (final sample in samples)
+        if (sample.kind == WatchSensorKind.steps &&
+            sample.value.isFinite &&
+            sample.value >= 0)
+          sample,
+    ]..sort(_byTime);
+    final inside = [
+      for (final sample in counts)
+        if (_ms(sample) >= first && _ms(sample) <= last) sample,
+    ];
+    if (inside.isEmpty) return null;
+
+    var previous = 0.0;
+    for (final sample in counts) {
+      if (_ms(sample) < first) previous = sample.value;
+    }
+    var total = 0.0;
+    for (final sample in inside) {
+      total += sample.value >= previous
+          ? sample.value - previous
+          : sample.value;
+      previous = sample.value;
+    }
+    return total.round();
+  }
+
   /// The active energy burned inside `[start, end]`, from the platform's
   /// cumulative kilocalorie counter, or null when no count was sampled inside
   /// the window.

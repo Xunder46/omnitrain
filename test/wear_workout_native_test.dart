@@ -72,7 +72,10 @@ void main() {
     // The config moved into `start` with plan 306 (calories join the data types).
     final start = _body(_workout, 'private fun start(');
     expect(start, contains('ExerciseConfig.builder(type)'));
-    expect(start, contains('setOf(DataType.HEART_RATE_BPM)'));
+    expect(
+      start,
+      contains('mutableSetOf<DataType<*, *>>(DataType.HEART_RATE_BPM)'),
+    );
     expect(start, contains('.setIsAutoPauseAndResumeEnabled(false)'));
     expect(start, contains('.setIsGpsEnabled(false)'));
     expect(start, contains('client().startExerciseAsync(config)'));

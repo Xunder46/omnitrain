@@ -165,9 +165,8 @@ abstract final class WatchSensorKind {
   /// the measurement is final.
   static const String distance = 'distance';
 
-  /// The platform's step count since the platform workout began. Vocabulary
-  /// only on this client: it keeps the kind list equal to the shared contract,
-  /// and nothing here records it.
+  /// The platform's step count since the platform workout began, cumulative: a
+  /// sample supersedes the one before it (plan 340, D-34004).
   static const String steps = 'steps';
 
   /// The platform workout's active energy since it began, in kilocalories,

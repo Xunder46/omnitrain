@@ -278,11 +278,18 @@ void main() {
       final begin = _body(source, 'private fun begin(');
 
       expect(begin, contains('client().getCapabilitiesAsync()'));
-      expect(begin, contains('val calories = holdsActivity() && try {'));
+      expect(begin, contains('val held = holdsActivity()'));
+      expect(
+        begin,
+        contains('val calories = held && supported.contains(DataType.CALORIES_TOTAL)'),
+      );
       expect(begin, contains('.getExerciseTypeCapabilities(type)'));
-      expect(begin, contains('.contains(DataType.CALORIES_TOTAL)'));
-      expect(begin, contains('start(type, calories, result)'));
-      expect(begin, contains('start(type, calories = false, result)'));
+      // Steps join the same gate (plan 340, D-34004).
+      expect(begin, contains('start(type, calories, steps, result)'));
+      expect(
+        begin,
+        contains('start(type, calories = false, steps = false, result)'),
+      );
     });
 
     test('the data types are heart rate, plus calories only when asked', () {
@@ -290,12 +297,15 @@ void main() {
 
       expect(
         start,
-        contains('setOf(DataType.HEART_RATE_BPM, DataType.CALORIES_TOTAL)'),
+        contains('mutableSetOf<DataType<*, *>>(DataType.HEART_RATE_BPM)'),
       );
-      expect(start, contains('setOf(DataType.HEART_RATE_BPM)'));
       expect(
         start,
-        contains('val callback = if (calories) energyCallback() else null'),
+        contains('if (calories) dataTypes.add(DataType.CALORIES_TOTAL)'),
+      );
+      expect(
+        start,
+        contains('val callback = if (calories || steps) metricsCallback() else null'),
       );
     });
 
@@ -319,15 +329,15 @@ void main() {
     });
 
     test('an update puts the cumulative total on the stream', () {
-      final body = _body(source, 'private fun energyCallback(');
+      final body = _body(source, 'private fun metricsCallback(');
 
       expect(
         body,
         contains(
-          'update.latestMetrics.getData(DataType.CALORIES_TOTAL)?.total ?: return',
+          'val total = update.latestMetrics.getData(DataType.CALORIES_TOTAL)?.total',
         ),
       );
-      expect(body, contains('energy.emit(total)'));
+      expect(body, contains('if (total != null) energy.emit(total)'));
     });
 
     test('ending the workout clears the callback on both paths', () {

@@ -26,16 +26,22 @@ import 'watch_platform_workout.dart';
 import 'watch_sensor_recording.dart';
 
 class WearSensorSource
-    implements WatchSensorSource, WatchEnergySource, WatchNotificationSource {
+    implements
+        WatchSensorSource,
+        WatchEnergySource,
+        WatchNotificationSource,
+        WatchStepsSource {
   WearSensorSource({
     MethodChannel? methods,
     EventChannel? heartRateEvents,
     EventChannel? locationEvents,
     EventChannel? energyEvents,
+    EventChannel? stepsEvents,
   }) : _methods = methods ?? const MethodChannel(methodsName),
        _heartRateEvents = heartRateEvents ?? const EventChannel(heartRateName),
        _locationEvents = locationEvents ?? const EventChannel(locationName),
-       _energyEvents = energyEvents ?? const EventChannel(energyName);
+       _energyEvents = energyEvents ?? const EventChannel(energyName),
+       _stepsEvents = stepsEvents ?? const EventChannel(stepsName);
 
   static const String methodsName = 'omnitrain/wear_sensors/methods';
   static const String heartRateName = 'omnitrain/wear_sensors/heart_rate';
@@ -46,10 +52,16 @@ class WearSensorSource
   /// streams the numbers here.
   static const String energyName = 'omnitrain/wear_sensors/energy';
 
+  /// Cumulative steps of the platform workout (plan 340, D-34004): the native
+  /// half streams the totals here. Steps ride on the physical-activity
+  /// permission the calories use, so no second prompt is asked.
+  static const String stepsName = 'omnitrain/wear_sensors/steps';
+
   final MethodChannel _methods;
   final EventChannel _heartRateEvents;
   final EventChannel _locationEvents;
   final EventChannel _energyEvents;
+  final EventChannel _stepsEvents;
 
   /// A refusal is remembered for the life of the process, like the calories one
   /// (plan 339, D-33901): the app asks at launch, and the workout and the
@@ -85,6 +97,14 @@ class WearSensorSource
 
   @override
   Stream<double> activeEnergy() => _numbers(_energyEvents);
+
+  /// The same permission as the calories (plan 340, D-34004): one prompt and one
+  /// remembered refusal.
+  @override
+  Future<WatchSensorPermission> stepsPermission() => activeEnergyPermission();
+
+  @override
+  Stream<double> steps() => _numbers(_stepsEvents);
 
   /// A refusal is remembered for the life of the process, like the calories one
   /// (plan 309): the question is asked once per run.

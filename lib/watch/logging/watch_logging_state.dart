@@ -1218,7 +1218,8 @@ class WatchLoggingState {
   }
 
   /// The heart rate the wrist measured over [event]'s own window (plan 311,
-  /// D-31105): for timed work and holds over the whole window, for a round
+  /// D-31105) and, for timed work, the steps it counted there (plan 340,
+  /// D-34004): for timed work and holds over the whole window, for a round
   /// leaving out the time its countdown was paused. A set has no window of its
   /// own, so it carries nothing; a window with no qualifying reading adds
   /// nothing.
@@ -1252,7 +1253,12 @@ class WatchLoggingState {
       end,
       excluding: pauses,
     );
-    return pair?.fields ?? const {};
+    // The step total rides a timed entry only: the wire accepts `steps` for no
+    // other kind (plan 340, D-34004; Apple `summary["steps"]`).
+    final steps = kind == WatchObservationKind.timed
+        ? WatchSensorSummaries.steps(_engine.sensorSamples, start, end)
+        : null;
+    return {...?pair?.fields, 'steps': ?steps};
   }
 
   /// The window timed work or a hold was logged over: the work clock's own
