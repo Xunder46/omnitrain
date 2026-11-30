@@ -83,6 +83,49 @@ abstract class HealthWorkoutRouteSink {
   Future<bool> attachRoute(HealthRouteDraft route);
 }
 
+/// One heart-rate reading of a session, at its absolute instant (plan 350,
+/// D-35001).
+class HealthHeartRatePoint {
+  final DateTime at;
+  final double bpm;
+
+  const HealthHeartRatePoint({required this.at, required this.bpm});
+}
+
+/// A heart-rate series to write for the workout that spans [start] to [end]:
+/// the points are oldest first and already inside that window. [sessionId]
+/// names the records so a repeated write updates them in place (plan 350,
+/// D-35001, D-35003).
+class HealthHeartRateDraft {
+  final String sessionId;
+  final DateTime start;
+  final DateTime end;
+  final List<HealthHeartRatePoint> points;
+
+  const HealthHeartRateDraft({
+    required this.sessionId,
+    required this.start,
+    required this.end,
+    required this.points,
+  });
+}
+
+/// A platform store that can hold heart-rate readings of a workout (Health
+/// Connect). A separate interface, in the pattern of [HealthWorkoutRouteSink],
+/// so a platform or a test fake that cannot write them does not have to say so:
+/// the sync service asks `is` first.
+abstract class HealthHeartRateSink {
+  /// Writes [draft]'s points as heart-rate records, in order. Answers false
+  /// when the platform refuses, a write fails (the rest are not tried), the
+  /// draft has fewer than 2 points, or the platform has none (iOS); never
+  /// throws.
+  Future<bool> writeHeartRate(HealthHeartRateDraft draft);
+
+  /// Removes this app's heart-rate records that start inside `[start, end]`.
+  /// True when the store accepted the request; never throws.
+  Future<bool> deleteHeartRate(DateTime start, DateTime end);
+}
+
 /// One body-weight reading read back from the platform store.
 class HealthWeightSample {
   /// Stable platform identifier (HealthKit / Health Connect UUID), used

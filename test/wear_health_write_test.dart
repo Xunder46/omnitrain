@@ -570,7 +570,14 @@ void main() {
           'DISTANCE_DELTA',
         ]);
         expect(args['permissions'], [1, 1, 1], reason: 'WRITE for each type');
-        expect(asks, hasLength(2), reason: 'the second is the route request');
+        expect(
+          asks,
+          hasLength(3),
+          reason: 'the second is the route request, the third the heart rate',
+        );
+        final third = Map<Object?, Object?>.from(asks[2].arguments as Map);
+        expect(third['types'], ['HEART_RATE']);
+        expect(third['permissions'], [1], reason: 'WRITE');
       },
     );
 

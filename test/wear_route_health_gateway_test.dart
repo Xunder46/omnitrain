@@ -370,7 +370,11 @@ void main() {
 
         expect(ok, isTrue);
         final asks = methodCalls('requestAuthorization');
-        expect(asks, hasLength(2));
+        expect(
+          asks,
+          hasLength(3),
+          reason: 'the third is the heart-rate request',
+        );
         final first = Map<Object?, Object?>.from(asks[0].arguments as Map);
         expect(first['types'], [
           'WORKOUT',
@@ -395,7 +399,11 @@ void main() {
       ).requestWritePermission();
 
       expect(ok, isTrue);
-      expect(methodCalls('requestAuthorization'), hasLength(2));
+      expect(
+        methodCalls('requestAuthorization'),
+        hasLength(3),
+        reason: 'the route request is followed by the heart-rate request',
+      );
     });
 
     test('a route request that throws never decides the toggle', () async {
@@ -412,7 +420,11 @@ void main() {
       ).requestWritePermission();
 
       expect(ok, isTrue);
-      expect(methodCalls('requestAuthorization'), hasLength(2));
+      expect(
+        methodCalls('requestAuthorization'),
+        hasLength(3),
+        reason: 'the route request is followed by the heart-rate request',
+      );
     });
 
     test('a denied first request asks nothing more', () async {

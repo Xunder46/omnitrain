@@ -63,6 +63,16 @@ class HealthSyncService {
   /// set before the route is attached again.
   final Set<String> _routeAttached = {};
 
+  /// The sessions whose heart-rate series this run wrote to the store (plan 350
+  /// D-35005), and the ones being written right now, so two triggers never write
+  /// one series at the same time.
+  final Set<String> _heartRateAttached = {};
+  final Set<String> _heartRateWriting = {};
+
+  /// Sessions deleted from the app while their series was being written: the
+  /// write finishes first, then removes what it wrote (plan 350 review).
+  final Set<String> _heartRateDeletedWhileWriting = {};
+
   /// Sessions written during this process. The persisted ledger covers
   /// restarts; this set also prevents a double fire within one run
   /// without a ledger round-trip.
@@ -131,6 +141,7 @@ class HealthSyncService {
       if (energyKcal != null) _energyWritten[session.id] = energyKcal;
       await _rememberWritten(session.id);
       await _attachRoute(session);
+      await _attachHeartRate(session);
     } catch (e) {
       debugPrint('Health workout write skipped: $e');
     }
@@ -269,6 +280,102 @@ class HealthSyncService {
       }
     } catch (e) {
       debugPrint('Health route attach skipped: $e');
+    }
+  }
+
+  /// The series a wrist run stored arrives after the workout was written (plan
+  /// 350 D-35006), like the route: when the ledger names the session as written
+  /// by this phone, the series is written to the store. A session this phone
+  /// did not write, one already written this run, or one being written now is
+  /// left alone. Best-effort: nothing throws.
+  Future<void> onHeartRateAttached(TrainingSession session) async {
+    final endedAtMs = session.endedAtMs;
+    if (endedAtMs == null) return;
+    if (!_isWriteEnabled()) return;
+    if (_heartRateAttached.contains(session.id)) return;
+    if (_heartRateWriting.contains(session.id)) return;
+    try {
+      if (!await _ledgerContains(session.id)) return;
+      await _attachHeartRate(session);
+    } catch (e) {
+      debugPrint('Health heart-rate write skipped: $e');
+    }
+  }
+
+  /// The session's stored series as a draft for the platform: each point at the
+  /// wrist's start plus its offset, kept only when it lies inside the phone
+  /// session's own window, and null when no series is stored or fewer than 2
+  /// points remain (plan 350 D-35005).
+  Future<HealthHeartRateDraft?> _heartRateDraftFor(
+    TrainingSession session,
+  ) async {
+    final endedAtMs = session.endedAtMs;
+    if (endedAtMs == null) return null;
+    final series = await _repository.getSessionHeartRate(session.id);
+    if (series == null) return null;
+    final points = <HealthHeartRatePoint>[];
+    for (var i = 0; i < series.points.length; i++) {
+      final atMs = series.absoluteMs(i);
+      if (atMs < session.startedAtMs || atMs > endedAtMs) continue;
+      points.add(
+        HealthHeartRatePoint(
+          at: DateTime.fromMillisecondsSinceEpoch(atMs),
+          bpm: series.points[i].bpm,
+        ),
+      );
+    }
+    if (points.length < 2) return null;
+    return HealthHeartRateDraft(
+      sessionId: session.id,
+      start: DateTime.fromMillisecondsSinceEpoch(session.startedAtMs),
+      end: DateTime.fromMillisecondsSinceEpoch(endedAtMs),
+      points: points,
+    );
+  }
+
+  /// Writes the session's heart-rate series when the platform can and the
+  /// session has one (plan 350 D-35005). Never throws. After a successful write
+  /// the stored copy is deleted: Health holds the line now, and a later rewrite
+  /// of the workout leaves the heart-rate records where they are.
+  Future<void> _attachHeartRate(TrainingSession session) async {
+    // Tested as an Object: the platform interfaces are unrelated.
+    final Object platform = _platform;
+    if (platform is! HealthHeartRateSink) return;
+    if (!_heartRateWriting.add(session.id)) return;
+    try {
+      final draft = await _heartRateDraftFor(session);
+      if (draft == null) return;
+      if (await platform.writeHeartRate(draft)) {
+        _heartRateAttached.add(session.id);
+        try {
+          await _repository.deleteSessionHeartRate(session.id);
+        } catch (e) {
+          debugPrint('Health heart-rate copy not deleted: $e');
+        }
+      }
+    } catch (e) {
+      debugPrint('Health heart-rate write skipped: $e');
+    } finally {
+      _heartRateWriting.remove(session.id);
+      if (_heartRateDeletedWhileWriting.remove(session.id)) {
+        await _deleteHeartRateOf(session);
+      }
+    }
+  }
+
+  /// Removes this app's heart-rate records of [session]'s span, best-effort.
+  Future<void> _deleteHeartRateOf(TrainingSession session) async {
+    final endedAtMs = session.endedAtMs;
+    if (endedAtMs == null) return;
+    final Object platform = _platform;
+    if (platform is! HealthHeartRateSink) return;
+    try {
+      await platform.deleteHeartRate(
+        DateTime.fromMillisecondsSinceEpoch(session.startedAtMs),
+        DateTime.fromMillisecondsSinceEpoch(endedAtMs),
+      );
+    } catch (e) {
+      debugPrint('Health heart-rate delete skipped: $e');
     }
   }
 
@@ -626,6 +733,17 @@ class HealthSyncService {
     } catch (e) {
       debugPrint('Health workout delete skipped: $e');
     }
+
+    // The heart-rate records of the span go with the workout (plan 350 D-35007):
+    // they are not workouts, so the delete above leaves them. Only this app's own
+    // records are removed.
+    _heartRateAttached.remove(session.id);
+    // A write still running for this session removes what it wrote when it
+    // ends, so no partial line outlives the session.
+    if (_heartRateWriting.contains(session.id)) {
+      _heartRateDeletedWhileWriting.add(session.id);
+    }
+    await _deleteHeartRateOf(session);
   }
 
   /// Imports body weight from the platform store and returns the rows it

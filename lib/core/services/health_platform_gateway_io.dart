@@ -178,7 +178,8 @@ class HealthPluginPlatformService
     implements
         HealthPlatformService,
         HealthActiveEnergySource,
-        HealthWorkoutRouteSink {
+        HealthWorkoutRouteSink,
+        HealthHeartRateSink {
   HealthPluginPlatformService({
     bool? isIOS,
     MethodChannel? effortChannel,
@@ -211,7 +212,12 @@ class HealthPluginPlatformService
     ], write: true);
     // The route of a Wear run (plan 329 D-32902): a second, Android-only request
     // after the workout write was granted. Its answer never decides the toggle.
-    if (granted && !_isIOS) await _requestRoutePermission();
+    if (granted && !_isIOS) {
+      await _requestRoutePermission();
+      // The heart-rate line of a Wear run (plan 350 D-35002): a third,
+      // Android-only request. Its answer never decides the toggle.
+      await _requestHeartRatePermission();
+    }
     return granted;
   }
 
@@ -226,6 +232,20 @@ class HealthPluginPlatformService
       );
     } catch (e) {
       debugPrint('Health route permission request failed: $e');
+    }
+  }
+
+  /// Asks Health Connect for permission to write heart rate (plan 350 D-35002).
+  /// Best-effort: a denial or an error only means the workout has no heart-rate
+  /// line.
+  Future<void> _requestHeartRatePermission() async {
+    try {
+      await _health.requestAuthorization(
+        [HealthDataType.HEART_RATE],
+        permissions: [HealthDataAccess.WRITE],
+      );
+    } catch (e) {
+      debugPrint('Health heart-rate permission request failed: $e');
     }
   }
 
@@ -392,6 +412,52 @@ class HealthPluginPlatformService
           await _health.discardWorkoutRoute(id);
         } catch (_) {}
       }
+      return false;
+    }
+  }
+
+  /// Writes the series, one record per reading (plan 350 D-35003): the plugin
+  /// makes a record with one sample per call, so the calls are sequential and
+  /// the first failure stops the rest. Each record spans one second from its
+  /// reading (Health Connect wants an interval record's start before its end)
+  /// and carries a deterministic client id, so writing the same series again
+  /// updates the records in place instead of duplicating them. Android only;
+  /// never throws.
+  @override
+  Future<bool> writeHeartRate(HealthHeartRateDraft draft) async {
+    if (_isIOS || draft.points.length < 2) return false;
+    try {
+      for (var i = 0; i < draft.points.length; i++) {
+        final point = draft.points[i];
+        final ok = await _health.writeHealthData(
+          value: point.bpm.round().toDouble(),
+          unit: HealthDataUnit.BEATS_PER_MINUTE,
+          type: HealthDataType.HEART_RATE,
+          startTime: point.at,
+          endTime: point.at.add(const Duration(seconds: 1)),
+          clientRecordId: 'omnitrain-hr-${draft.sessionId}-$i',
+          clientRecordVersion: 1,
+        );
+        if (!ok) return false;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Health heart-rate write skipped: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteHeartRate(DateTime start, DateTime end) async {
+    if (_isIOS) return false;
+    try {
+      return await _health.delete(
+        type: HealthDataType.HEART_RATE,
+        startTime: start,
+        endTime: end,
+      );
+    } catch (e) {
+      debugPrint('Health heart-rate delete skipped: $e');
       return false;
     }
   }

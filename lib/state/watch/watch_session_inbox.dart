@@ -514,6 +514,20 @@ class WatchSessionInbox implements WatchSessionRatings, WatchLateEntryRecovery {
     }
   }
 
+  /// Gives the health sync the session whose heart-rate series a pass just
+  /// stored, so the series is written to the workout already written (plan 350
+  /// D-35006). The service decides whether anything is written.
+  Future<void> _sendHeartRateToHealth(String sessionId) async {
+    final healthSync = _healthSync;
+    if (healthSync == null) return;
+    try {
+      final session = await _repository.getSession(sessionId);
+      if (session != null) await healthSync.onHeartRateAttached(session);
+    } catch (_) {
+      // The series is stored; the workout only lacks its beats.
+    }
+  }
+
   /// Rewrites the Health workout of a session a pass moved the end of
   /// (plan 146c D-14634) — the service itself decides whether the phone wrote
   /// it (D-14636). A failed read only means no rewrite.
@@ -565,6 +579,11 @@ class WatchSessionInbox implements WatchSessionRatings, WatchLateEntryRecovery {
       }
       if (pass.routeAttached) {
         await _sendRouteToHealth(sessionId);
+      }
+      if (pass.heartRateAttached) {
+        // Up to 360 sequential plugin calls: never held against the pass (plan
+        // 350 D-35006).
+        unawaited(_sendHeartRateToHealth(sessionId));
       }
       final endMovedFromMs = pass.endMovedFromMs;
       if (endMovedFromMs != null) {

@@ -258,8 +258,12 @@ void main() {
       expect(await gateway.requestWritePermission(), isTrue);
       expect(
         calls,
-        ['plugin.requestAuthorization', 'plugin.requestAuthorization'],
-        reason: 'the second is the route request (plan 329)',
+        [
+          'plugin.requestAuthorization',
+          'plugin.requestAuthorization',
+          'plugin.requestAuthorization',
+        ],
+        reason: 'the second is the route request, the third the heart rate',
       );
     });
 
