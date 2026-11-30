@@ -259,7 +259,7 @@ HomeScreen
 
 ### MyRoutinesScreen (`lib/features/routine/my_routines_screen.dart`)
 
-- **Empty state**: the shared `OmniEmptyState` (title `No Routines Yet`, hint `Create your first routine to get started`). Verified by `test/screen_widget_test.dart` (group `MyRoutinesScreen`: `empty list renders the shared OmniEmptyState (S-2802)`).
+- **Empty state**: the shared `OmniEmptyState` (title `No Routines Yet`, hint `Create your first routine to get started`). Verified by `test/routine_screens_widget_test.dart` (group `MyRoutinesScreen`: `empty list renders the shared OmniEmptyState (S-2802)`).
 - **List state**: `ListView.builder` with `Card` widgets per routine
   - Each card shows: exercise icon, routine name, creation date (relative: "today", "3 days ago")
   - Built-in demo routines carry a subtle "Demo" badge (via `DemoRoutineBadge`) sourced from `OmniTheme` typography + `colorScheme.primary` tokens. The badge is purely informational; demo rows are still editable, startable, and deletable like user rows.
@@ -334,7 +334,7 @@ Which rows the body shows depends on effort kind:
   weight label reads `LBS`. Verified by `test/routine_detail_screen_test.dart`
   (group `S-4504 resistance rows (A3)` · `the reps and weight rows read and
   write the shown set`; group `S-4505 user unit (A3)` · `a lbs lifter steps
-  5 lb and the kg target follows`) and `test/screen_widget_test.dart` (group
+  5 lb and the kg target follows`) and `test/routine_screens_widget_test.dart` (group
   `RoutineSetupScreen` · `uses preferred lbs label for routine load editors`).
 - **`timed` (cardio interval)**: one boxed weight row writing the
   `extraWeight` target — no reps row and no duration target (plan 39 D-5
@@ -342,7 +342,7 @@ Which rows the body shows depends on effort kind:
   `extraWeight` targets of old routines come back and are editable. Verified
   by `test/routine_detail_screen_test.dart` (group `S-4507 interval (A5,
   restored by plan 39 D-5)` · `the interval row reads the stored target and
-  steps it`) and `test/screen_widget_test.dart` (group `RoutineSetupScreen`
+  steps it`) and `test/routine_screens_widget_test.dart` (group `RoutineSetupScreen`
   · `timed effort detail shows the weight row and leaves the stored
   extra-weight target untouched (plan 39, D-5)`, `timed effort with no
   extra-weight target still shows its weight row`,
@@ -350,7 +350,7 @@ Which rows the body shows depends on effort kind:
 - **`drill` (isometric hold)**: one boxed weight row writing the
   `extraWeight` target — no reps row and no hold-time target. Verified by
   `test/routine_detail_screen_test.dart` (group `S-4506 hold rows (A4)` ·
-  `a hold has a weight row and no reps row`) and `test/screen_widget_test.dart`
+  `a hold has a weight row and no reps row`) and `test/routine_screens_widget_test.dart`
   (group `RoutineSetupScreen` · `drill effort detail view shows no hold-time
   editor`).
 - **`round` / `period`**: one boxed `ROUND LENGTH` `ValueStepperRow` in its
@@ -361,7 +361,7 @@ Which rows the body shows depends on effort kind:
   `test/routine_detail_screen_test.dart` (group `S-4508 round length (A6)` ·
   `the round row reads 03:00 and writes duration plus one round`; group
   `S-4509 round floor and the duration dialog (A6)` · `15 s is the floor and
-  the number opens the h/m/s dialog`), `test/screen_widget_test.dart` (group
+  the number opens the h/m/s dialog`), `test/routine_screens_widget_test.dart` (group
   `RoutineSetupScreen` · `round effort detail view still renders
   round-duration editor`) and `test/sports_emphasis_redesign_test.dart`
   (group `Sports effort emphasis redesign` · `S-005 theme parity across
@@ -380,7 +380,7 @@ otherwise it is disabled — never a dialog. The buttons carry the keys
 `a new set takes the focus and is the only focused segment`,
 `at the cap the add button is disabled with its tooltip`; `S-4511 remove set
 (A7)` · `only the focused last set can be removed`, `a one-set effort cannot
-lose its set`) and `test/screen_widget_test.dart` (group
+lose its set`) and `test/routine_screens_widget_test.dart` (group
 `RoutineSetupScreen` · `sets can be added in detail view`,
 `tapping exercise card opens detail view`).
 

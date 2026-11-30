@@ -56,7 +56,7 @@ Per-screen opt-outs are not supported. The cap is a single global
 behavior; the design system is intentionally phone-shaped.
 
 The activation threshold and the cap are pinned by
-`test/screen_widget_test.dart` (group 'Large-screen content column':
+`test/large_screen_content_column_test.dart` (group 'Large-screen content column':
 'S-001: phone-class surface — column is inert, content fills the
 width', 'S-006: threshold is exactly kColumnMinActivationWidth'); the
 route wrapping that delivers every screen here is pinned by

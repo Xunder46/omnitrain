@@ -138,7 +138,7 @@ OmniCardHeader is on the background, above its block's first content`).
 Nothing else is rendered. The screen holds no chart section, no segmented
 control and no block beyond those five: `test/stats_legacy_removal_test.dart`
 fails if a removed section's identifier returns to the file (`S-1209`) or if a
-chart widget does (`S-1210`), and `test/screen_widget_test.dart` fails if the
+chart widget does (`S-1210`), and `test/stats_screens_widget_test.dart` fails if the
 Calories / Macros toggle returns. Recent PRs are not among them either: they live
 in [Records & Trends](records_and_trends.md), verified by
 `test/records_and_trends_screen_test.dart` (`S-913`).

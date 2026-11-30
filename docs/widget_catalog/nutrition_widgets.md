@@ -389,7 +389,7 @@ _CatalogRowState`, `S-12717: a user-created (non-bundled) in-list food
 has no Reset button`; `test/edit_default_food_test.dart`, group
 `Edit a default food (plan 133)`: `S-13310 the pencil shows on a
 not-in-list default row and opens the editor on it`) and by
-`test/screen_widget_test.dart` (`Library row
+`test/food_library_edit_widget_test.dart` (`Library row
 tap adds the food; its pencil opens EditFoodScreen (S-001)`).
 
 ---

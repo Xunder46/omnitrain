@@ -44,7 +44,7 @@ The **session effort rating** is how hard the whole session was: 1 is the easies
 
 Verified by:
 
-- `test/screen_widget_test.dart` (group `SessionSummaryScreen`): `feeling modal is non-dismissible and blocks summary controls`, `selecting tile 3 dismisses the feeling modal and persists`, `does not show feeling modal when session feeling already exists`.
+- `test/session_summary_screen_widget_test.dart` (group `SessionSummaryScreen`): `feeling modal is non-dismissible and blocks summary controls`, `selecting tile 3 dismisses the feeling modal and persists`, `does not show feeling modal when session feeling already exists`.
 - `test/interaction_flow_test.dart`: `does not show feeling survey sheet when disabled in settings`.
 - `test/session_summary_effort_row_test.dart`: the prompt's copy and refresh (`Task 1a`); add, change, pre-selection and the selected tile's text color (`S-3`, `Fresh session — Change replaces …`, `Change sheet pre-selects …`); closing without a choice by tap and by swipe (`S-5.5`, `Change sheet swiped down …`); calendar-opened summaries — no prompt, add/change, day-list refresh (`S-4/S-5`, `S-5: day list → …`); value color and marker (`EFFORT value is drawn …`); pre-redefinition answers (`S-6`); the sheet's date subtitle (`Sheet subtitle …`); rolling sessions (`Task 3`).
 - `test/rating_first_answer_state_test.dart`: the wrist's settled answer reported once and adopted by the live session (`S-4301`), the phone's stored rating kept with no callback (`S-4302`), the late automatic answer writes nothing while the default still writes (`S-4304`).
@@ -126,7 +126,7 @@ its logged work like any other (S-24515).
   Verified by `test/summary_exercise_list_screen_test.dart` (`S-24514 the
   month grid, the rest-day line and Open Calendar are gone`) and by the
   `Open Calendar` absence checks in `test/header_standardization_test.dart`
-  (`S-007`), `test/screen_widget_test.dart` and
+  (`S-007`), `test/session_summary_screen_widget_test.dart` and
   `test/session_finish_timers_test.dart`.
 
 ### Heart rate

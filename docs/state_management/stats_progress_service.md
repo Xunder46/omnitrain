@@ -20,7 +20,7 @@ a caller that needs fresh data after a write constructs a new instance.
 duration. A rolling session counts as a completed session but contributes no
 time, and the streak is deliberately not computed here because
 `CalendarState.streakDays` owns that rule. Verified by
-`test/screen_widget_test.dart`.
+`test/stats_screens_widget_test.dart`.
 
 `computeExerciseMetrics({fromMs, toMs})` returns one summary per exercise
 trained inside the range that holds a readable value on at least one day (an exercise added and never done has none and is left out, plan 221), carrying the section it sits in and the value that

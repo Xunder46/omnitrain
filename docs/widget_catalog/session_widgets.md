@@ -746,7 +746,7 @@ exercises by relevance.
   button (`exercise_picker_new_button`) that pushes `ExerciseEditorScreen` with
   the session modality prefilled via `contextModality`; on return the created
   exercise's name is placed in the search field and the list re-searches
-  (verified by `test/screen_widget_test.dart`, group `ExercisePickerScreen` ·
+  (verified by `test/exercise_screens_widget_test.dart`, group `ExercisePickerScreen` ·
   `S-4108: empty results offer New Exercise; a populated list does not`,
   `S-4109: the button opens the editor with the session modality`,
   `S-4110: a saved exercise lands in the picker search field and list`). With

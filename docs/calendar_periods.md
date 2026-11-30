@@ -61,7 +61,7 @@ OmniCardHeaders`, `no header renders when the day is empty`).
 An empty day is the shared empty state (`OmniEmptyState`): a past day shows
 `No sessions on this day.`; a today or future day shows `No sessions planned
 yet.` with hint `Add one with the button below.` Verified by
-`test/screen_widget_test.dart` (group `DaySessionListScreen`: `empty day
+`test/calendar_screens_widget_test.dart` (group `DaySessionListScreen`: `empty day
 renders the shared OmniEmptyState (S-2802)`).
 
 In the planned-session form, `Add Session` stays off in Routine mode until a routine is chosen, so a plan
@@ -79,7 +79,7 @@ linked via `linkedSessionId`. A routine workout started anywhere else (the Routi
 theme's one-color intensity ramp (`feelingColor(rating, themeColors)`), so a week reads as an
 intensity map; the ramp means "more", never good/bad. Unrated sessions keep the standard border.
 Ratings recorded before the effort rating replaced the feeling survey are shown the same way (see
-[Session Summary](session_summary.md)). Verified by `test/screen_widget_test.dart` (`effort tint:
+[Session Summary](session_summary.md)). Verified by `test/calendar_screens_widget_test.dart` (`effort tint:
 ratings 1, 3 and 5 on one day draw ramp steps 1, 3 and 5, each visibly different`, `completed
 session cards show time, duration, and feeling border`, `completed session cards without a feeling
 keep the standard border`); a rating changed on a calendar-opened summary re-tints the row on
@@ -253,13 +253,13 @@ is not this year), never `16/11/2025` (plan 260, `test/period_polish_test.dart`)
 
 An empty periods list is the shared empty state (`OmniEmptyState`, title
 `No training periods yet.`, hint `Add one with the button below.`). Verified
-by `test/screen_widget_test.dart` (group `PeriodListScreen`: `empty list
+by `test/period_screens_widget_test.dart` (group `PeriodListScreen`: `empty list
 renders the shared OmniEmptyState (S-2802)`).
 
 Create Period — in new and edit mode alike — warns about unsaved changes:
 leaving the form with edits open a two-button dialog (keep editing / discard),
 so typed values cannot be lost silently. Verified by
-`test/screen_widget_test.dart` (group `CreatePeriodScreen unsaved changes
+`test/period_screens_widget_test.dart` (group `CreatePeriodScreen unsaved changes
 guard (S-2901)`: `typed name + system back shows the Unsaved changes dialog`,
 `Discard pops and persists nothing`, `edit mode: an untouched stored period pops with no dialog`,
 `edit mode: Discard leaves the stored period unchanged`).

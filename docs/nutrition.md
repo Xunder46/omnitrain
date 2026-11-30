@@ -238,7 +238,7 @@ S-12710..S-12717)`: `S-12710: row tap adds a not-in-list food to the library`,
 and unlogs today`, `S-12712: the in-list row carries the primary outline; the
 not-in-list row has none`, `S-12714: the pencil does not toggle the row`,
 `S-12715: the row macro line reads the copy after an edit`), by
-`test/screen_widget_test.dart` (`Library row tap adds the food; its pencil
+`test/food_library_edit_widget_test.dart` (`Library row tap adds the food; its pencil
 opens EditFoodScreen (S-001)`), and by `test/nutrition_test.dart` (group
 `ManageFoodLibrary – add/remove toggle`: `tapping Remove asks first, and Cancel
 keeps the food in the library (S-2903)`; the Library add/remove groups also
@@ -800,7 +800,7 @@ contract, not a live persistence path.
 | Foods I Eat ordering is shared with the watch quick-log | `test/watch_nutrition_quick_log_test.dart` |
 | Catalog rows load identically on every platform | `test/food_catalog_load_test.dart`, `test/bundled_food_asset_contract_test.dart` |
 | A library copy shows the shipped photograph | `test/food_photo_service_test.dart`, `test/bundled_food_photographs_test.dart` |
-| A Library row tap toggles the food in the library (add, or remove after asking) | `test/library_row_toggle_test.dart`, `test/screen_widget_test.dart` |
+| A Library row tap toggles the food in the library (add, or remove after asking) | `test/library_row_toggle_test.dart`, `test/food_library_edit_widget_test.dart` |
 | A default food's edit saves as a new food of the user's own (`Save as your own food?`); the bundled row stays untouched | `test/edit_default_food_test.dart`, `test/food_library_own_copy_test.dart`, `test/library_row_toggle_test.dart` |
 | Trend days are summed and rounded once per day, gaps skipped | `test/stats_progress_test.dart` |
 | The target line steps at each saved target change | `test/stats_progress_test.dart`, `test/nutrition_trend_screen_test.dart` |

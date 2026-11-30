@@ -672,7 +672,8 @@ call to act, not a message.
 Verified by `test/ui_standards_contract_test.dart` (group `S-2804 one
 empty-state composition` · "only one empty-state class is declared in lib/"),
 `test/omni_empty_state_test.dart` (group `S-2801 OmniEmptyState`), the
-per-screen empty cases in `test/screen_widget_test.dart` and
+per-screen empty cases in `test/period_screens_widget_test.dart`,
+`test/routine_screens_widget_test.dart`, `test/calendar_screens_widget_test.dart` and
 `test/pr8_exercise_library_test.dart` ("empty … renders the shared
 OmniEmptyState (S-2802)"), and `test/nutrition_trend_screen_test.dart` (group
 `no food logged` · "shows the empty state, never an all-zero chart").
@@ -685,7 +686,7 @@ live session, where nothing is unsaved by design; the food editors are not an
 exception — New Food, Edit Food and the legacy library edit shim all carry the
 guard.
 
-Verified by `test/screen_widget_test.dart` (group `CreatePeriodScreen unsaved
+Verified by `test/period_screens_widget_test.dart` (group `CreatePeriodScreen unsaved
 changes guard (S-2901)`) and `test/nutrition_test.dart` (groups
 `NutritionTargetScreen — unsaved changes guard (S-2902)`, `AddFoodScreen — New
 Food form unsaved guard (S-2902)`, `AddFoodScreen — legacy edit shim unsaved
