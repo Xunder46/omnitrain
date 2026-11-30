@@ -176,6 +176,11 @@ class MockWorkoutRepository implements WorkoutRepository {
   // Deleted together with its session. Mirrors the Hive `session_routes` box.
   final Map<String, SessionRoute> _sessionRoutes = {};
 
+  // A session's stored heart-rate series (D-34901): sessionId ->
+  // SessionHeartRate. Deleted together with its session. Mirrors the Hive
+  // `session_heart_rates` box.
+  final Map<String, SessionHeartRate> _sessionHeartRates = {};
+
   bool _initialized = false;
 
   /// Initializes the repository with seed data from mock/seed_data.dart
@@ -616,6 +621,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     _sensorSummaries.removeWhere((_, summary) => summary.sessionId == id);
     _sessionEnergy.remove(id);
     _sessionRoutes.remove(id);
+    _sessionHeartRates.remove(id);
     _sessions.remove(id);
   }
 
@@ -1837,6 +1843,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     _sensorSummaries.clear();
     _sessionEnergy.clear();
     _sessionRoutes.clear();
+    _sessionHeartRates.clear();
     _initialized = false;
   }
 
@@ -2640,6 +2647,23 @@ class MockWorkoutRepository implements WorkoutRepository {
     _sessionRoutes.remove(sessionId);
   }
 
+  @override
+  Future<bool> putSessionHeartRate(SessionHeartRate series) async {
+    final existing = _sessionHeartRates[series.sessionId];
+    if (existing != null && existing.hasSameSeries(series)) return false;
+    _sessionHeartRates[series.sessionId] = series;
+    return true;
+  }
+
+  @override
+  Future<SessionHeartRate?> getSessionHeartRate(String sessionId) async =>
+      _sessionHeartRates[sessionId];
+
+  @override
+  Future<void> deleteSessionHeartRate(String sessionId) async {
+    _sessionHeartRates.remove(sessionId);
+  }
+
   // ===== BACKUP =====
   //
   // The Mock holds the same rows HiveWorkoutRepository stores, so a snapshot
@@ -2690,6 +2714,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     'sensor_summaries',
     'session_energy',
     'session_routes',
+    'session_heart_rates',
   ];
 
   static const List<String> _backupListBoxes = [
@@ -2770,9 +2795,12 @@ class MockWorkoutRepository implements WorkoutRepository {
 
     // A restore replaces the sessions, so a snapshot without routes empties
     // the box: the routes of the sessions it replaced go with them (plan 328,
-    // D-32802).
+    // D-32802). The heart-rate series go the same way (plan 349, D-34902).
     if (!snapshot.collections.containsKey('session_routes')) {
       _sessionRoutes.clear();
+    }
+    if (!snapshot.collections.containsKey('session_heart_rates')) {
+      _sessionHeartRates.clear();
     }
 
     _importMeta(snapshot.meta);
@@ -2995,6 +3023,12 @@ class MockWorkoutRepository implements WorkoutRepository {
       _sessionRoutes,
       (r) => r.toMap(),
       SessionRoute.fromMap,
+    ),
+    _modelStore(
+      'session_heart_rates',
+      _sessionHeartRates,
+      (s) => s.toMap(),
+      SessionHeartRate.fromMap,
     ),
   ];
 

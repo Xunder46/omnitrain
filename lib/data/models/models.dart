@@ -2988,6 +2988,138 @@ class SessionRoute {
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Session heart rate — the heart-rate series a wrist run recorded (plan 349, D-34901)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One reading of a [SessionHeartRate]: milliseconds from the series' start,
+/// and the beats per minute.
+class SessionHeartRatePoint {
+  const SessionHeartRatePoint({required this.tMs, required this.bpm});
+
+  final int tMs;
+  final double bpm;
+}
+
+/// The heart-rate series a Wear wrist recorded for one completed session
+/// (plan 348 sends it on the `session_end` entry), kept so the Health write
+/// can attach it each time the workout is written.
+///
+/// One row per session, keyed by [sessionId], in its own `session_heart_rates`
+/// Hive box and mirrored by the SQL table `app_session_heart_rate` in
+/// `scripts/sqlite_schema.sql`. The point times are offsets from [startedAtMs],
+/// the WRIST's start instant, which may differ a little from the phone
+/// session's own start.
+///
+/// Invariants, enforced at construction (a violation throws [ArgumentError]):
+///   - [sessionId] is not empty; [startedAtMs] and [updatedAtMs] are not
+///     negative.
+///   - There are [minPoints] to [maxPoints] points.
+///   - Each `tMs` is at least 0 and not smaller than the one before; equal
+///     times are allowed.
+///   - Each `bpm` is finite and from 1 to 300 inclusive.
+class SessionHeartRate {
+  static const int minPoints = 2;
+  static const int maxPoints = 360;
+
+  /// The [TrainingSession] the row belongs to; it is also the storage key.
+  final String sessionId;
+
+  /// The instant the point offsets count from, in epoch milliseconds.
+  final int startedAtMs;
+
+  /// The series' readings, oldest first. Unmodifiable.
+  final List<SessionHeartRatePoint> points;
+
+  final int updatedAtMs;
+
+  SessionHeartRate({
+    required this.sessionId,
+    required this.startedAtMs,
+    required List<SessionHeartRatePoint> points,
+    required this.updatedAtMs,
+  }) : points = List<SessionHeartRatePoint>.unmodifiable(points) {
+    _checkInvariants();
+  }
+
+  void _checkInvariants() {
+    if (sessionId.isEmpty) {
+      throw ArgumentError('D-34901: a session heart rate names its session');
+    }
+    if (startedAtMs < 0 || updatedAtMs < 0) {
+      throw ArgumentError(
+        'D-34901: a session heart rate\'s instants are not negative',
+      );
+    }
+    if (points.length < minPoints || points.length > maxPoints) {
+      throw ArgumentError.value(
+        points.length,
+        'points',
+        'D-34901: a session heart rate has $minPoints to $maxPoints points',
+      );
+    }
+    int? previous;
+    for (final point in points) {
+      if (point.tMs < 0 || (previous != null && point.tMs < previous)) {
+        throw ArgumentError.value(
+          point.tMs,
+          'points',
+          'D-34901: point times start at 0 or later and never decrease',
+        );
+      }
+      previous = point.tMs;
+      if (!point.bpm.isFinite || point.bpm < 1 || point.bpm > 300) {
+        throw ArgumentError.value(
+          point.bpm,
+          'points',
+          'D-34901: beats per minute are finite and in 1..300',
+        );
+      }
+    }
+  }
+
+  /// The epoch instant of point [index], on the wrist's clock.
+  int absoluteMs(int index) => startedAtMs + points[index].tMs;
+
+  /// Whether [other] is the same series: the same session, start and points,
+  /// whatever its [updatedAtMs].
+  bool hasSameSeries(SessionHeartRate other) {
+    if (sessionId != other.sessionId ||
+        startedAtMs != other.startedAtMs ||
+        points.length != other.points.length) {
+      return false;
+    }
+    for (var i = 0; i < points.length; i++) {
+      final a = points[i];
+      final b = other.points[i];
+      if (a.tMs != b.tMs || a.bpm != b.bpm) return false;
+    }
+    return true;
+  }
+
+  factory SessionHeartRate.fromMap(Map<String, dynamic> m) => SessionHeartRate(
+    sessionId: m['session_id'] as String,
+    startedAtMs: m['started_at_ms'] as int,
+    points: [
+      for (final raw in m['points'] as List)
+        SessionHeartRatePoint(
+          tMs: ((raw as List)[0] as num).toInt(),
+          bpm: (raw[1] as num).toDouble(),
+        ),
+    ],
+    updatedAtMs: m['updated_at_ms'] as int,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'session_id': sessionId,
+    'started_at_ms': startedAtMs,
+    'points': [
+      for (final point in points) [point.tMs, point.bpm],
+    ],
+    'updated_at_ms': updatedAtMs,
+  };
+}
+
 /// One thing the phone learned about a wrist session before it became
 /// history: a wrist event, or one of the phone's own annotations on that
 /// session.

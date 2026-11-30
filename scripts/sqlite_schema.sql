@@ -1733,6 +1733,51 @@ CREATE TABLE IF NOT EXISTS app_session_route (
 );
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- SESSION HEART RATE — THE HEART-RATE SERIES A WRIST RUN RECORDED (November 2026)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Plan 349, D-34901..D-34904 in
+-- `docs/plans/2026-11-29-349-wear-heart-rate-series-store-plan/`.
+-- Model: `SessionHeartRate` in `lib/data/models/models.dart`.
+-- Hive box: `session_heart_rates` (key = session_id). The table is new and
+-- starts empty on every install, so it needs no data migration.
+--
+-- app_session_heart_rate: one row per session whose Wear wrist sent a
+-- heart-rate series. `points` is a JSON array of [tMs, bpm] (2 to 360 entries,
+-- tMs an integer of at least 0 and non-decreasing, bpm finite from 1 to 300);
+-- the point times are offsets from started_at_ms, the WRIST's start instant.
+-- Only the checks the database can see are CHECK constraints; the rest are
+-- `SessionHeartRate`'s invariants.
+--
+-- Cascades: session_id carries ON DELETE CASCADE, so deleting the session
+-- removes its row.
+--
+-- Repository → SQL contract (WorkoutRepository method: equivalent SQL):
+--   putSessionHeartRate(series):  -- upsert; stored = the row differs or is new
+--     INSERT INTO app_session_heart_rate (...) VALUES (...)
+--       ON CONFLICT(session_id) DO UPDATE SET
+--         started_at_ms = excluded.started_at_ms,
+--         points = excluded.points,
+--         updated_at_ms = excluded.updated_at_ms
+--       WHERE app_session_heart_rate.started_at_ms <> excluded.started_at_ms
+--          OR app_session_heart_rate.points <> excluded.points;
+--   getSessionHeartRate(sessionId):
+--     SELECT * FROM app_session_heart_rate WHERE session_id = ?;
+--   deleteSessionHeartRate(sessionId):
+--     DELETE FROM app_session_heart_rate WHERE session_id = ?;
+--   deleteSession(id):
+--     DELETE FROM app_session_heart_rate WHERE session_id = ?;  (the FK cascades)
+CREATE TABLE IF NOT EXISTS app_session_heart_rate (
+  session_id    TEXT    NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  points        TEXT    NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (started_at_ms >= 0),
+  CHECK (updated_at_ms >= 0),
+  CHECK (json_valid(points) AND json_array_length(points) BETWEEN 2 AND 360),
+  FOREIGN KEY(session_id) REFERENCES app_training_session(id) ON DELETE CASCADE
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- CATALOG VERSION + SEED-ENTRY TOMBSTONES (July 2026)
 -- ─────────────────────────────────────────────────────────────────────────────
 -- The bundled app-authored catalog (sport categories, disciplines, units,

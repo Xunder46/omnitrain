@@ -56,13 +56,16 @@ String canon(BackupSnapshot snapshot) => canonOf(<String, Object?>{
 
 /// [collections] without the collections an import is allowed to change even
 /// when the snapshot omits them: `sessions`, which the S-27803 smaller snapshot
-/// replaces, and `session_routes`, which a snapshot without that collection
-/// empties (plan 328, D-32802).
+/// replaces, `session_routes`, which a snapshot without that collection
+/// empties (plan 328, D-32802), and `session_heart_rates`, which a snapshot
+/// without that collection empties (plan 349, D-34902).
 Map<String, Map<String, Object?>> otherCollections(
   Map<String, Map<String, Object?>> collections,
 ) => <String, Map<String, Object?>>{
   for (final entry in collections.entries)
-    if (entry.key != 'sessions' && entry.key != 'session_routes')
+    if (entry.key != 'sessions' &&
+        entry.key != 'session_routes' &&
+        entry.key != 'session_heart_rates')
       entry.key: entry.value,
 };
 

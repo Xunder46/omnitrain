@@ -45,6 +45,7 @@ class WatchSessionImport {
     this.appliedRating,
     this.sensorSummaryAttached = false,
     this.routeAttached = false,
+    this.heartRateAttached = false,
     this.endMovedFromMs,
   });
 
@@ -73,6 +74,12 @@ class WatchSessionImport {
   /// D-32806). Deliberately not part of [sensorSummaryAttached]: a route alone
   /// must not trigger the energy hook. Plan 326c hangs the Health rewrite on it.
   final bool routeAttached;
+
+  /// Whether this pass stored the heart-rate series the wrist's end carried
+  /// (plan 349, D-34906). Deliberately not part of [sensorSummaryAttached]: a
+  /// series alone must not trigger the energy hook. Plan 333c hangs the Health
+  /// write on it.
+  final bool heartRateAttached;
 
   /// The end this pass moved out to a later instant (D-14604), or null when
   /// the end stayed where it was. The caller rewrites whatever hangs on the
@@ -262,6 +269,7 @@ class WatchSessionImporter {
       appliedRating: pass.ratingWritten,
       sensorSummaryAttached: pass.summaryWritten,
       routeAttached: pass.routeWritten,
+      heartRateAttached: pass.heartRateWritten,
       endMovedFromMs: pass.endMovedFromMs,
     );
   }
@@ -295,6 +303,7 @@ class WatchSessionImporter {
       historyChanged: pass.changed,
       sensorSummaryAttached: pass.summaryWritten,
       routeAttached: pass.routeWritten,
+      heartRateAttached: pass.heartRateWritten,
     );
   }
 
@@ -473,6 +482,7 @@ class WatchSessionImporter {
       appliedRating: pass.ratingWritten,
       sensorSummaryAttached: pass.summaryWritten,
       routeAttached: pass.routeWritten,
+      heartRateAttached: pass.heartRateWritten,
     );
   }
 
@@ -575,6 +585,9 @@ class _Pass {
 
   /// Whether this pass stored the end's route (plan 328, D-32806).
   bool routeWritten = false;
+
+  /// Whether this pass stored the end's heart-rate series (plan 349, D-34906).
+  bool heartRateWritten = false;
 
   /// The end this pass moved out to a later instant, when it moved one
   /// (D-14604); the caller reads it to rewrite the window's other reader.
@@ -1997,10 +2010,11 @@ class _Pass {
     );
     if (writes > before) summaryWritten = true;
     await _attachMeasuredEnergy();
-    // Only an end that carries a route awaits anything here: an extra await on
-    // every end shifts the order of frames the replay corpus pins
-    // (`watch/sync_protocol/fixtures/replay/trace-f4.json`).
+    // Only an end that carries a route or a series awaits anything here: an
+    // extra await on every end shifts the order of frames the replay corpus
+    // pins (`watch/sync_protocol/fixtures/replay/trace-f4.json`).
     if (end.route != null) await _attachRoute();
+    if (end.heartRate != null) await _attachHeartRate();
   }
 
   /// The wrist's measured active energy replaces any estimate and is never
@@ -2055,6 +2069,28 @@ class _Pass {
       return;
     }
     if (await _repository.putSessionRoute(route)) routeWritten = true;
+  }
+
+  /// The heart-rate series the wrist's completed end carried, stored with the
+  /// session (plan 349, D-34905). Nothing is stored for an end that is not
+  /// completed or carries no valid series; a re-delivered end changes nothing.
+  Future<void> _attachHeartRate() async {
+    final end = this.end!;
+    final points = end.heartRate;
+    if (end.status != WatchSessionImporter._completed) return;
+    if (points == null) return;
+    final SessionHeartRate series;
+    try {
+      series = SessionHeartRate(
+        sessionId: sessionId,
+        startedAtMs: end.startedAtMs,
+        points: points,
+        updatedAtMs: end.loggedAtMs,
+      );
+    } on ArgumentError {
+      return;
+    }
+    if (await _repository.putSessionHeartRate(series)) heartRateWritten = true;
   }
 
   Future<void> _attachSetBlockSummary(_Key key, String effortId) async {
@@ -2532,6 +2568,7 @@ class _End {
     required this.maxHeartRateBpm,
     required this.activeEnergyKcal,
     required this.route,
+    required this.heartRate,
     required this.setBlocks,
     this.clampedFromMs,
   });
@@ -2562,6 +2599,10 @@ class _End {
   /// The route the end carried, parsed strictly (plan 328, D-32805); null
   /// when absent or invalid.
   final List<SessionRoutePoint>? route;
+
+  /// The heart-rate series the end carried, parsed strictly (plan 349,
+  /// D-34905); null when absent or invalid.
+  final List<SessionHeartRatePoint>? heartRate;
 
   static _End? parse(WatchInboxEntry row, {required int nowMs}) {
     final payload = row.payload;
@@ -2599,6 +2640,7 @@ class _End {
       maxHeartRateBpm: _real(payload['maxHeartRateBpm']),
       activeEnergyKcal: _real(payload['activeEnergyKcal']),
       route: _routePoints(payload['route']),
+      heartRate: _heartRatePoints(payload['heartRate']),
       setBlocks: [
         if (blocks is List)
           for (final block in blocks)
@@ -2659,6 +2701,33 @@ class _End {
       }
       previous = tMs;
       points.add(SessionRoutePoint(tMs: tMs, lat: latitude, lon: longitude));
+    }
+    return points;
+  }
+
+  /// The wire's `heartRate`, or null when it is absent or any part of it is not
+  /// what the contract says (a list of 2 to 360 `{tMs, bpm}` maps, `tMs` an
+  /// integer of at least 0 and not smaller than the one before, `bpm` finite
+  /// from 1 to 300). A bad series is no series; the rest of the end imports as
+  /// before.
+  static List<SessionHeartRatePoint>? _heartRatePoints(Object? raw) {
+    if (raw is! List ||
+        raw.length < SessionHeartRate.minPoints ||
+        raw.length > SessionHeartRate.maxPoints) {
+      return null;
+    }
+    final points = <SessionHeartRatePoint>[];
+    int? previous;
+    for (final item in raw) {
+      if (item is! Map) return null;
+      final tMs = item['tMs'];
+      final bpm = item['bpm'];
+      if (tMs is! int || bpm is! num) return null;
+      if (tMs < 0 || (previous != null && tMs < previous)) return null;
+      final rate = bpm.toDouble();
+      if (!rate.isFinite || rate < 1 || rate > 300) return null;
+      previous = tMs;
+      points.add(SessionHeartRatePoint(tMs: tMs, bpm: rate));
     }
     return points;
   }
