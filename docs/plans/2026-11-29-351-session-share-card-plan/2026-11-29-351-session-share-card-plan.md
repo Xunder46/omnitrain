@@ -1,7 +1,7 @@
 # Plan 351 — Shareable workout card on the Session Summary (series index, two PRs)
 
-> Status: 351a committed (c7ace496); 351b built, reviewed and verified 2026-11-30, uncommitted; owner confirmed the Q1-Q3 defaults. Owner device checks open.
-> Next handoff: owner commit and device checks
+> Status: 351a committed (c7ace496); 351b committed (910b5813) 2026-11-30; owner confirmed the Q1-Q3 defaults. Owner device checks open.
+> Next handoff: owner device checks
 > Binding conventions: docs/global_conventions.md
 
 Classification: STANDARD, phone track only (`lib/`). No model, repository or schema change, so no
