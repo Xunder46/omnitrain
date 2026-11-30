@@ -1,7 +1,7 @@
 # Plan 351 — Shareable workout card on the Session Summary (series index, two PRs)
 
-> Status: Iteration 1 active. 351a planned in full; 351b seeded when 351a has landed.
-> Next handoff: @developer (351a Phase 1)
+> Status: 351a committed (c7ace496); 351b built, reviewed and verified 2026-11-30, uncommitted; owner confirmed the Q1-Q3 defaults. Owner device checks open.
+> Next handoff: owner commit and device checks
 > Binding conventions: docs/global_conventions.md
 
 Classification: STANDARD, phone track only (`lib/`). No model, repository or schema change, so no
@@ -13,7 +13,7 @@ dba phase. Split because the whole feature carries more than 3 phases and more t
 | Order | Plan | Scope (one line) | Depends on |
 |---|---|---|---|
 | 1 | `docs/plans/2026-11-29-351a-share-card-readout-plan/2026-11-29-351a-share-card-readout-plan.md` | Share button on Done's row, the readout card (Layout A) in the user's theme, the preview sheet, the share gateway (phone + web), docs. Every session with logged work can be shared. | none |
-| 2 | 351b (seed later, `2026-11-29-351b-share-card-new-best-plan`) | The "New best" card (Layout B), the hero pick, and the A/B switch in the preview sheet; post-workout summary only. | 351a |
+| 2 | `docs/plans/2026-11-29-351b-share-card-new-best-plan/2026-11-29-351b-share-card-new-best-plan.md` | The "New best" card (Layout B), the hero pick, and the A/B switch in the preview sheet; post-workout summary only. | 351a |
 
 The A/B switch belongs with B (it needs both layouts), so it ships in 351b; 351a's sheet has no switch.
 
@@ -58,8 +58,8 @@ The A/B switch belongs with B (it needs both layouts), so it ships in 351b; 351a
 
 ## Progress
 
-- [ ] 351a planned (this run); built; reviewed
-- [ ] 351b seeded after 351a lands
+- [x] 351a planned; built; reviewed; committed c7ace496
+- [x] 351b planned (2026-11-30); [x] built; [x] reviewed (approve, 0 blockers)
 
 ## Feedback
 

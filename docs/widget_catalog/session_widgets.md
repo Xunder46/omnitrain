@@ -546,26 +546,61 @@ no record text`) and by `test/palette_legibility_contract_test.dart`
 (every theme)`). What the content holds is in
 [Session Summary](../session_summary.md#share).
 
+### `SessionNewBestCard`
+
+**File**: `lib/widgets/share/session_new_best_card.dart`
+
+The `New best` card the Share sheet can preview instead of the readout card. Same frame as
+`SessionShareCard`: a fixed 360 x 450 logical card inside its own `MediaQuery` at
+`TextScaler.noScaling`, drawn in the active theme's tokens — background `surface`, title, exercise
+name and footer `textDominant`, badge, hero value and tile values `primary`, the date line, the
+hero label, the `was` line and any also-line `textMuted`, dividers `divider`. Presentation only:
+it renders the `NewBestContent` built by `buildNewBestContent` — a `New best` badge, the hero
+record (`est. 1RM` for a loaded lift, `reps` for a bodyweight exercise) with its `was <previous>`
+line, an optional `Also new bests: <names>` line and at most three tiles — and prints only what
+`content` carries, no exercise rows. The capture renders from the card's own `RepaintBoundary`,
+keyed by the `boundaryKey` the sheet supplies, so the PNG is the card alone. Verified by
+`test/session_new_best_card_test.dart` (`S-35220: the card follows all six themes`,
+`S-35221: every text colour is a Check 20 pairing`, `S-35222: phone text size does not change the
+card`, `S-35223: worst-case content fits on every theme`, `S-35224: the boundary key marks the
+card alone`) and the content rules by `test/share_card_new_best_test.dart` (group
+`New best card content (plan 351b Phase 1)`). What Share shows it for is in
+[Session Summary](../session_summary.md#share).
+
 ### `SessionShareSheet`
 
 **File**: `lib/widgets/share/session_share_sheet.dart`
 
 The Session Summary's share preview sheet, opened by its own static
 `SessionShareSheet.show` (the `EffortRatingSheet.show` pattern, so the summary
-never calls `showModalBottomSheet` itself). It shows the `SessionShareCard`
-scaled down to the sheet width and one `Share image` button (key
+never calls `showModalBottomSheet` itself). It shows a share card — the
+readout `SessionShareCard`, or the `SessionNewBestCard` when the switch is on
+`New best` — scaled down to the sheet width and one `Share image` button (key
 `share_sheet_share_image`); tapping it captures the card at ratio 3.0
 (1080 x 1350) and hands the PNG to the `ShareImageGateway` with the button's
 on-screen rect (iPad needs it). The gateway returning true closes the sheet;
 false shows `Could not share the card. Try again.` through `OmniMessage` and
 the sheet stays open with the button working again. The button is disabled
 while the capture and share run, so two taps share once. The sheet writes
-nothing to the session and has no A/B switch. Verified by
+nothing to the session. When the summary passes a `newBestContent` the sheet
+shows a two-part `SegmentedButton` switch (key `share_sheet_card_switch`,
+`New best` left, `Workout` right) above the preview; the switch opens on
+`New best`, flips the cards on tap, and is disabled while a share runs, so
+the captured card is the one on show — exactly one card is in the tree at a
+time. Without `newBestContent` there is no switch. Verified by
 `test/session_summary_share_test.dart` (tests `S-35143 sharing opens the sheet
 and leaves the session alone`, `S-35144 the captured image is the active theme
 at 1080 x 1350`, `S-35145 a failed share shows the retry message and keeps the
 sheet open`, `S-35146 a double tap shares once`, `S-35147 the sheet fits
-280 x 653 with large text`).
+280 x 653 with large text`), by
+`test/session_summary_share_new_best_test.dart` (tests `S-35230 post-workout
+record opens on B`, `S-35231 the switch flips cards and reopening opens on
+New best`, `S-35232 Share image shares the card on show`, `S-35233
+calendar-opened record session shows card A only`, `S-35238 the switch is
+locked while a share runs`, `S-35239 the sheet with the switch fits 280 x 653
+with large text`) and by `test/session_new_best_card_test.dart` (tests
+`S-35220: the card follows all six themes`, `S-35221: every text colour is a
+Check 20 pairing`, `S-35224: the boundary key marks the card alone`).
 
 ### `LastSetsLine`
 

@@ -396,10 +396,11 @@ Formatting:
 
 The Done bar carries a Share button right of Done (key
 `session_summary_share_button`, icon `Icons.ios_share`, tooltip
-`Share workout`): it opens a preview sheet that shows a readout card for the
-session, and `Share image` turns the card into a PNG and hands it to the
-system share sheet. The button works on both entry points — the post-workout
-summary and one opened from the calendar — and sits right of Done at Done's
+`Share workout`): it opens a preview sheet that shows a card for the session
+— the readout card, or the `New best` card when a record exists
+— and `Share image` turns the card on show into a PNG and
+hands it to the system share sheet. The button works on both entry points
+and sits right of Done at Done's
 height. Verified by `test/session_summary_share_test.dart` (`S-35140 the
 Share button sits right of Done and is enabled on both entry points`).
 
@@ -444,7 +445,8 @@ Share button sits right of Done and is enabled on both entry points`).
 - **The card is drawn in the user's selected theme.** Its colours come from
   `OmniTheme` tokens — `surface`, `textDominant`, `textMuted`, `primary`,
   `divider` — it lays out at a fixed 360 x 450 logical size at normal text
-  size whatever the phone's text size, and it prints no record text
+  size whatever the phone's text size, and the readout card prints no
+  record text — only the `New best` card carries a record
   (`test/session_share_card_test.dart`: `S-35130: the card follows all six
   themes`, `S-35132: phone text size does not change the card`,
   `S-35134: the card prints no record text`; the pairings are held to 4.5:1
@@ -467,14 +469,66 @@ Share button sits right of Done and is enabled on both entry points`).
 - **Sharing touches nothing.** Opening the sheet, sharing or dismissing it
   never ends or saves the session — Done after Share behaves exactly as Done
   without it (`S-35143 sharing opens the sheet and leaves the session alone`).
-- **No record claim.** The card makes no record claim — a session that holds
-  a record gets the same readout card, with no `New best`, `est. 1RM` or
-  record text anywhere on it (`S-35149 the card claims no record, on either
-  entry point`).
+- **The `New best` card is offered only on a post-workout summary with a
+  record.** Share builds it from the records the summary's last load
+  returned, the same list the record lines show, and the sheet opens on it
+  (`S-35230 post-workout record opens on B`). A calendar-opened summary never gets it: records compare against
+  every other finished workout, later ones too; a session a later workout
+  beat keeps the readout card with no switch (`S-35230 post-workout
+  record opens on B`, `S-35233 calendar-opened record session shows card A
+  only`, `S-35234 a session behind a later one shows card A`; `S-35149a the
+  calendar card claims no record and has no switch`). A tie with the
+  previous best, a first-ever exercise and a session with no record give no
+  card either — readout card, no switch (`S-35236 a tie with the
+  previous best is no record`, `S-35235 a first-ever exercise is no
+  record`, `S-35214 no record, no B`).
+- **The hero is the largest relative gain.** Among the summary's records
+  with a positive previous best the card shows the one with the largest
+  relative gain, so +4 kg on a 20 kg curl beats +10 kg on a 200 kg deadlift;
+  exact ties go to an est. 1RM record over a reps record, then to
+  the earlier record in the summary's list (`S-35202 largest relative gain
+  wins`, `S-35203 tie, est. 1RM beats reps`, `S-35204 tie, earlier entry
+  wins`, `S-35206 relative, not absolute`).
+- **A loaded lift's hero is the new est. 1RM; a bodyweight exercise's is the
+  new rep count.** The est. 1RM hero shows the summary's record-line
+  figure, in the Weight unit setting, labelled `est. 1RM` with
+  `was <previous>` (`S-35207 loaded hero in kg`, `S-35240 lbs on the real
+  screen`); the reps hero shows the rep count
+  labelled `reps` with `was <n> reps` and never a weight, even when weight
+  was added (`S-35209 bodyweight hero`, `S-35237 bodyweight with added
+  weight shares a reps record`). Every other record rides as one muted
+  line, `Also new bests: <names>`, in the
+  summary's record order (`S-35210 several records, also-line`).
+- **The tiles are always Time, the strength group's count and Volume,
+  whatever the modality.** `TIME` first, absent on a rolling session
+  (`S-35211 rolling session`), then the count tile and `VOLUME`, the volume
+  tile dropped at zero volume, e.g. a pull-ups-only session
+  (`S-35212 bodyweight-only volume`); a cardio session with a record shows
+  them too (`S-35213 record in a cardio session`). Spare
+  slots fill with `CALORIES` (`~` when estimated) and `AVG HEART RATE`,
+  three tiles at most (`S-35214a an unmeasured estimate shows a tilde and
+  the spare slots stop at three tiles`). Same title and date line as the
+  readout card, footer `OmniTrain`, no exercise rows
+  (`S-35220: the card follows all six themes`).
+- **The card and the switch.** The `New best` card is a fixed 360 x 450 card
+  in the user's theme whose hero number scales down to fit
+  (`S-35222: phone text size does not change the card`,
+  `S-35223: worst-case content fits on every theme`); a two-part switch
+  above the preview (`New best` / `Workout`) opens on
+  `New best` every time and flips the cards, and
+  `Share image` shares the card on show under the same file name — while a
+  share runs the switch is locked (`S-35231 the switch flips cards and
+  reopening opens on New best`, `S-35232 Share image shares the card on
+  show`, `S-35238 the switch is locked while a share runs`, `S-35239 the
+  sheet with the switch fits 280 x 653 with large text`).
 
 Verified by `test/share_card_content_test.dart` (group `Share card content
 (plan 351a)`) for the tile, row and header texts, and by
-`test/session_summary_share_test.dart` for the button and the sheet.
+`test/session_summary_share_test.dart` for the button and the sheet. The
+New best card is verified by
+`test/share_card_new_best_test.dart` (group `New best card content (plan
+351b Phase 1)`), `test/session_new_best_card_test.dart` and
+`test/session_summary_share_new_best_test.dart`.
 
 ---
 

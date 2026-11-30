@@ -9,6 +9,7 @@ import '../../core/services/share_image_gateway.dart';
 import '../../core/models/session_summary.dart';
 import '../../core/utils/session_feeling_utils.dart';
 import '../../core/utils/share_card_content.dart';
+import '../../core/utils/share_card_new_best.dart';
 import '../../core/utils/unit_formatter.dart';
 import '../../core/utils/summary_exercise_rows.dart';
 import '../../core/utils/summary_text.dart';
@@ -98,6 +99,9 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   Map<String, GroupDelta> _groupDeltas = {};
   ComparisonBasis? _comparisonBasis;
   Map<String, List<PRAchievement>> _prsByGroup = {};
+
+  /// The flat record list computePRs returned in the last load; the "New best" share card reads it (plan 351b D-35201).
+  List<PRAchievement> _newBestRecords = const [];
   Map<String, SessionGroupMetrics> _groupMetrics = {};
   int _restTimeMs = 0;
   ({int avgBpm, int maxBpm})? _heartRate;
@@ -223,6 +227,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         _groupDeltas = comparison.deltas;
         _comparisonBasis = comparison.basis;
         _prsByGroup = groupedPrs;
+        _newBestRecords = prs;
         _groupMetrics = groupMetrics;
         _restTimeMs = restTimeMs;
         _heartRate = heartRate;
@@ -353,10 +358,31 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       energy: _energy,
       heartRate: _heartRate,
     );
+    // The "New best" card exists only on the post-workout summary: computePRs
+    // compares against ALL other finished sessions, later ones too, so a
+    // summary opened from the calendar could claim a record the session no
+    // longer holds (plan 351b D-35202).
+    final newBest = _isHistoricalView
+        ? null
+        : buildNewBestContent(
+            records: _newBestRecords,
+            title: session.title,
+            modality: session.modality,
+            startedAt: startedAt,
+            localizations: MaterialLocalizations.of(context),
+            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+            isRolling: widget.workoutState.isRollingSession,
+            totalDurationMs: _summary.totalDurationMs,
+            groupMetrics: _groupMetrics,
+            formatWeight: _formatWeight,
+            energy: _energy,
+            heartRate: _heartRate,
+          );
     String two(int n) => n.toString().padLeft(2, '0');
     await SessionShareSheet.show(
       context,
       content: content,
+      newBestContent: newBest,
       gateway: widget.shareImageGateway,
       fileName:
           'omnitrain-workout-${startedAt.year}-${two(startedAt.month)}-'

@@ -1117,10 +1117,11 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
-  // S-35149 — no record claim
+  // S-35149a — the calendar card claims no record (351b: post-workout half
+  // moved to test/session_summary_share_new_best_test.dart)
   // ══════════════════════════════════════════════════════════════════════════
 
-  testWidgets('S-35149 the card claims no record, on either entry point', (
+  testWidgets('S-35149a the calendar card claims no record and has no switch', (
     tester,
   ) async {
     final repo = await _freshRepo();
@@ -1170,7 +1171,6 @@ void main() {
     }
 
     await run(true, 's-100kg');
-    await run(false, 's-110kg');
   });
 
   // ══════════════════════════════════════════════════════════════════════════

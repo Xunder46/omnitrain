@@ -12,11 +12,16 @@ import 'package:flutter/rendering.dart';
 import '../../core/constants/omni_theme.dart';
 import '../../core/services/share_image_gateway.dart';
 import '../../core/utils/share_card_content.dart';
+import '../../core/utils/share_card_new_best.dart';
 import '../feedback/omni_message.dart';
+import 'session_new_best_card.dart';
 import 'session_share_card.dart';
 
 class SessionShareSheet extends StatefulWidget {
   final ShareCardContent content;
+
+  /// The "New best" card's content, or null: card A alone, no switch (plan 351b D-35211).
+  final NewBestContent? newBestContent;
   final ShareImageGateway gateway;
 
   /// File name handed to the share sheet, e.g. `omnitrain-workout-2026-11-29.png`.
@@ -25,15 +30,18 @@ class SessionShareSheet extends StatefulWidget {
   const SessionShareSheet({
     super.key,
     required this.content,
+    this.newBestContent,
     required this.gateway,
     required this.fileName,
   });
 
   /// Opens the sheet over the summary. The sheet is dismissible by barrier,
-  /// swipe and back, and has no A/B switch yet (351b).
+  /// swipe and back, and shows the New best / Workout switch when
+  /// newBestContent is given.
   static Future<void> show(
     BuildContext context, {
     required ShareCardContent content,
+    NewBestContent? newBestContent,
     required ShareImageGateway gateway,
     required String fileName,
   }) => showModalBottomSheet<void>(
@@ -42,6 +50,7 @@ class SessionShareSheet extends StatefulWidget {
     backgroundColor: Theme.of(context).colorScheme.surface,
     builder: (_) => SessionShareSheet(
       content: content,
+      newBestContent: newBestContent,
       gateway: gateway,
       fileName: fileName,
     ),
@@ -55,6 +64,7 @@ class _SessionShareSheetState extends State<SessionShareSheet> {
   final GlobalKey _boundaryKey = GlobalKey();
   final GlobalKey _buttonKey = GlobalKey();
   bool _busy = false;
+  bool _showNewBest = true;
 
   /// The card at pixel ratio 3.0: 360 x 450 logical is 1080 x 1350 px.
   Future<Uint8List> _capturePng() async {
@@ -96,6 +106,50 @@ class _SessionShareSheetState extends State<SessionShareSheet> {
     }
   }
 
+  /// The New best / Workout switch (plan 351b D-35211): the food form's
+  /// serving-choice look (`food_form_basis`). Disabled while a share runs,
+  /// so the captured card is the one on show.
+  Widget _buildSwitch() {
+    final colors = OmniTheme.colors;
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SegmentedButton<bool>(
+          key: const Key('share_sheet_card_switch'),
+          segments: const [
+            ButtonSegment<bool>(value: true, label: Text('New best')),
+            ButtonSegment<bool>(value: false, label: Text('Workout')),
+          ],
+          selected: {_showNewBest},
+          showSelectedIcon: false,
+          onSelectionChanged: _busy
+              ? null
+              : (selection) {
+                  if (selection.isEmpty) return;
+                  setState(() => _showNewBest = selection.first);
+                },
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return colors.primary;
+              return colors.surface;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) return colors.surface;
+              return colors.textSecondary;
+            }),
+            shape: WidgetStateProperty.all(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  OmniTheme.buttonUtilityRadius,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -105,6 +159,10 @@ class _SessionShareSheetState extends State<SessionShareSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.newBestContent != null) ...[
+              _buildSwitch(),
+              const SizedBox(height: 12),
+            ],
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320),
@@ -113,10 +171,15 @@ class _SessionShareSheetState extends State<SessionShareSheet> {
                       SessionShareCard.logicalWidth /
                       SessionShareCard.logicalHeight,
                   child: FittedBox(
-                    child: SessionShareCard(
-                      content: widget.content,
-                      boundaryKey: _boundaryKey,
-                    ),
+                    child: widget.newBestContent != null && _showNewBest
+                        ? SessionNewBestCard(
+                            content: widget.newBestContent!,
+                            boundaryKey: _boundaryKey,
+                          )
+                        : SessionShareCard(
+                            content: widget.content,
+                            boundaryKey: _boundaryKey,
+                          ),
                   ),
                 ),
               ),
