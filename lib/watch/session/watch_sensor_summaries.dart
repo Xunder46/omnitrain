@@ -208,6 +208,72 @@ abstract final class WatchSensorSummaries {
     );
   }
 
+  /// The most points a session's heart-rate series carries on the wire (plan
+  /// 348, D-34802; the schema's `maxItems`).
+  static const int maxHeartRatePoints = 360;
+
+  /// The highest reading that is a heart rate: the wire's own maximum for a
+  /// series point.
+  static const double highestHeartRateBpm = 300;
+
+  /// The session's heart-rate readings inside `[start, end]` (both ends
+  /// inclusive) as the wire's series: `tMs` the milliseconds from [start], `bpm`
+  /// to one decimal, oldest first; null when fewer than two readings qualify
+  /// (finite, from 1 to 300). Up to 360 readings travel one point each; more are
+  /// thinned into 360 equal time buckets over the span of the readings, each
+  /// non-empty bucket one point at its mean time and mean bpm, so the first and
+  /// last buckets are kept and the line stays ordered (plan 348, D-34802).
+  static List<({int tMs, double bpm})>? heartRateSeries(
+    Iterable<WatchSensorSampleRecord> samples,
+    DateTime start,
+    DateTime end,
+  ) {
+    final first = start.toUtc().millisecondsSinceEpoch;
+    final last = end.toUtc().millisecondsSinceEpoch;
+    final readings = [
+      for (final sample in samples)
+        if (sample.kind == WatchSensorKind.heartRate &&
+            sample.value.isFinite &&
+            sample.value >= lowestHeartRateBpm &&
+            sample.value <= highestHeartRateBpm &&
+            _ms(sample) >= first &&
+            _ms(sample) <= last)
+          sample,
+    ]..sort(_byTime);
+    if (readings.length < 2) return null;
+
+    double oneDecimal(double value) => (value * 10).roundToDouble() / 10;
+
+    if (readings.length <= maxHeartRatePoints) {
+      return [
+        for (final reading in readings)
+          (tMs: _ms(reading) - first, bpm: oneDecimal(reading.value)),
+      ];
+    }
+
+    final from = _ms(readings.first);
+    final span = _ms(readings.last) - from + 1;
+    final width = (span + maxHeartRatePoints - 1) ~/ maxHeartRatePoints;
+    final timeSums = List<int>.filled(maxHeartRatePoints, 0);
+    final bpmSums = List<double>.filled(maxHeartRatePoints, 0);
+    final counts = List<int>.filled(maxHeartRatePoints, 0);
+    for (final reading in readings) {
+      final bucket = (_ms(reading) - from) ~/ width;
+      timeSums[bucket] += _ms(reading) - first;
+      bpmSums[bucket] += reading.value;
+      counts[bucket]++;
+    }
+    final points = <({int tMs, double bpm})>[
+      for (var bucket = 0; bucket < maxHeartRatePoints; bucket++)
+        if (counts[bucket] > 0)
+          (
+            tMs: (timeSums[bucket] / counts[bucket]).round(),
+            bpm: oneDecimal(bpmSums[bucket] / counts[bucket]),
+          ),
+    ];
+    return points.length >= 2 ? points : null;
+  }
+
   /// The pauses of the timer that started at [startedAt], read from its stored
   /// rows (plan 311, D-31102).
   ///

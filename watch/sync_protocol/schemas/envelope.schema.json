@@ -389,6 +389,13 @@
           "items": { "$ref": "#/$defs/routePoint" },
           "description": "On a session_end entry only: the GPS route the wrist recorded for a completed session, oldest point first, at most 1000 points. Absent when the session had no route worth keeping (a treadmill, no fix, a standing workout)."
         },
+        "heartRate": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 360,
+          "items": { "$ref": "#/$defs/heartRatePoint" },
+          "description": "On a session_end entry only: the heart-rate readings the wrist recorded for a completed session, oldest first, at most 360 points (a longer session is thinned into equal time buckets). Absent when fewer than two readings qualified, the session was abandoned, or the wrist is an Apple Watch (it hands its readings to Apple Health)."
+        },
         "glassChange": {
           "enum": ["add", "remove"],
           "description": "On a water_glass entry only: one glass added to or removed from the day's water. A closed string, never a signed number."
@@ -454,6 +461,23 @@
           "type": "number",
           "minimum": -180,
           "maximum": 180
+        }
+      }
+    },
+    "heartRatePoint": {
+      "type": "object",
+      "description": "One heart-rate reading of a session: milliseconds since the entry's startedAt, and beats per minute.",
+      "required": ["tMs", "bpm"],
+      "additionalProperties": false,
+      "properties": {
+        "tMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bpm": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 300
         }
       }
     },

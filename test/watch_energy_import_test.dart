@@ -33,7 +33,8 @@ late int _start;
 
 /// A wrist `session_end` in the protocol's shape. [modality] absent means Free
 /// Training; [energy] absent means the wrist measured nothing; [heartRate]
-/// absent means the end carries no heart rate (both keys travel together).
+/// absent means the end carries no heart rate (both keys travel together);
+/// [heartRateSeries] absent means the end carries no heart-rate series.
 Map<String, Object?> _wristEnd(
   String sessionId, {
   String? modality,
@@ -41,6 +42,7 @@ Map<String, Object?> _wristEnd(
   String status = 'completed',
   bool followed = false,
   int? heartRate,
+  List<Map<String, Object?>>? heartRateSeries,
   List<Map<String, Object?>>? route,
 }) => {
   'entryId': 'end-$sessionId',
@@ -55,6 +57,7 @@ Map<String, Object?> _wristEnd(
   'maxHeartRateBpm': ?heartRate,
   'activeEnergyKcal': ?energy,
   'route': ?route,
+  'heartRate': ?heartRateSeries,
   if (followed) 'followed': true,
 };
 
@@ -271,6 +274,59 @@ void main() {
           result.routeAttached,
           isTrue,
           reason: 'S-32706 the pass reports the route it stored (plan 328)',
+        );
+      });
+
+      test('S-34805 a session_end that carries a heart-rate series still '
+          'imports its energy and its finish', () async {
+        await seedExercise(
+          repo,
+          id: 'ex-bench',
+          name: 'Bench',
+          capabilities: ['load'],
+        );
+        await repo.stageWatchInboxEntry(
+          _wristRow('t-set-w-hr-1', WatchInboxEntry.kindSet, 'w-hr-1', {
+            ..._wristSet('t-set-w-hr-1', 'sx-bench-w-hr-1'),
+          }),
+        );
+        await repo.stageWatchInboxEntry(
+          _wristRow(
+            'end-w-hr-1',
+            WatchInboxEntry.kindSessionEnd,
+            'w-hr-1',
+            _wristEnd(
+              'w-hr-1',
+              modality: 'resistance_lifting',
+              energy: 412.6,
+              heartRateSeries: [
+                {'tMs': 5000, 'bpm': 96},
+                {'tMs': 15000, 'bpm': 118.5},
+                {'tMs': 25000, 'bpm': 131},
+                {'tMs': 35000, 'bpm': 127.5},
+              ],
+            ),
+          ),
+        );
+
+        final result = await WatchSessionImporter(
+          repository: repo,
+        ).apply('w-hr-1');
+
+        final session = await repo.getSession('w-hr-1');
+        expect(session, isNotNull, reason: 'S-34805 the session is imported');
+        expect(session!.endedAtMs, _start + 3600000);
+        final row = await repo.getSessionEnergy('w-hr-1');
+        expect(row, isNotNull, reason: 'S-34805 the measured row is stored');
+        expect(row!.source, SessionEnergy.sourceMeasured);
+        expect(row.activeKcal, closeTo(412.6, 1e-9));
+        expect(result.historyChanged, isTrue);
+        expect(
+          result.sensorSummaryAttached,
+          isTrue,
+          reason:
+              'S-34805 an end with a heart-rate series still says the '
+              'summary is attached',
         );
       });
 

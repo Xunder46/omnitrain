@@ -1,0 +1,26 @@
+{
+  "protocolVersion": 1,
+  "messageId": "msg-obs-hr-timed-bad",
+  "sessionId": "s-hr-bad",
+  "type": "observations_up",
+  "origin": "watch",
+  "sentAt": "2026-11-25T10:56:00Z",
+  "payload": {
+    "events": [
+      {
+        "eventId": "e-bad-hr-timed",
+        "entryId": "e-bad-hr-timed",
+        "kind": "timed",
+        "loggedAt": "2026-11-25T10:20:00Z",
+        "sessionExerciseId": "sx-run",
+        "exerciseId": "ex-run",
+        "startedAt": "2026-11-25T10:00:00Z",
+        "endedAt": "2026-11-25T10:20:00Z",
+        "heartRate": [
+          { "tMs": 0, "bpm": 90 },
+          { "tMs": 60000, "bpm": 120 }
+        ]
+      }
+    ]
+  }
+}

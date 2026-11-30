@@ -916,6 +916,11 @@ class WatchSessionEngine {
     final route = status == WatchSessionStatus.completed
         ? _routeOnWire(routeSource?.call(sessionId), creation.startedAt)
         : null;
+    // The heart-rate series, only for a completed session (plan 348, D-34803):
+    // an abandoned or discarded session sends none.
+    final series = status == WatchSessionStatus.completed
+        ? WatchSensorSummaries.heartRateSeries(samples, started, ended)
+        : null;
     return {
       'entryId': id,
       'eventId': id,
@@ -932,6 +937,10 @@ class WatchSessionEngine {
       if (sessionHeartRate != null) ...sessionHeartRate.fields,
       if (blocks.isNotEmpty) 'setBlockHeartRates': blocks,
       'route': ?route,
+      if (series != null)
+        'heartRate': [
+          for (final point in series) {'tMs': point.tMs, 'bpm': point.bpm},
+        ],
     };
   }
 

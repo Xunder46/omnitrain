@@ -147,6 +147,7 @@ class SyncProtocolValidator {
     'pausedMs': ['round'],
     'setBlockHeartRates': ['session_end'],
     'route': ['session_end'],
+    'heartRate': ['session_end'],
     'rating': ['effort_rating'],
     'status': ['session_end'],
     'modality': ['session_end'],

@@ -1,0 +1,27 @@
+{
+  "protocolVersion": 1,
+  "messageId": "msg-obs-hr-1",
+  "sessionId": "s-hr-fx",
+  "type": "observations_up",
+  "origin": "watch",
+  "sentAt": "2026-11-25T10:56:00Z",
+  "payload": {
+    "events": [
+      {
+        "eventId": "end-s-hr-fx",
+        "entryId": "end-s-hr-fx",
+        "kind": "session_end",
+        "loggedAt": "2026-11-25T10:55:00Z",
+        "startedAt": "2026-11-25T10:00:00Z",
+        "endedAt": "2026-11-25T10:55:00Z",
+        "status": "completed",
+        "heartRate": [
+          { "tMs": 5000, "bpm": 96 },
+          { "tMs": 15000, "bpm": 118.5 },
+          { "tMs": 25000, "bpm": 131 },
+          { "tMs": 35000, "bpm": 127.5 }
+        ]
+      }
+    ]
+  }
+}

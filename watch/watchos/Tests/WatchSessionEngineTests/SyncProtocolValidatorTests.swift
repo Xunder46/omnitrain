@@ -195,6 +195,40 @@ final class SyncProtocolValidatorTests: XCTestCase {
         )
     }
 
+    /// S-34803 (plan 348): a heart-rate series carries at most 360 points; 360
+    /// conform, 361 is refused by the schema's maxItems before any semantic rule.
+    private func heartRateFixture(points count: Int) throws -> [String: Any] {
+        var fixture = try Fixtures.json("fixtures/valid/observations_up_session_end_heart_rate.json")
+        var payload = fixture["payload"] as? [String: Any] ?? [:]
+        var events = payload["events"] as? [[String: Any]] ?? []
+        events[0]["heartRate"] = (0..<count).map { index -> [String: Any] in
+            ["tMs": index * 1000, "bpm": 100]
+        }
+        payload["events"] = events
+        fixture["payload"] = payload
+        return fixture
+    }
+
+    func testS34803AHeartRateOf361PointsIsOneConstraintViolation() throws {
+        let rejections = validator.validateEnvelope(try heartRateFixture(points: 361))
+        XCTAssertEqual(
+            rejections.map(\.code),
+            [SyncRejectionCode.constraintViolation],
+            "expected only the schema's maxItems refusal, got \(rejections)"
+        )
+        XCTAssertTrue(rejections.first?.path.hasSuffix(".heartRate") ?? false)
+        XCTAssertTrue(
+            rejections.map(\.message).joined(separator: " | ")
+                .contains("expected at most 360 items, found 361")
+        )
+    }
+
+    func testS34803BHeartRateOf360PointsConforms() throws {
+        XCTAssertTrue(
+            validator.validateEnvelope(try heartRateFixture(points: 360)).isEmpty
+        )
+    }
+
     /// S-3834: relaxing `fallbackExercises` to `minItems: 0` opens no coverage
     /// hole. A `routines_down` whose routine names an exercise the empty
     /// fallback list does not carry is still refused: the fallback list is
