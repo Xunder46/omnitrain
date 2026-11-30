@@ -477,10 +477,27 @@
   none sending none, a followed session carrying its series
   (S-34802a..S-34802e), and the emitted frame of a completed end with a
   series passing the schemas. The wire's bounds are
-  `test/sync_protocol_heart_rate_test.dart` (the `S-34803` tests) and the
-  phone's ignoring is `test/watch_energy_import_test.dart` (`S-34805 a
-  session_end that carries a heart-rate series still imports its energy and
-  its finish`).
+  `test/sync_protocol_heart_rate_test.dart` (the `S-34803` tests) and an end
+  with a series aboard still importing its energy and its finish is
+  `test/watch_energy_import_test.dart` (`S-34805 a session_end that carries a
+  heart-rate series still imports its energy and its finish`).
+- `test/session_heart_rate_repository_test.dart`,
+  `test/watch_heart_rate_import_test.dart` and the
+  `app_session_heart_rate contract (plan 349 S-34903)` group of
+  `test/db_seed_test.dart` — the phone keeping the series a completed
+  `session_end` carried (plan 349, series 333): the `SessionHeartRate`
+  model's refusals and round trip (group
+  `S-34901 SessionHeartRate refuses what the contract refuses`), one row per
+  session in the Hive `session_heart_rates` box and Mock's map, an identical
+  put writing nothing, the session delete, the series delete and the full
+  wipe removing the row, a backup carrying the box and a restore returning
+  the series (group `Session heart rate — ${harness.name}`, the `S-34902`
+  and `S-34906` tests), the SQL table's CHECKs and cascade (the `S-34903`
+  tests of the contract group), and the importer storing a `completed` end's
+  series while a malformed series, an abandoned end and a re-delivered end
+  store nothing new and a series alone triggers no energy hook (group
+  `the wrist's heart-rate series through the watch importer
+  (${harness.name})`, the `S-34904` and `S-34905` tests).
 
 What none of those can prove is that the two devices pair and carry a frame.
 That is the paired-device level of

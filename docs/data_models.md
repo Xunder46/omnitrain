@@ -609,6 +609,37 @@ Connect has the route, so an attached run leaves none behind (plan 341;
 `the points list is unmodifiable`,
 `hasSameRoute compares the session, the start and the points only`).
 
+## Session Heart Rate Model
+
+`SessionHeartRate` (`lib/data/models/models.dart`) is the heart-rate series a
+Wear wrist recorded for one completed session, sent on the wrist's
+`session_end` entry (plan 348). One row per session, keyed by `sessionId`:
+`startedAtMs` — the WRIST's start instant the offsets count from, which may
+differ a little from the phone session's own start — `updatedAtMs`, and 2 to
+360 `points` (each `SessionHeartRatePoint`: an integer `tMs` at least 0 and
+not smaller than the one before — equal times are allowed, unlike the route's
+strictly increasing ones; `bpm` finite from 1 to 300). The constructor refuses
+an empty session id, a negative instant, a point count outside the range, a
+decreasing `tMs` and a bpm outside 1..300. `absoluteMs(index)` is
+`startedAtMs + tMs`; `hasSameSeries` compares the session, the start and the
+points and ignores `updatedAtMs`. Storage:
+[DB Integration](db_integration.md#session-heart-rate-storage). The watch
+importer builds the row from the end's `startedAt` and `loggedAt`
+(`test/watch_heart_rate_import_test.dart`, group
+`the wrist's heart-rate series through the watch importer (${harness.name})`:
+`S-34904 a completed end stores the series, the energy and the route exactly
+as before`). Verified by `test/session_heart_rate_repository_test.dart`
+(group `S-34901 SessionHeartRate refuses what the contract refuses`: tests
+`the fixture series is accepted`,
+`an empty session id and negative instants are refused`,
+`fewer than two and more than 360 points are refused`,
+`point times start at zero and never decrease`,
+`equal point times are accepted`,
+`beats per minute outside 1..300 or non-finite are refused`,
+`one and 300 BPM, two points and 360 points are accepted`,
+`toMap and fromMap round-trip the series, its points and its absolute
+times`).
+
 ## Backup Snapshot Model
 
 ### `BackupSnapshot`

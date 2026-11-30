@@ -370,8 +370,7 @@ two qualifying readings: readings from 1 to 300 bpm inside the session's
 window, its ends included, are the qualifying ones. More than 360 qualifying
 readings are thinned into 360 equal time buckets, each point the bucket's
 mean time rounded to whole milliseconds and its mean bpm to one decimal, so
-the line stays ordered. Nothing is stored or shown yet: the phone's validator
-accepts the field and the importer ignores it until plan 333b stores it. A
+the line stays ordered. A
 receiver that does not know the field refuses the whole frame, so the phone
 and watch builds must be installed together. Verified by
 `test/wear_heart_rate_series_test.dart` (group `S-34801 the series the
@@ -403,6 +402,21 @@ manifest fixture, including the heart-rate fixtures — among them
 watch importer (${harness.name})`, test `S-34805 a session_end that carries a
 heart-rate series still imports its energy and its finish`) and the Swift
 `SyncProtocolValidatorTests.testS34803AHeartRateOf361PointsIsOneConstraintViolation`.
+
+The phone's importer stores the series a `completed` end carried as a
+`SessionHeartRate` keyed by the session id, built from the end's `startedAt`
+and `loggedAt`; a malformed series, an abandoned end and a re-delivered end
+store nothing new, and the pass reports a write on
+`WatchSessionImport.heartRateAttached`, which is deliberately not part of
+`sensorSummaryAttached` — nothing reads it until plan 333c hangs the Health
+Connect write on it. Verified by `test/watch_heart_rate_import_test.dart`
+(group `the wrist's heart-rate series through the watch importer
+(${harness.name})`: `S-34904 a completed end stores the series, the energy
+and the route exactly as before`, `S-34904 the same end again changes
+nothing`, `S-34904 an abandoned end stores no series`, `S-34904 equal times
+are a series`, `S-34904 a series with one point stores no series and the
+session still imports`, `S-34905 an end that carries only a series does not
+trigger the energy hook`).
 
 **Why the end is stored before the row that ends the session.** A kill between
 the two then leaves a session still running with its end already owed, rather

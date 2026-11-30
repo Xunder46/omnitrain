@@ -668,6 +668,86 @@ table start empty on existing installs and no existing row changes.
 
 ---
 
+## Session Heart Rate Storage
+
+Covers `SessionHeartRate`, the heart-rate methods of `WorkoutRepository`, and
+the `app_session_heart_rate` table in `scripts/sqlite_schema.sql`. The model
+is in [Data Models](data_models.md#session-heart-rate-model).
+
+Structure:
+- Hive keeps one row per session in its own `session_heart_rates` box, keyed
+  by the session id, each value the model's `toMap()`;
+  `MockWorkoutRepository` keeps an in-memory map of the same shape and a
+  `clear()` empties it with the rest.
+- Deleting a session deletes its series row and a full wipe removes every row
+  (`test/session_heart_rate_repository_test.dart`, group
+  `Session heart rate — ${harness.name}`:
+  `S-34902 deleteSession removes only that session's series`,
+  `S-34902 a full wipe of the repository removes the series`).
+
+Methods:
+- `putSessionHeartRate(SessionHeartRate) -> Future<bool>`: an upsert named by
+  the row's `sessionId`. It reports a write — no row yet, or a different
+  start or different points; an identical series answers `false` and leaves
+  the stored `updatedAtMs`. Parity is one test body over both factories:
+  `S-34902 putSessionHeartRate stores a series and getSessionHeartRate reads
+  it back unrounded`, `S-34902 an identical put answers false and leaves
+  updatedAtMs as it was`, `S-34902 a different series answers true and
+  replaces the row`, `S-34902 a different start answers true`,
+  `S-34902 getSessionHeartRate of an unknown session is null`,
+  `S-34902 two sessions keep their own series`.
+- `getSessionHeartRate(String) -> Future<SessionHeartRate?>`: the stored row,
+  or null when none.
+- `deleteSessionHeartRate(String) -> Future<void>`: removes the session's
+  row; a session with no stored row, or an unknown id, is a no-op, and no
+  other session is touched. It is the seam plan 333c hangs the Health Connect
+  write on — the phone keeps its copy only until Health has the series — and
+  nothing calls it yet. Verified by
+  `test/session_heart_rate_repository_test.dart` (group
+  `Session heart rate — ${harness.name}`:
+  `S-34902 deleteSessionHeartRate removes the row, is a no-op when absent and
+  leaves another session alone`).
+- The watch importer stores the series a `completed` wrist `session_end`
+  carried, built from the end's `startedAt` and `loggedAt`; a malformed
+  series, an abandoned end and a re-delivered end store nothing new, and the
+  pass reports a write on `WatchSessionImport.heartRateAttached`, which is
+  deliberately not part of `sensorSummaryAttached`
+  (`test/watch_heart_rate_import_test.dart`, group
+  `the wrist's heart-rate series through the watch importer
+  (${harness.name})`: `S-34904 a completed end stores the series, the energy
+  and the route exactly as before`, `S-34904 the same end again changes
+  nothing`, `S-34904 an abandoned end stores no series`,
+  `S-34904 an abandoned end with a series on a phone-held session stores no
+  series`, `S-34904 a series with one point stores no series and the session
+  still imports`, `S-34905 an end that carries only a series does not
+  trigger the energy hook`).
+
+SQL: `app_session_heart_rate` in `scripts/sqlite_schema.sql`, same shape as
+`app_session_route`: columns `session_id` (its primary key), `started_at_ms`,
+`points` (JSON text), `updated_at_ms`, a `FOREIGN KEY (session_id)` to
+`app_training_session` `ON DELETE CASCADE` and CHECKs for the non-negative
+instants and `json_valid(points) AND json_array_length(points) BETWEEN 2 AND
+360`. The contract group is `test/db_seed_test.dart`, group
+`app_session_heart_rate contract (plan 349 S-34903)`: `S-34903
+app_session_heart_rate exists and every SessionHeartRate.toMap key is one of
+its columns`, `S-34903 a series row inserts and reads back as the same
+model`, `S-34903 negative started_at_ms and updated_at_ms are refused`,
+`S-34903 points that are not JSON, hold fewer than two, or more than 360 are
+refused`, `S-34903 deleting the session cascades its series row`.
+
+Backup: `session_heart_rates` is one of the backup's map boxes, so a snapshot
+carries it and a restore returns it; a snapshot that does not carry the
+collection empties it, because the restored sessions replaced the ones its
+series belonged to (`test/session_heart_rate_repository_test.dart`:
+`S-34906 the export carries the series and a restore into a second repository
+returns it`, `S-34906 a snapshot without the collection empties the box and
+one that carries it keeps the series`); the classification guard is
+`test/backup_snapshot_repository_test.dart` (`S-27818 every box initialize
+opens is classified for the backup`). No data-migration step: the box and
+table start empty on existing installs and no existing row changes.
+
+---
+
 ## Sub-Holder Architecture and Repository Access
 
 After the `workout-state-and-screen-refactor`, `WorkoutState` is a thin `ChangeNotifier` facade that constructs three sub-holders. Each sub-holder independently holds a `WorkoutRepository` reference — they do **not** share a single repository reference through the facade.

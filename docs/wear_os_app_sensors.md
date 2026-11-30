@@ -495,10 +495,12 @@ half `SyncProtocolValidatorTests.testS34803AHeartRateOf361PointsIsOneConstraintV
 and the emitted frame of a completed end passes the schemas
 (`test/wear_heart_rate_series_test.dart`, group `S-34804 the emission
 validator accepts a completed end with a series`). Nothing is shown anywhere
-yet: the phone accepts the frame and ignores the series until plan 333b
-stores it and 333c writes it into Health Connect
-(`test/watch_energy_import_test.dart`, test `S-34805 a session_end that
-carries a heart-rate series still imports its energy and its finish`). Not
+yet: the phone accepts the frame and, since plan 349, stores the series with
+its session (`test/watch_heart_rate_import_test.dart`, group `S-34904`); plan
+333c writes it into Health Connect, and an end that carries one still imports
+its energy and its finish (`test/watch_energy_import_test.dart`, test
+`S-34805 a session_end that carries a heart-rate series still imports its
+energy and its finish`). Not
 seen on a real watch: owner check 49 in
 [the parity checks](wear_os_app_parity_checks.md), with plans 333b and 333c,
 and the phone and watch builds installed together — a receiver that does not
