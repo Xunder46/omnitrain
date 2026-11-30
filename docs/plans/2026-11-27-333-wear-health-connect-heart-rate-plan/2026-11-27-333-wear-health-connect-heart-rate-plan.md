@@ -1,6 +1,6 @@
 # Plan 333 — A Wear run's heart-rate readings reach the Health Connect workout, as an Apple run's reach Fitness (parity sweep 2, gap C part 2; index plan, split into three PRs)
 
-Status: seeded 2026-11-27, not built. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. A series like plan 326: 333a the wire and the wrist sending, 333b the phone storing, 333c the Health Connect write. Only this index and the decisions are seeded now; 333a, 333b and 333c get their own seeds when the previous one has landed (the PR scope budget: never grow a plan).
+Status: built and committed 2026-11-29 as plans 348 (333a, the wire and the wrist sending), 349 (333b, the phone storing) and 350 (333c, the Health Connect write); owner check 49 on a real watch and an Android phone is open. Base commit: `5152cd7f`. Analyze baseline: 174 issues, 0 errors (re-measure before each phase). Parity sweep 2 (`.work/2026-11-27-parity-sweep/findings.md`); owner direction 2026-11-27: everything except the calorie difference should match the Apple Watch. A series like plan 326: 333a the wire and the wrist sending, 333b the phone storing, 333c the Health Connect write. Only this index and the decisions are seeded now; 333a, 333b and 333c get their own seeds when the previous one has landed (the PR scope budget: never grow a plan).
 
 ## What the sweep found
 
