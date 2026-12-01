@@ -370,7 +370,6 @@ void main() {
         final exercises = await repo.getExercises();
         final timedEx = exercises.firstWhere(
           (e) => e.capabilities.contains('time'),
-          orElse: () => exercises.first,
         );
         final effortId = await state.addExerciseToSession(timedEx);
 
@@ -392,7 +391,6 @@ void main() {
           final exercises = await repo.getExercises();
           final timedEx = exercises.firstWhere(
             (e) => e.capabilities.contains('time'),
-            orElse: () => exercises.first,
           );
           final effortId = await state.addExerciseToSession(timedEx);
 

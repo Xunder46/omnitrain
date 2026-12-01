@@ -91,7 +91,6 @@ Future<_SessionDeps> _buildSessionDeps({
         e.capabilities.contains('sets') &&
         e.capabilities.contains('load') &&
         e.capabilities.contains('reps'),
-    orElse: () => exercises.first,
   );
   final effortId = await workoutState.addExerciseToSession(
     exercise,
@@ -134,7 +133,6 @@ Future<_SessionDeps> _buildEmptyEntrySessionDeps() async {
         e.capabilities.contains('sets') &&
         e.capabilities.contains('load') &&
         e.capabilities.contains('reps'),
-    orElse: () => exercises.first,
   );
 
   final effortId = 'e-empty';

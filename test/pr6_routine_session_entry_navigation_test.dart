@@ -680,21 +680,21 @@ void main() {
       // When the add bar is present, it must use the always-secondary
       // OutlinedButton variant (PR 6 / S-005 contract: Add Exercise and
       // Add Block are never primary, regardless of session contents).
-      if (find.byKey(const Key('add-exercise')).evaluate().isNotEmpty) {
-        expect(
-          find.widgetWithText(OutlinedButton, 'Add Exercise'),
-          findsOneWidget,
-          reason:
-              'routine-populated sessions render the secondary '
-              'Add Exercise / Add Block bar (never primary)',
-        );
-        expect(
-          find.widgetWithText(OutlinedButton, 'Add Block'),
-          findsOneWidget,
-        );
-        expect(find.widgetWithText(FilledButton, 'Add Exercise'), findsNothing);
-        expect(find.widgetWithText(FilledButton, 'Add Block'), findsNothing);
-      }
+      expect(
+        find.byKey(const Key('add-exercise')),
+        findsOneWidget,
+        reason: 'the add bar is present',
+      );
+      expect(
+        find.widgetWithText(OutlinedButton, 'Add Exercise'),
+        findsOneWidget,
+        reason:
+            'routine-populated sessions render the secondary '
+            'Add Exercise / Add Block bar (never primary)',
+      );
+      expect(find.widgetWithText(OutlinedButton, 'Add Block'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Add Exercise'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Add Block'), findsNothing);
     });
   });
 

@@ -542,7 +542,6 @@ void main() {
               e.capabilities.contains('sets') &&
               e.capabilities.contains('load') &&
               e.capabilities.contains('reps'),
-          orElse: () => exercises.first,
         );
         await workoutState.addExerciseToSession(
           exercise,
@@ -592,7 +591,6 @@ void main() {
               e.capabilities.contains('sets') &&
               e.capabilities.contains('load') &&
               e.capabilities.contains('reps'),
-          orElse: () => exercises.first,
         );
         await workoutState.addExerciseToSession(
           exercise,
@@ -638,7 +636,6 @@ void main() {
             e.capabilities.contains('sets') &&
             e.capabilities.contains('load') &&
             e.capabilities.contains('reps'),
-        orElse: () => exercises.first,
       );
       await routineState.addExerciseToRoutine(exercise, 'set');
       await routineState.saveRoutine();

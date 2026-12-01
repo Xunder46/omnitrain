@@ -80,7 +80,6 @@ Future<Exercise> _resistanceExercise(MockWorkoutRepository repo) async {
   final exercises = await repo.getExercises();
   return exercises.firstWhere(
     (e) => e.capabilities.contains('load') && e.capabilities.contains('reps'),
-    orElse: () => exercises.first,
   );
 }
 

@@ -659,7 +659,6 @@ void main() {
         final exercises = await repo.getExercises();
         final roundExercise = exercises.firstWhere(
           (e) => e.capabilities.contains('rounds'),
-          orElse: () => exercises.first,
         );
         await workoutState.addExerciseToSession(
           roundExercise,
@@ -1262,39 +1261,6 @@ void main() {
           find.text('Edit Session').evaluate().isNotEmpty ||
           find.byType(PopupMenuButton<String>).evaluate().isNotEmpty;
       expect(hasItems, isTrue);
-    });
-
-    testWidgets('RPE selector shows rating scale after tapping RPE chip', (
-      WidgetTester tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final repo = await _freshRepo();
-      final workoutState = WorkoutState(repo);
-      await workoutState.createNewSession();
-      final routineState = RoutineState(repo);
-      final sessionSummaryService = SessionSummaryService(repo);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SessionSummaryScreen(
-            workoutState: workoutState,
-            routineState: routineState,
-            sessionSummaryService: sessionSummaryService,
-            settingsState: SettingsState(repo, _fakePrefs()),
-            timerAlertService: FakeTimerAlertService(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // RPE is displayed as a chip / button in the summary
-      final rpeWidget = find.textContaining('RPE');
-      if (rpeWidget.evaluate().isNotEmpty) {
-        await tester.tap(rpeWidget.first);
-        await tester.pumpAndSettle();
-        // After tapping, a rating UI should appear
-        expect(find.byType(SessionSummaryScreen), findsOneWidget);
-      }
     });
   });
 

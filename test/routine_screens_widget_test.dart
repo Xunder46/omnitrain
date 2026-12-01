@@ -309,7 +309,6 @@ void main() {
       final loadedExercise = exercises.firstWhere(
         (e) =>
             e.capabilities.contains('load') && e.capabilities.contains('reps'),
-        orElse: () => exercises.first,
       );
       await routineState.addExerciseToRoutine(loadedExercise, 'set');
       await routineState.saveRoutine();

@@ -66,7 +66,6 @@ _buildSessionDeps({required String effortKind}) async {
         e.capabilities.contains('sets') &&
         e.capabilities.contains('load') &&
         e.capabilities.contains('reps'),
-    orElse: () => exercises.first,
   );
   await workoutState.addExerciseToSession(
     exercise,

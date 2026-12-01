@@ -58,7 +58,6 @@ Future<_SessionHarness> _pumpSession(
     final exercises = await repo.getExercises();
     final first = exercises.firstWhere(
       (e) => e.capabilities.contains(chosenMetric),
-      orElse: () => exercises.first,
     );
     await workoutState.addExerciseToSession(first, chosenMetric: chosenMetric);
     // Plan 157a: Finish drops an unlogged set; a caller whose flow needs the

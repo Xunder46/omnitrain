@@ -572,7 +572,6 @@ void main() {
       // Pick an exercise that has at least one capability
       final exercise = exercises.firstWhere(
         (e) => e.capabilities.isNotEmpty,
-        orElse: () => exercises.first,
       );
 
       await tester.pumpWidget(

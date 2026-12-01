@@ -776,12 +776,6 @@ void main() {
     },
   );
 
-  // Known limit: `_loadExercises` restores an active round as not running
-  // (`_restoreTimerStateFromPersisted`), and starting its ticker from the load
-  // path makes S-4408 in `test/round_countdown_screen_test.dart` red:
-  // `_shouldShowRestOverlay` hides the open rest chip while any effort runs,
-  // and S-4408 expects that chip on a restored running round. The lead decides
-  // which premise moves.
   testWidgets(
     'S-6125 a wrist round timer that arrives before the mount still runs',
     (WidgetTester tester) async {
@@ -843,6 +837,5 @@ void main() {
       );
       expect(phone.failures, isEmpty);
     },
-    skip: true,
   );
 }

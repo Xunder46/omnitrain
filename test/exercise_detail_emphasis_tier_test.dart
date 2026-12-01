@@ -209,19 +209,15 @@ Future<_SessionDeps> _buildSessionDeps({
           e.capabilities.contains('sets') &&
           e.capabilities.contains('load') &&
           e.capabilities.contains('reps'),
-      orElse: () => exercises.first,
     ),
     'timed' => exercises.firstWhere(
       (e) => e.capabilities.contains('time'),
-      orElse: () => exercises.first,
     ),
     'round' => exercises.firstWhere(
       (e) => e.capabilities.contains('rounds'),
-      orElse: () => exercises.first,
     ),
     'drill' => exercises.firstWhere(
       (e) => e.capabilities.contains('hold'),
-      orElse: () => exercises.first,
     ),
     _ => exercises.first,
   };
@@ -291,19 +287,15 @@ Future<_RoutineDeps> _buildRoutineSetupDeps({
           e.capabilities.contains('sets') &&
           e.capabilities.contains('load') &&
           e.capabilities.contains('reps'),
-      orElse: () => exercises.first,
     ),
     'timed' => exercises.firstWhere(
       (e) => e.capabilities.contains('time'),
-      orElse: () => exercises.first,
     ),
     'round' => exercises.firstWhere(
       (e) => e.capabilities.contains('rounds'),
-      orElse: () => exercises.first,
     ),
     'drill' => exercises.firstWhere(
       (e) => e.capabilities.contains('hold'),
-      orElse: () => exercises.first,
     ),
     _ => exercises.first,
   };

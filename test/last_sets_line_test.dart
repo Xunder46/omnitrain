@@ -102,7 +102,6 @@ Future<Exercise> _pickExercise(MockWorkoutRepository repo) async {
         e.capabilities.contains('sets') &&
         e.capabilities.contains('load') &&
         e.capabilities.contains('reps'),
-    orElse: () => exercises.first,
   );
 }
 

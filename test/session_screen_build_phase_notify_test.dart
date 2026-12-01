@@ -155,7 +155,6 @@ Future<_Phone> _phone({
     final exercises = await repo.getExercises();
     final exercise = exercises.firstWhere(
       (e) => e.capabilities.contains('reps'),
-      orElse: () => exercises.first,
     );
     final effortId = await phone.workoutState.addExerciseToSession(
       exercise,

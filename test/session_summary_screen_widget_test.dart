@@ -299,7 +299,6 @@ void main() {
       final exercises = await repo.getExercises();
       final roundExercise = exercises.firstWhere(
         (e) => e.capabilities.contains('rounds'),
-        orElse: () => exercises.first,
       );
 
       final effortId = await workoutState.addExerciseToSession(
@@ -338,7 +337,6 @@ void main() {
       final exercises = await repo.getExercises();
       final roundExercise = exercises.firstWhere(
         (e) => e.capabilities.contains('rounds'),
-        orElse: () => exercises.first,
       );
 
       await workoutState.addExerciseToSession(

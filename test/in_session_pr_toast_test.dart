@@ -212,22 +212,26 @@ void main() {
     });
 
     test('is monotonically non-decreasing in weight for fixed reps', () {
+      expect(StatsProgressService.epley1RM(0.0, 5), isNull);
       double? previous;
-      for (final w in [0.0, 1.0, 10.0, 50.0, 60.0, 100.0, 200.0]) {
+      for (final w in [1.0, 10.0, 50.0, 60.0, 100.0, 200.0]) {
         final e = StatsProgressService.epley1RM(w, 5);
-        if (previous != null && e != null) {
-          expect(e, greaterThanOrEqualTo(previous));
+        expect(e, isNotNull, reason: 'a positive weight and reps has an e1RM');
+        if (previous != null) {
+          expect(e!, greaterThanOrEqualTo(previous));
         }
         previous = e;
       }
     });
 
     test('is monotonically non-decreasing in reps for fixed weight', () {
+      expect(StatsProgressService.epley1RM(60.0, 0), isNull);
       double? previous;
-      for (final r in [0, 1, 2, 5, 10, 20, 30]) {
+      for (final r in [1, 2, 5, 10, 20, 30]) {
         final e = StatsProgressService.epley1RM(60.0, r);
-        if (previous != null && e != null) {
-          expect(e, greaterThanOrEqualTo(previous));
+        expect(e, isNotNull, reason: 'a positive weight and reps has an e1RM');
+        if (previous != null) {
+          expect(e!, greaterThanOrEqualTo(previous));
         }
         previous = e;
       }
@@ -1054,8 +1058,12 @@ void main() {
           // One earlier finished workout with a LOWER best (50 kg × 5
           // → e1RM 58.33), so each of the three beating sets below is
           // a real record, not a first-ever one (plan 252).
-          final sOldStartMs =
-              DateTime.utc(2025, 1, 1, 12).millisecondsSinceEpoch;
+          final sOldStartMs = DateTime.utc(
+            2025,
+            1,
+            1,
+            12,
+          ).millisecondsSinceEpoch;
           await _seedCompletedSetSession(
             repo,
             sessionId: 's-old',
@@ -1137,107 +1145,112 @@ void main() {
   group(
     'S-010: Free Training (null modality) with a set effort fires a PR',
     () {
-      testWidgets('S-010a: null modality + set effort + lower prior best → toast', (
-        WidgetTester tester,
-      ) async {
-        await tester.binding.setSurfaceSize(const Size(400, 1000));
-        final repo = await _freshRepo();
-        final exA = (await repo.getExercises()).first;
+      testWidgets(
+        'S-010a: null modality + set effort + lower prior best → toast',
+        (WidgetTester tester) async {
+          await tester.binding.setSurfaceSize(const Size(400, 1000));
+          final repo = await _freshRepo();
+          final exA = (await repo.getExercises()).first;
 
-        // A lower earlier best (50 kg × 5 → e1RM 58.33), so the set
-        // below is a real record, not a first-ever one (plan 252).
-        final sOldStartMs = DateTime.utc(2025, 1, 1, 12).millisecondsSinceEpoch;
-        await _seedCompletedSetSession(
-          repo,
-          sessionId: 's-old',
-          startedAtMs: sOldStartMs,
-          endedAtMs: sOldStartMs + 3600000,
-          exerciseId: exA.id,
-          reps: 5,
-          weight: 50.0,
-        );
+          // A lower earlier best (50 kg × 5 → e1RM 58.33), so the set
+          // below is a real record, not a first-ever one (plan 252).
+          final sOldStartMs = DateTime.utc(
+            2025,
+            1,
+            1,
+            12,
+          ).millisecondsSinceEpoch;
+          await _seedCompletedSetSession(
+            repo,
+            sessionId: 's-old',
+            startedAtMs: sOldStartMs,
+            endedAtMs: sOldStartMs + 3600000,
+            exerciseId: exA.id,
+            reps: 5,
+            weight: 50.0,
+          );
 
-        // Free Training: pass no modality to createNewSession so the
-        // session.modality is null. The effortKind defaults to 'set'
-        // for the chosen 'reps' metric.
-        final workoutState = WorkoutState(repo);
-        await workoutState.createNewSession();
+          // Free Training: pass no modality to createNewSession so the
+          // session.modality is null. The effortKind defaults to 'set'
+          // for the chosen 'reps' metric.
+          final workoutState = WorkoutState(repo);
+          await workoutState.createNewSession();
 
-        final deps = await pumpLiveSessionScreen(
-          tester,
-          repo: repo,
-          workoutState: workoutState,
-          exerciseId: exA.id,
-          exerciseName: exA.name,
-          reps: 5,
-          weightKg: 60.0,
-        );
+          final deps = await pumpLiveSessionScreen(
+            tester,
+            repo: repo,
+            workoutState: workoutState,
+            exerciseId: exA.id,
+            exerciseName: exA.name,
+            reps: 5,
+            weightKg: 60.0,
+          );
 
-        await deps.openDetailView();
-        await tester.tap(find.widgetWithText(FilledButton, 'Log Set'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
+          await deps.openDetailView();
+          await tester.tap(find.widgetWithText(FilledButton, 'Log Set'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
 
-        expect(find.text('Congrats! New PR'), findsOneWidget);
-      });
+          expect(find.text('Congrats! New PR'), findsOneWidget);
+        },
+      );
     },
   );
 
   group('S-25205: bodyweight reps-axis — a first time is not a record', () {
-    testWidgets(
-      'S-25205a: no history → 12 reps then 15 reps fire no toast',
-      (WidgetTester tester) async {
-        await tester.binding.setSurfaceSize(const Size(400, 1000));
-        final repo = await _freshRepo();
-        final exA = (await repo.getExercises()).first;
+    testWidgets('S-25205a: no history → 12 reps then 15 reps fire no toast', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1000));
+      final repo = await _freshRepo();
+      final exA = (await repo.getExercises()).first;
 
-        final workoutState = WorkoutState(repo);
-        await workoutState.markExerciseInfoHintSeen();
-        await workoutState.markExerciseNotesHintSeen();
-        await workoutState.createNewSession(modality: 'resistance_lifting');
+      final workoutState = WorkoutState(repo);
+      await workoutState.markExerciseInfoHintSeen();
+      await workoutState.markExerciseNotesHintSeen();
+      await workoutState.createNewSession(modality: 'resistance_lifting');
 
-        // Two bodyweight entries (weight 0 → the reps axis): 12 reps,
-        // then 15. No earlier finished workout holds this exercise,
-        // so neither rep count is a record (plan 252 D-25201).
-        final effortId = await workoutState.addExerciseToSession(
-          exA,
-          chosenMetric: 'reps',
-        );
-        await workoutState.addEntry(effortId);
-        await workoutState.updateEntryValue(effortId, 0, 'reps', 12);
-        await workoutState.updateEntryValue(effortId, 0, 'weight', 0.0);
-        await workoutState.updateEntryValue(effortId, 1, 'reps', 15);
-        await workoutState.updateEntryValue(effortId, 1, 'weight', 0.0);
+      // Two bodyweight entries (weight 0 → the reps axis): 12 reps,
+      // then 15. No earlier finished workout holds this exercise,
+      // so neither rep count is a record (plan 252 D-25201).
+      final effortId = await workoutState.addExerciseToSession(
+        exA,
+        chosenMetric: 'reps',
+      );
+      await workoutState.addEntry(effortId);
+      await workoutState.updateEntryValue(effortId, 0, 'reps', 12);
+      await workoutState.updateEntryValue(effortId, 0, 'weight', 0.0);
+      await workoutState.updateEntryValue(effortId, 1, 'reps', 15);
+      await workoutState.updateEntryValue(effortId, 1, 'weight', 0.0);
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: WorkoutSessionScreen(
-              workoutState: workoutState,
-              routineState: RoutineState(repo),
-              sessionSummaryService: SessionSummaryService(repo),
-              timerAlertService: FakeTimerAlertService(),
-              settingsState: SettingsState(repo, fakePreferencesService()),
-            ),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkoutSessionScreen(
+            workoutState: workoutState,
+            routineState: RoutineState(repo),
+            sessionSummaryService: SessionSummaryService(repo),
+            timerAlertService: FakeTimerAlertService(),
+            settingsState: SettingsState(repo, fakePreferencesService()),
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.text(exA.name).first);
-        await tester.pumpAndSettle();
+      await tester.tap(find.text(exA.name).first);
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.widgetWithText(FilledButton, 'Log Set'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('Congrats! New PR'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Log Set'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Congrats! New PR'), findsNothing);
 
-        await tester.pumpAndSettle(const Duration(seconds: 5));
+      await tester.pumpAndSettle(const Duration(seconds: 5));
 
-        await tester.tap(find.widgetWithText(FilledButton, 'Log Set'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-        expect(find.text('Congrats! New PR'), findsNothing);
-      },
-    );
+      await tester.tap(find.widgetWithText(FilledButton, 'Log Set'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Congrats! New PR'), findsNothing);
+    });
 
     testWidgets(
       'S-25205b: prior 18-rep workout → a 20-rep set fires one toast',

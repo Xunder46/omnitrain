@@ -211,7 +211,6 @@ void main() {
     final exercises = await deps.repository.getExercises();
     final roundExercise = exercises.firstWhere(
       (e) => e.capabilities.contains('rounds'),
-      orElse: () => exercises.first,
     );
 
     final effortId = await deps.workoutState.addExerciseToSession(
@@ -305,8 +304,7 @@ void main() {
     final deps = await setupStates();
     final exercises = await deps.repository.getExercises();
     final exercise = exercises.firstWhere(
-      (e) => e.capabilities.contains('set'),
-      orElse: () => exercises.first,
+      (e) => e.capabilities.contains('sets'),
     );
 
     final effortId = await deps.workoutState.addExerciseToSession(exercise);
@@ -334,8 +332,7 @@ void main() {
       final deps = await setupStates();
       final exercises = await deps.repository.getExercises();
       final exercise = exercises.firstWhere(
-        (e) => e.capabilities.contains('set'),
-        orElse: () => exercises.first,
+        (e) => e.capabilities.contains('sets'),
       );
 
       final effortId = await deps.workoutState.addExerciseToSession(exercise);

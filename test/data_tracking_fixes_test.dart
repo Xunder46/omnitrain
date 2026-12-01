@@ -363,7 +363,6 @@ void main() {
         // Find an exercise with the bilateral capability (e.g. dumbbell row).
         final bilateral = exercises.firstWhere(
           (e) => e.capabilities.contains('bilateral'),
-          orElse: () => exercises.first,
         );
 
         final state = WorkoutState(repo);
@@ -467,7 +466,6 @@ void main() {
       final exercises = await repo.getExercises();
       final setExercise = exercises.firstWhere(
         (e) => e.capabilities.contains('load'),
-        orElse: () => exercises.first,
       );
 
       // Add the exercise to the routine.
