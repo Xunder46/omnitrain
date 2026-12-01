@@ -343,6 +343,44 @@ void main() {
         expect(carry.best.addedWeightKg, 10);
       });
 
+      test('S-904f a tie on the best reps keeps the larger added weight, '
+          'whichever set came later', () async {
+        await seedExercise(repo, id: 'ex-dip', name: 'Dip');
+        await seedSession(repo, sessionId: 's-904f', daysAgo: 1);
+        await addSetEffort(
+          repo,
+          segmentId: 'seg-s-904f',
+          effortId: 'eff-904f-dip',
+          exerciseId: 'ex-dip',
+        );
+        // The heavier set comes first; the equal-rep set after it is lighter.
+        await seedSetEntry(
+          repo,
+          effortId: 'eff-904f-dip',
+          number: 0,
+          reps: 10,
+          weightKg: 0,
+          addedWeightKg: 5,
+        );
+        await seedSetEntry(
+          repo,
+          effortId: 'eff-904f-dip',
+          number: 1,
+          reps: 10,
+          weightKg: 0,
+          addedWeightKg: 2,
+        );
+
+        final metrics = await StatsProgressService(
+          repo,
+        ).computeExerciseMetrics();
+
+        final dip = summaryOf(metrics, 'ex-dip');
+        expect(dip.best.metric, NativeMetric.reps);
+        expect(dip.best.value, 10);
+        expect(dip.best.addedWeightKg, 5);
+      });
+
       test(
         'S-905 an exercise logged under two kinds sits in one section',
         () async {
