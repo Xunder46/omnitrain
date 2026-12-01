@@ -13,6 +13,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnitrain/core/models/exercise_metric.dart';
+import 'package:omnitrain/core/models/session_summary.dart';
 import 'package:omnitrain/core/services/stats_progress_service.dart';
 import 'package:omnitrain/data/models/models.dart';
 import 'package:omnitrain/data/repositories/workout_repository.dart';
@@ -185,6 +186,12 @@ Future<SessionSummaryBuilder> builderFor(
         timerManager.setRoundInstances(
           effort.id,
           await repo.getRoundInstances(effort.id),
+        );
+      }
+      if (effort.effortKind == 'timed' || effort.effortKind == 'drill') {
+        timerManager.setTimedInstances(
+          effort.id,
+          await repo.getTimedInstances(effort.id),
         );
       }
     }
@@ -636,6 +643,84 @@ void main() {
           's-908',
         )).buildSessionSummary(session!);
         expect(summary.totalRounds, bjj.best.value);
+      });
+
+      test('the session summary totals finished interval and hold time and '
+          'counts only finished entries', () async {
+        await seedExercise(repo, id: 'ex-run', name: 'Easy Run');
+        await seedExercise(repo, id: 'ex-hold', name: 'Plank');
+        await seedSession(
+          repo,
+          sessionId: 's-912',
+          modality: 'cardio_endurance',
+        );
+        await addTimedEffort(
+          repo,
+          segmentId: 'seg-s-912',
+          effortId: 'eff-912-run',
+          exerciseId: 'ex-run',
+        );
+        await seedTimedEntry(
+          repo,
+          effortId: 'eff-912-run',
+          entryIndex: 0,
+          durationSecs: 60,
+        );
+        await seedTimedEntry(
+          repo,
+          effortId: 'eff-912-run',
+          entryIndex: 1,
+          durationSecs: 90,
+        );
+        await repo.createTimedInstance(
+          timedInstance(
+            'eff-912-run',
+            2,
+            durationSecs: 30,
+            entryIndex: 2,
+            state: TimedState.notStarted,
+          ),
+        );
+        await seedHolds(
+          repo,
+          segmentId: 'seg-s-912',
+          effortId: 'eff-912-hold',
+          exerciseId: 'ex-hold',
+          holdSecs: [30, 45],
+          addedWeightKg: [0, 0],
+        );
+        await repo.createTimedInstance(
+          timedInstance(
+            'eff-912-hold',
+            2,
+            durationSecs: 20,
+            entryIndex: 2,
+            state: TimedState.notStarted,
+          ),
+        );
+
+        final session = await repo.getSession('s-912');
+        final summary = (await builderFor(
+          repo,
+          's-912',
+        )).buildSessionSummary(session!);
+
+        expect(summary.totalCardioDurationMs, 150000);
+        expect(summary.totalDrillDurationMs, 75000);
+        ExerciseSummary of(String id) =>
+            summary.exercises.singleWhere((e) => e.exerciseId == id);
+        expect(
+          of('ex-run').setsCompleted,
+          2,
+          reason: 'the unstarted one is not done',
+        );
+        expect(
+          of('ex-hold').setsCompleted,
+          2,
+          reason: 'the unstarted hold is not done',
+        );
+        expect(of('ex-run').totalDurationMs, 150000);
+        expect(of('ex-hold').totalDurationMs, 75000);
       });
 
       test('S-909 an exercise with exactly one session', () async {

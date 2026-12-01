@@ -3235,6 +3235,30 @@ void main() {
 
       expect(state.currentSession!.perceivedSessionRpe, 7.0);
     });
+
+    test('updateSessionRpe ignores a rating outside 1 to 10', () async {
+      final repo = await _freshRepo();
+      final state = WorkoutState(repo);
+      await state.createNewSession();
+      await state.endSession();
+
+      final sessionId = state.currentSession!.id;
+      await state.updateSessionRpe(sessionId, 7.0);
+      for (final bad in [0.0, 0.5, 10.5, 11.0]) {
+        await state.updateSessionRpe(sessionId, bad);
+        expect(
+          state.currentSession!.perceivedSessionRpe,
+          7.0,
+          reason: 'a rating of $bad is refused and the 7.0 stays',
+        );
+      }
+
+      // The ends of the scale are accepted.
+      await state.updateSessionRpe(sessionId, 1.0);
+      expect(state.currentSession!.perceivedSessionRpe, 1.0);
+      await state.updateSessionRpe(sessionId, 10.0);
+      expect(state.currentSession!.perceivedSessionRpe, 10.0);
+    });
   });
 
   // ══════════════════════════════════════════════════════════════════════════

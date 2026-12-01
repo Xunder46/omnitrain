@@ -231,6 +231,45 @@ void main() {
         );
       });
 
+      test('deleteSeriesFrom keeps a row that is only completed and a row that '
+          'is only linked', () async {
+        final repo = await harness.open();
+        final rows = await seedSeries(repo);
+        PlannedSession withState(
+          PlannedSession r, {
+          required bool completed,
+          String? linked,
+        }) => PlannedSession(
+          id: r.id,
+          ownerUserId: r.ownerUserId,
+          scheduledDateMs: r.scheduledDateMs,
+          modality: r.modality,
+          routineTemplateId: r.routineTemplateId,
+          title: r.title,
+          note: r.note,
+          isCompleted: completed,
+          linkedSessionId: linked,
+          recurrenceRule: r.recurrenceRule,
+          createdAtMs: r.createdAtMs,
+          updatedAtMs: r.updatedAtMs,
+        );
+        // Row 1 completed with no link; row 2 linked but not completed.
+        await repo.updatePlannedSession(withState(rows[1], completed: true));
+        await repo.updatePlannedSession(
+          withState(rows[2], completed: false, linked: 'session-y'),
+        );
+
+        await CalendarState(repo).deleteSeriesFrom(rows[0]);
+
+        final ids = (await rowsSorted(repo)).map((r) => r.id).toSet();
+        expect(
+          ids,
+          {rows[1].id, rows[2].id},
+          reason:
+              'logged history stays: only the plain upcoming rows 0 and 3 go',
+        );
+      });
+
       test('S-27730 deleting a missed plan from a series removes it and the '
           'later upcoming rows, not past rows after it', () async {
         final repo = await harness.open();
