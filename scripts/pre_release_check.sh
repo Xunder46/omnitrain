@@ -920,6 +920,23 @@ else
     else
       log_err "flutter test failed. A red suite never ships."
     fi
+
+    # The daylight-saving tests skip themselves in a zone without a clock
+    # change (UTC, Arizona), so the plain run above proves nothing about them
+    # on such a machine. Run them again in a fixed DST zone so the gate does
+    # not depend on where this machine thinks it is.
+    echo ""
+    echo "  — DST tests pinned to America/New_York —"
+    if TZ=America/New_York flutter test \
+        test/calendar_streak_state_test.dart \
+        test/fuel_burned_per_day_test.dart \
+        test/health_active_energy_read_test.dart \
+        test/nutrition_target_dst_walk_test.dart \
+        test/stats_dst_day_arithmetic_test.dart; then
+      log_ok "DST tests passed in America/New_York"
+    else
+      log_err "DST tests failed in America/New_York."
+    fi
   fi
 fi
 
