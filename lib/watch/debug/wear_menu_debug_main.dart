@@ -16,6 +16,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -162,6 +163,28 @@ Future<void> _run() async {
   await paths.startFromRoutine('routine-demo');
 
   final navigator = GlobalKey<NavigatorState>();
+  // On a watch the shell gets the real screen, its real shape and the
+  // system's own swipe-back, so what the harness shows is what the wear build
+  // shows (plan 353b): the desktop frame below would force a 227 dp face onto
+  // a smaller watch.
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    runApp(
+      WatchScreenShape(
+        isRound: await readWearScreenRound(),
+        child: WearApp(
+          engine: engine,
+          paths: paths,
+          nutrition: nutrition,
+          orchestrator: orchestrator,
+          transport: transport,
+          navigatorKey: navigator,
+          preferences: preferences,
+          rating: rating,
+        ),
+      ),
+    );
+    return;
+  }
   runApp(
     // Deliberately plain: this harness shows the menu, not theme work. The
     // 227x227 clip stands in for the round watch face a desktop window lacks;

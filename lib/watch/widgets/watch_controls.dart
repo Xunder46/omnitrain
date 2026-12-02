@@ -11,6 +11,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
+import 'watch_screen_shape.dart';
 
 /// The wrist's one rule for a small screen (plan 282, D-28201). Real Wear OS
 /// watches are 192 to 240 dp tall; a phone-sized window is far above that.
@@ -26,6 +27,44 @@ abstract final class WatchLayout {
   /// Needs a `MediaQuery` above [context] (any widget under a `MaterialApp`).
   static bool isCompact(BuildContext context) =>
       MediaQuery.sizeOf(context).height < compactBelow;
+}
+
+/// Keeps a full-width piece — a primary button, a top line — inside a round
+/// face (plan 353b): on a round screen it pads the piece in to the sides of the
+/// face's inscribed square, counting the side room the screen already gives as
+/// [alreadyInset]; on a square or unknown screen it adds nothing.
+class WatchRoundInset extends StatelessWidget {
+  const WatchRoundInset({
+    super.key,
+    required this.child,
+    this.alreadyInset = 0,
+  });
+
+  /// Each side of the inscribed square sits this share of the width in from
+  /// the face's edge: (1 - 1/sqrt(2)) / 2, 28 dp on a 192 dp watch.
+  static const double inscribedSideShare = 0.1464;
+
+  /// The side room the screen's own padding already gives the piece.
+  final double alreadyInset;
+  final Widget child;
+
+  /// The extra side padding a piece needs on the screen [context] sits on.
+  static double sideFor(BuildContext context, {double alreadyInset = 0}) {
+    if (!WatchScreenShape.isRoundOf(context)) return 0;
+    final inset =
+        MediaQuery.sizeOf(context).width * inscribedSideShare - alreadyInset;
+    return inset > 0 ? inset : 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final side = sideFor(context, alreadyInset: alreadyInset);
+    if (side == 0) return child;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
+  }
 }
 
 /// Turn accumulated between rotary events, holding the travel that did not add

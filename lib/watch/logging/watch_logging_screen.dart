@@ -283,8 +283,7 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
   }
 
   /// The big readout's text, or null for a set and when there is no exercise.
-  String? get _readout =>
-      widget.state.canLog ? widget.state.workReadout : null;
+  String? get _readout => widget.state.canLog ? widget.state.workReadout : null;
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +322,11 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
                             ],
                           ),
                   ),
-                  _logButton(context, compact: compact),
+                  // Inside the circle on a round watch (plan 353b).
+                  WatchRoundInset(
+                    alreadyInset: WatchLoggingScreen.surfaceInset,
+                    child: _logButton(context, compact: compact),
+                  ),
                 ],
               ),
             ),
@@ -381,11 +384,12 @@ class _WatchLoggingScreenState extends State<WatchLoggingScreen>
         readout,
         textAlign: TextAlign.center,
         maxLines: 1,
-        style: (compact ? styles.headlineMedium : styles.displaySmall)?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: scheme.onSurface,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+        style: (compact ? styles.headlineMedium : styles.displaySmall)
+            ?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
       ),
     );
   }

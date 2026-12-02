@@ -202,16 +202,19 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                     textAlign: TextAlign.center,
                     maxLines: 1,
                   ),
-                  Text(
-                    labels.now,
-                    style: dim
-                        ? styles.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          )
-                        : styles.labelMedium,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  WatchRoundInset(
+                    alreadyInset: WatchRestScreen.surfaceInset,
+                    child: Text(
+                      labels.now,
+                      style: dim
+                          ? styles.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            )
+                          : styles.labelMedium,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   Expanded(
                     child: Center(
@@ -223,8 +226,7 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                             Semantics(
                               label: 'Rest time',
                               value: WatchSpokenText.duration(
-                                seconds:
-                                    widget.state.restElapsedSeconds() ?? 0,
+                                seconds: widget.state.restElapsedSeconds() ?? 0,
                               ),
                               excludeSemantics: true,
                               child: Text(
@@ -255,7 +257,11 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  _nextButton(context, labels.next, compact, dim),
+                  // Inside the circle on a round watch (plan 353b).
+                  WatchRoundInset(
+                    alreadyInset: WatchRestScreen.surfaceInset,
+                    child: _nextButton(context, labels.next, compact, dim),
+                  ),
                 ],
               ),
             ),
@@ -316,7 +322,12 @@ class _WatchRestScreenState extends State<WatchRestScreen> {
   /// shape is set explicitly, as the design system requires of every button;
   /// the next line rides along as the hint (D-31606). Dimmed, an outline
   /// button in the same shape (plan 336b).
-  Widget _nextButton(BuildContext context, String hint, bool compact, bool dim) {
+  Widget _nextButton(
+    BuildContext context,
+    String hint,
+    bool compact,
+    bool dim,
+  ) {
     final style = ButtonStyle(
       shape: WidgetStateProperty.all(
         RoundedRectangleBorder(
