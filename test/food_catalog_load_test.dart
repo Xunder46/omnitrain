@@ -267,7 +267,7 @@ void main() {
         final withSkin = byId['chicken_thigh_skin_on'];
         expect(withSkin, isNotNull, reason: 'with-skin thigh must be bundled');
         expect(withSkin!.name, 'Chicken thigh, with skin');
-        expect(withSkin.fat, greaterThan(byId['chicken_thigh']!.fat!));
+        expect(withSkin.fat, greaterThan(byId['chicken_thigh']!.fat));
       },
     );
 
