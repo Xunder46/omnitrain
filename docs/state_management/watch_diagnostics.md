@@ -83,9 +83,9 @@ it builds `MyApp`: a release build passes null and Settings shows no row. The ow
 entry back in a release build — `--dart-define=OMNITRAIN_DIAGNOSTICS=true` on the phone,
 `OMNITRAIN_DIAGNOSTICS` in the watch app target's Active Compilation Conditions (Release) or
 `OMNITRAIN_DIAGNOSTICS=1` in the scheme's run action on the watch. Both gates carry a pre-release
-switch: `kHideDiagnosticsInRelease` on the phone (it also gates the Wear wrist) is `true` from the first
-public release (2026-12-01), so the shipping rule above holds; `DiagnosticsEntryPoint.hidesInRelease` on
-the Apple watch is still `false`, which keeps the Apple watch's entry in its release builds. Verified by
+switch: `kHideDiagnosticsInRelease` on the phone (it also gates the Wear wrist) and
+`DiagnosticsEntryPoint.hidesInRelease` on the Apple watch are both `true` from the first public release
+(2026-12-01), so the shipping rule above holds on all three. Verified by
 `WatchDiagnosticsSourceTests.testS17704TheEntryPointIsGatedThroughTheAppTargetGate`,
 `testS17705TheWatchBuildConfigurationsCarryTheRightConditions`,
 `testS17707HidingTheEntryNeverStopsTheRecording`, `test/diagnostics_entry_test.dart` (S-17701,

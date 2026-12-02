@@ -20,7 +20,7 @@ const bool kOmnitrainDiagnosticsOverride = bool.fromEnvironment(
 );
 
 /// Pre-release switch: true hides the entry point in release builds. Turned on
-/// for the first public release (owner, 2026-12-01). The Apple watch has the
+/// for the first public release (owner, 2026-12-01), as is the Apple watch's
 /// matching `hidesInRelease` in `DiagnosticsEntryPoint.swift`.
 const bool kHideDiagnosticsInRelease = true;
 
