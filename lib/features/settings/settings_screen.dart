@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/health_constants.dart';
 import '../../core/constants/omni_theme.dart';
+import '../../core/platform/privacy_policy_channel.dart';
 import '../../core/models/app_version_info.dart';
 import '../../core/services/backup_file_gateway.dart';
 import '../../core/services/backup_service.dart';
@@ -284,6 +285,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
+                  if (privacyPolicyRowAvailable) ...[
+                    const OmniCardHeader(title: 'ABOUT'),
+                    const _PrivacyPolicySection(),
+                    const SizedBox(height: 24),
+                  ],
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1135,6 +1141,41 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
           ),
         ),
         onTap: empty ? null : _copy,
+      ),
+    );
+  }
+}
+
+/// The privacy policy row (Android only): opens the page in the browser, the
+/// same page Health Connect links to from its permission screens.
+class _PrivacyPolicySection extends StatelessWidget {
+  const _PrivacyPolicySection();
+
+  Future<void> _open(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    final opened = await openPrivacyPolicy();
+    if (!opened) {
+      OmniMessage.showOn(messenger, theme, 'Could not open a browser');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return OmniSurface(
+      padding: EdgeInsets.zero,
+      child: _SettingsRow(
+        key: const Key('privacy-policy-row'),
+        label: 'Privacy policy',
+        trailing: Text(
+          'Open',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        semanticsLabel: 'Privacy policy, opens in the browser',
+        onTap: () => _open(context),
       ),
     );
   }

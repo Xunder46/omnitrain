@@ -43,6 +43,16 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application>
+        <!--
+          Play requires every Wear OS app to say whether it works without its
+          phone app. Like the Apple watch (WKRunsIndependentlyOfCompanionApp = NO),
+          the wrist app is a companion: it takes its routines, exercises and
+          settings from the phone app.
+        -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="false" />
+
         <!-- The ambient observer of the rest screen (plan 336b): older watches ship it as a library. -->
         <uses-library
             android:name="com.google.android.wearable"

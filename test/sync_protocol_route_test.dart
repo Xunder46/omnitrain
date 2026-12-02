@@ -38,7 +38,7 @@ Map<String, Object?> _loadSchemaDocuments() {
   return {
     for (final file in root.listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.json'))
-        file.path.substring(root.path.length + 1): jsonDecode(
+        file.path.substring(root.path.length + 1).replaceAll(r'\', '/'): jsonDecode(
           file.readAsStringSync(),
         ),
   };

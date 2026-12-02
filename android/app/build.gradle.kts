@@ -24,6 +24,10 @@ plugins {
     // before it goes anywhere near a release.
 }
 
+// The wrist bundle's version code is this plus the pubspec build number (see
+// the `wear` flavor). Keep the pubspec build number below it.
+val WEAR_VERSION_CODE_OFFSET = 100000
+
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -81,6 +85,11 @@ android {
             dimension = "device"
             // Wear OS 3 and later.
             minSdk = 30
+            // Play needs a distinct version code for every bundle uploaded to
+            // one listing, across all tracks; the phone and wrist bundles share
+            // the application id, so the wrist's code is the pubspec build
+            // number plus a fixed offset. The phone keeps the build number.
+            versionCode = WEAR_VERSION_CODE_OFFSET + flutter.versionCode
         }
     }
 

@@ -19,10 +19,10 @@ const bool kOmnitrainDiagnosticsOverride = bool.fromEnvironment(
   'OMNITRAIN_DIAGNOSTICS',
 );
 
-/// Pre-release switch: while the app is not released, release builds keep the
-/// entry point too. Set to `true` before shipping to hide it again in release
-/// (the watch has the matching `hidesInRelease` in `DiagnosticsEntryPoint.swift`).
-const bool kHideDiagnosticsInRelease = false;
+/// Pre-release switch: true hides the entry point in release builds. Turned on
+/// for the first public release (owner, 2026-12-01). The Apple watch has the
+/// matching `hidesInRelease` in `DiagnosticsEntryPoint.swift`.
+const bool kHideDiagnosticsInRelease = true;
 
 /// The gate `lib/main.dart` reads when it builds `MyApp`.
 const bool kDiagnosticsEntryVisible =

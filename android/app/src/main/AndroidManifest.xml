@@ -81,15 +81,30 @@
             </intent-filter>
         </activity>
         <!--
-          Health Connect permission-rationale route. Health Connect links
-          back to the app's privacy policy from its permission screen;
-          the alias must target an activity that can present it (this app
-          routes to the main activity, which owns the policy route).
+          The privacy policy, opened in the browser. Health Connect on Android
+          13 and earlier only grants access to an app with an activity that
+          answers its permissions-rationale intent (the <queries> entry below
+          lets the app see Health Connect; this lets Health Connect see the
+          app), and that activity must show the privacy policy.
+        -->
+        <activity
+            android:name=".PrivacyPolicyActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!--
+          Android 14 and later: Health Connect's link to the app's privacy
+          policy from its permission screen; it opens the same page.
         -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"
-            android:targetActivity=".MainActivity"
+            android:targetActivity=".PrivacyPolicyActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />

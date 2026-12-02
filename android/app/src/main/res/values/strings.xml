@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The privacy policy Health Connect and the Settings row open (PrivacyPolicyActivity). -->
+    <string name="privacy_policy_url" translatable="false">https://xunder46.github.io/omnitrain_policy/</string>
+</resources>

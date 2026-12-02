@@ -138,6 +138,17 @@ D-17702). Hiding the row is verified by `test/settings_diagnostics_test.dart`, g
 `test/diagnostics_wiring_source_test.dart`, group `S-17702 main.dart gates the Settings diagnostics
 argument`. See [The Watch Diagnostics Log](state_management/watch_diagnostics.md).
 
+### About: privacy policy (Android)
+
+On Android, an ABOUT section above the version footer carries one `Privacy policy` row with an `Open`
+label; a tap opens the policy page in the browser (`openPrivacyPolicy`,
+`lib/core/platform/privacy_policy_channel.dart`, over the `omnitrain/privacy_policy` channel in
+`MainActivity.kt`) and says `Could not open a browser` when none can. The page address is the Android
+string resource `privacy_policy_url`, the same page Health Connect opens from its permission screens
+(`PrivacyPolicyActivity`). iOS shows no ABOUT section: its policy is linked from the App Store listing.
+Not covered by a widget test (the row is gated on the platform); seen on an Android 14 emulator on
+2026-12-01.
+
 ### Version Footer
 
 The footer reports the installed app version and build, resolved once at startup from

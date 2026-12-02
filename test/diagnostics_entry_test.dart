@@ -68,7 +68,11 @@ void main() {
       ),
       isTrue,
     );
-    expect(kHideDiagnosticsInRelease, isFalse, reason: 'not released yet');
+    expect(
+      kHideDiagnosticsInRelease,
+      isTrue,
+      reason: 'hidden in release from the first public release (2026-12-01)',
+    );
     expect(kDiagnosticsEntryVisible, isTrue);
   });
 
