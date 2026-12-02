@@ -9,11 +9,13 @@ import '../models/backup_snapshot.dart';
 import '../models/muscle_taxonomy.dart';
 import '../datasources/food_catalog_loader.dart';
 import '../../mock/seed_data.dart';
+import '../../core/constants/bundled_food_ids.dart';
 import '../../core/constants/data_version.dart';
 import '../../core/constants/modality_config.dart';
 import '../../core/constants/water_constants.dart';
 import '../../core/services/data_migration_service.dart';
 import '../../core/services/duplicate_food_groups_merge.dart';
+import '../../core/services/orphan_food_copies_promotion.dart';
 import '../../core/services/retired_template_rows_cleanup.dart';
 import '../../core/services/routine_session_modality_backfill.dart';
 import '../../core/services/shipped_food_groups_repair.dart';
@@ -528,6 +530,13 @@ class HiveWorkoutRepository implements WorkoutRepository {
         22,
         'repairWatchRoutineBlocks',
         () => WatchRoutineBlocksRepair(repo).run(),
+      ),
+      // ONE-OFF (plan 354) — retire after launch. See
+      // OrphanFoodCopiesPromotion and docs/db_integration.md.
+      _MethodStep(
+        23,
+        'promoteOrphanFoodCopies',
+        () => OrphanFoodCopiesPromotion(repo).run(),
       ),
     ];
   }
@@ -2401,8 +2410,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
       // Safety: bundled catalog foods are never passed here (the
       // bundled-food guard at the state layer rejects them), but
       // double-check defensively in case a future caller forgets.
-      // The bundled id set lives in `FoodLibraryState._bundledCatalogFoodIds`
-      // which the repository does not import; the state layer is
+      // The bundled id set is `bundledCatalogFoodIds`; the state layer is
       // the only caller and filters before invoking this method.
       final updated = food.copyWith(groupId: targetGroupId, updatedAtMs: now);
       await _foodCatalogBox.put(id, updated.toMap());
@@ -3667,6 +3675,14 @@ class HiveWorkoutRepository implements WorkoutRepository {
       collections[name] = rows;
     }
 
+    // The foods the user created live in the bundled-catalog box, so they
+    // travel as a collection of their own (plan 354, D-35401).
+    collections[createdFoodsCollection] = <String, Object?>{
+      for (final entry in _foodCatalogBox.toMap().entries)
+        if (!bundledCatalogFoodIds.contains(entry.key.toString()))
+          entry.key.toString(): _jsonSafeValue(entry.value),
+    };
+
     final lists = <String, Map<String, List<Object?>>>{};
     for (final name in _backupListBoxes) {
       final rows = <String, List<Object?>>{};
@@ -3700,6 +3716,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
     // Validate every name before writing anything, so an unknown collection
     // leaves the store exactly as it was.
     for (final name in snapshot.collections.keys) {
+      if (name == createdFoodsCollection) continue;
       if (_backupExcludedBoxes.contains(name) ||
           !_backupMapBoxes.contains(name)) {
         throw ArgumentError('Unknown backup collection: $name');
@@ -3712,6 +3729,7 @@ class HiveWorkoutRepository implements WorkoutRepository {
     }
 
     for (final entry in snapshot.collections.entries) {
+      if (entry.key == createdFoodsCollection) continue;
       final rows = <String, Map<String, dynamic>>{
         for (final row in entry.value.entries)
           row.key: Map<String, dynamic>.from(row.value as Map),
@@ -3729,6 +3747,27 @@ class HiveWorkoutRepository implements WorkoutRepository {
       final box = Hive.box<List>(entry.key);
       await box.clear();
       await box.putAll(rows);
+    }
+
+    // The created foods replace the device's own; the shipped rows are never
+    // touched, and a snapshot row that carries a shipped id is skipped. A
+    // snapshot from before plan 354 has no such collection and leaves the
+    // device's created foods as they are (D-35401, D-35402).
+    final createdFoods = snapshot.collections[createdFoodsCollection];
+    if (createdFoods != null) {
+      final ownIds = <dynamic>[
+        for (final key in _foodCatalogBox.keys)
+          if (!bundledCatalogFoodIds.contains(key.toString())) key,
+      ];
+      await _foodCatalogBox.deleteAll(ownIds);
+      await _foodCatalogBox.putAll(<String, Map<String, dynamic>>{
+        for (final row in createdFoods.entries)
+          if (!bundledCatalogFoodIds.contains(row.key))
+            row.key: <String, dynamic>{
+              ...Map<String, dynamic>.from(row.value as Map),
+              'is_catalog': 1,
+            },
+      });
     }
 
     // A restore replaces the sessions, so a snapshot without routes empties

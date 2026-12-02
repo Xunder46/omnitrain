@@ -546,7 +546,7 @@ void main() {
   test(
     'S-156: steps 15 to 19 are appended to both migration sequences',
     () async {
-      expect(currentDataVersion, equals(22));
+      expect(currentDataVersion, equals(23));
 
       final allMock = MockWorkoutRepository().dataMigrationStepsForTest();
       final allHive = HiveWorkoutRepository().dataMigrationStepsForTest();
@@ -554,17 +554,26 @@ void main() {
       // addressed from the end of the sequence up to 19.
       final mockSteps = allMock.where((s) => s.targetVersion <= 19).toList();
       final hiveSteps = allHive.where((s) => s.targetVersion <= 19).toList();
-      // Steps 20 (plan 264), 21 (plan 303) and 22 (plan 347) are checked at the end.
-      expect(allMock.last.targetVersion, equals(22));
-      expect(allMock.last.name, equals('repairWatchRoutineBlocks'));
-      expect(allHive.last.targetVersion, equals(22));
-      expect(allHive.last.name, equals('repairWatchRoutineBlocks'));
+      // Steps 20 (plan 264), 21 (plan 303), 22 (plan 347) and 23 (plan 354)
+      // are checked at the end.
+      expect(allMock.last.targetVersion, equals(23));
+      expect(allMock.last.name, equals('promoteOrphanFoodCopies'));
+      expect(allHive.last.targetVersion, equals(23));
+      expect(allHive.last.name, equals('promoteOrphanFoodCopies'));
       expect(
         allMock[allMock.length - 2].name,
-        equals('mergeDuplicateFoodGroups'),
+        equals('repairWatchRoutineBlocks'),
       );
       expect(
         allHive[allHive.length - 2].name,
+        equals('repairWatchRoutineBlocks'),
+      );
+      expect(
+        allMock[allMock.length - 3].name,
+        equals('mergeDuplicateFoodGroups'),
+      );
+      expect(
+        allHive[allHive.length - 3].name,
         equals('mergeDuplicateFoodGroups'),
       );
 
@@ -666,6 +675,7 @@ void main() {
           'repairDayKeys',
           'mergeDuplicateFoodGroups',
           'repairWatchRoutineBlocks',
+          'promoteOrphanFoodCopies',
         ]),
       );
       expect(await mock.getDataVersion(), equals(currentDataVersion));
@@ -745,6 +755,7 @@ void main() {
           'repairDayKeys',
           'mergeDuplicateFoodGroups',
           'repairWatchRoutineBlocks',
+          'promoteOrphanFoodCopies',
         ]),
       );
       expect(await repo.getDataVersion(), equals(currentDataVersion));
@@ -791,17 +802,26 @@ void main() {
       // addressed from the end of the sequence up to 19.
       final mockSteps = allMock.where((s) => s.targetVersion <= 19).toList();
       final hiveSteps = allHive.where((s) => s.targetVersion <= 19).toList();
-      // Steps 20 (plan 264), 21 (plan 303) and 22 (plan 347) are checked at the end.
-      expect(allMock.last.targetVersion, equals(22));
-      expect(allMock.last.name, equals('repairWatchRoutineBlocks'));
-      expect(allHive.last.targetVersion, equals(22));
-      expect(allHive.last.name, equals('repairWatchRoutineBlocks'));
+      // Steps 20 (plan 264), 21 (plan 303), 22 (plan 347) and 23 (plan 354)
+      // are checked at the end.
+      expect(allMock.last.targetVersion, equals(23));
+      expect(allMock.last.name, equals('promoteOrphanFoodCopies'));
+      expect(allHive.last.targetVersion, equals(23));
+      expect(allHive.last.name, equals('promoteOrphanFoodCopies'));
       expect(
         allMock[allMock.length - 2].name,
-        equals('mergeDuplicateFoodGroups'),
+        equals('repairWatchRoutineBlocks'),
       );
       expect(
         allHive[allHive.length - 2].name,
+        equals('repairWatchRoutineBlocks'),
+      );
+      expect(
+        allMock[allMock.length - 3].name,
+        equals('mergeDuplicateFoodGroups'),
+      );
+      expect(
+        allHive[allHive.length - 3].name,
         equals('mergeDuplicateFoodGroups'),
       );
 

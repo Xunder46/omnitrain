@@ -9,7 +9,7 @@
 //   S-34704 phone-made ids, a free session, a gone template and unnameable
 //           slot ids are left alone
 //   S-34705 an effort no routine effort claims stays loose, placed last
-//   S-34706 step 22 is the last step of both stores and repairs a seeded store
+//   S-34706 step 22 is in both stores and repairs a seeded store
 //   S-34707 an untagged session, a wrong exercise or kind, a wrong prefix
 //   S-34708 the blocks carry the session's start as their stamp
 //
@@ -563,7 +563,7 @@ void main() {
     },
   );
 
-  test('S-34706 step 22 is the last step of both stores and repairs a seeded '
+  test('S-34706 step 22 is in both stores and repairs a seeded '
       'store', () async {
     for (final factory in harnessFactories) {
       final harness = factory();
@@ -572,15 +572,11 @@ void main() {
         final steps =
             (repository as dynamic).dataMigrationStepsForTest()
                 as List<DataMigrationStep>;
-        expect(steps.last.targetVersion, 22, reason: harness.name);
-        expect(
-          steps.last.name,
-          'repairWatchRoutineBlocks',
-          reason: harness.name,
-        );
+        final step = steps.firstWhere((s) => s.targetVersion == 22);
+        expect(step.name, 'repairWatchRoutineBlocks', reason: harness.name);
 
         await _seedS34701Fixture(repository, 's-1');
-        await steps.last.run();
+        await step.run();
 
         final blocks = await _blocks(repository, 's-1');
         expect(

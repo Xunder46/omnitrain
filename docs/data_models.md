@@ -649,7 +649,7 @@ times`).
 The user-data side of one store, in the shape the backup file carries it: three maps keyed by box
 name and stored key — `collections` (map boxes as stored), `lists` (list boxes), `meta`
 (preferences and tombstones; bool, int or String only) — plus the store's `dataVersion` and
-`catalogVersion`. Built by `WorkoutRepository.exportSnapshot`, applied by `importSnapshot`;
+`catalogVersion`. The foods the user created ride in a collection of their own, `created_foods` (plan 354). Built by `WorkoutRepository.exportSnapshot`, applied by `importSnapshot`;
 allowlist, exclusions and restore rules are
 [DB Integration](db_integration.md#backup-file)'s.
 

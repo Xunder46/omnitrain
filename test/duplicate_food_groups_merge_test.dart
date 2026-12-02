@@ -356,15 +356,15 @@ void main() {
     });
 
     test('S-30310 the step is registered as 21 in both stores (plan 347 '
-        'appended step 22 after it)', () {
+        'plans 347 and 354 appended steps 22 and 23 after it)', () {
       final mock = MockWorkoutRepository().dataMigrationStepsForTest();
       final hive = HiveWorkoutRepository().dataMigrationStepsForTest();
       final mockStep = mock.singleWhere((step) => step.targetVersion == 21);
       final hiveStep = hive.singleWhere((step) => step.targetVersion == 21);
       expect(mockStep.name, _mergeStep);
       expect(hiveStep.name, _mergeStep);
-      expect(mock[mock.length - 2], same(mockStep));
-      expect(hive[hive.length - 2], same(hiveStep));
+      expect(mock[mock.length - 3], same(mockStep));
+      expect(hive[hive.length - 3], same(hiveStep));
     });
   });
 

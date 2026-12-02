@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../models/muscle_taxonomy.dart';
 import '../../mock/seed_data.dart';
 import '../../mock/food_catalog_seed.dart';
+import '../../core/constants/bundled_food_ids.dart';
 import '../../core/constants/data_version.dart';
 import '../../core/constants/modality_config.dart';
 import '../../core/constants/water_constants.dart';
@@ -13,6 +14,7 @@ import '../../core/services/data_migration_service.dart';
 import '../../core/services/retired_template_rows_cleanup.dart';
 import '../../core/services/routine_session_modality_backfill.dart';
 import '../../core/services/duplicate_food_groups_merge.dart';
+import '../../core/services/orphan_food_copies_promotion.dart';
 import '../../core/services/shipped_food_groups_repair.dart';
 import '../../core/services/watch_routine_blocks_repair.dart';
 import '../../core/utils/fuzzy_search.dart';
@@ -366,6 +368,13 @@ class MockWorkoutRepository implements WorkoutRepository {
         22,
         'repairWatchRoutineBlocks',
         () => WatchRoutineBlocksRepair(repo).run(),
+      ),
+      // ONE-OFF (plan 354) — retire after launch. See
+      // OrphanFoodCopiesPromotion and docs/db_integration.md.
+      _MockMigrationStep(
+        23,
+        'promoteOrphanFoodCopies',
+        () => OrphanFoodCopiesPromotion(repo).run(),
       ),
     ];
   }
@@ -2747,6 +2756,12 @@ class MockWorkoutRepository implements WorkoutRepository {
     };
     final collections = <String, Map<String, Object?>>{
       for (final name in _backupMapBoxes) name: mapStores[name]!.read(),
+      // The foods the user created travel as a collection of their own
+      // (plan 354, D-35401).
+      createdFoodsCollection: _modelRows(<String, Food>{
+        for (final entry in _catalogFoods.entries)
+          if (!bundledCatalogFoodIds.contains(entry.key)) entry.key: entry.value,
+      }, (f) => f.toMap()),
     };
     final lists = <String, Map<String, List<Object?>>>{
       for (final name in _backupListBoxes) name: listStores[name]!.read(),
@@ -2774,6 +2789,7 @@ class MockWorkoutRepository implements WorkoutRepository {
     // `nutrition_targets` box are classified the way the Hive runtime
     // classifies them: refused, and accepted-and-ignored.
     for (final name in snapshot.collections.keys) {
+      if (name == createdFoodsCollection) continue;
       if (!_backupMapBoxes.contains(name)) {
         throw ArgumentError('Unknown backup collection: $name');
       }
@@ -2787,10 +2803,25 @@ class MockWorkoutRepository implements WorkoutRepository {
     // Replace each carried collection; a collection the snapshot omits keeps
     // the Mock's rows, as a Hive box keeps its own.
     for (final entry in snapshot.collections.entries) {
+      if (entry.key == createdFoodsCollection) continue;
       mapStores[entry.key]!.write(entry.value);
     }
     for (final entry in snapshot.lists.entries) {
       listStores[entry.key]!.write(entry.value);
+    }
+
+    // The created foods replace the device's own; shipped rows are never
+    // touched and a snapshot row with a shipped id is skipped (D-35401,
+    // D-35402). A snapshot without the collection leaves them as they are.
+    final createdFoods = snapshot.collections[createdFoodsCollection];
+    if (createdFoods != null) {
+      _catalogFoods.removeWhere(
+        (id, _) => !bundledCatalogFoodIds.contains(id),
+      );
+      for (final entry in _parsedRows(createdFoods, Food.fromMap).entries) {
+        if (bundledCatalogFoodIds.contains(entry.key)) continue;
+        _catalogFoods[entry.key] = entry.value.copyWith(isCatalog: true);
+      }
     }
 
     // A restore replaces the sessions, so a snapshot without routes empties
