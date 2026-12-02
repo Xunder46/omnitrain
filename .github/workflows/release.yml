@@ -4,7 +4,7 @@ on:
 
 jobs:
   ios:
-    runs-on: macos-14
+    runs-on: macos-26
     # Job-level Sentry env. Declared ONCE per job so every step (build and
     # symbol upload) inherits the same values. Repeating these per-step
     # would mean a job could keep a stale SENTRY_PROJECT in one step while
