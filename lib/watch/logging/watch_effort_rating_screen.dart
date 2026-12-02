@@ -55,13 +55,23 @@ class _WatchEffortRatingScreenState extends State<WatchEffortRatingScreen> {
               behavior: HitTestBehavior.opaque,
               onVerticalDragUpdate: (details) => _rotate(details.delta.dy),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                // On a round watch the room above and below makes the fitted
+                // content scale down inside the circle (plan 353c).
+                padding: WatchRoundInset.listPadding(
+                  context,
+                  base: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                ),
                 child: LayoutBuilder(
-                  builder: (context, box) => FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(
-                      width: box.maxWidth,
-                      child: _content(context, compact),
+                  // Centred across: a scaled-down surface would otherwise sit
+                  // at the left (plan 353c).
+                  builder: (context, box) => Align(
+                    alignment: Alignment.topCenter,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: box.maxWidth,
+                        child: _content(context, compact),
+                      ),
                     ),
                   ),
                 ),

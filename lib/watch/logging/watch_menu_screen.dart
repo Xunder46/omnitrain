@@ -16,6 +16,7 @@ import '../../core/constants/omni_theme.dart';
 import '../session/watch_records.dart';
 import '../start/watch_exercise_picker.dart';
 import '../start/watch_start_screen.dart';
+import '../widgets/watch_controls.dart';
 import 'watch_logging_screen.dart';
 import 'watch_menu_state.dart';
 
@@ -182,9 +183,12 @@ class _WatchMenuScreenState extends State<WatchMenuScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WatchMenuScreen.surfaceInset,
-            vertical: 4,
+          padding: WatchRoundInset.listPadding(
+            context,
+            base: const EdgeInsets.symmetric(
+              horizontal: WatchMenuScreen.surfaceInset,
+              vertical: 4,
+            ),
           ),
           children: [
             for (final row in rows) ...[
@@ -306,9 +310,12 @@ class _ConfirmScreen extends StatelessWidget {
       child: Scaffold(
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: WatchMenuScreen.surfaceInset,
-              vertical: 4,
+            padding: WatchRoundInset.listPadding(
+              context,
+              base: const EdgeInsets.symmetric(
+                horizontal: WatchMenuScreen.surfaceInset,
+                vertical: 4,
+              ),
             ),
             children: [
               Semantics(

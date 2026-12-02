@@ -313,7 +313,7 @@ When the wrist ends a workout that holds at least one logged effort, and the app
 
 On a screen shorter than 260 dp the logging screen's header is centred and starts 22 dp from the top: the name row (the exercise name and the `n/N` counter) is at most 112 dp wide, so a long name ellipsizes, and the merged countdown and sensor line is at most 144 dp wide, so both lines have all four corners inside the visible circle of a 192 or 227 dp round face (`WatchLoggingScreen`, plan 301). Before this the header was left-aligned at the top-left, outside the circle, and the first words of the name and the heart-rate number were cut off (seen on the emulator). The value rows, which already scale down to the room they are given, take the 20 dp the header gained; on a taller screen the layout is unchanged (`test/wear_logging_bezel_test.dart`).
 
-On a round watch (the watch says so when the app starts, plan 353a) the logging screen's `Log` / `Start` button and the rest screen's `Next` button are pulled in to the sides of the face's inscribed square, 28 dp from each edge on a 192 dp watch, so their corners are no longer cut by the circle; the rest screen's top line (`<exercise> · Set n done`) gets the same inset and wraps to its second line instead of being cut at both sides. A square or unknown screen keeps the full width (`WatchRoundInset`, plan 353b; `test/watch_rest_surface_test.dart` S-35310). Seen on the 192 dp emulator: no overflow on the set, hold and rest screens, and `Menu` under them is reachable.
+On a round watch the primary buttons, the rest screen's top line and the lists are kept inside the circle: see [The Wear OS App on a round watch](wear_os_app_round.md).
 
 ## The sensors
 

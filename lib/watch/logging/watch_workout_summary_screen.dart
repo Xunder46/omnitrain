@@ -37,12 +37,16 @@ class WatchWorkoutSummaryScreen extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final styles = Theme.of(context).textTheme;
     final compact = WatchLayout.isCompact(context);
+    final padding = WatchRoundInset.listPadding(
+      context,
+      base: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    );
 
     return Scaffold(
       backgroundColor: scheme.surface,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: padding,
           children: [
             Semantics(
               header: true,
@@ -92,29 +96,33 @@ class WatchWorkoutSummaryScreen extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 6),
-            FilledButton(
-              key: doneKey,
-              style: ButtonStyle(
-                shape: WidgetStateProperty.all(
-                  RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      OmniTheme.buttonBorderRadius,
+            // Inside the circle on a round watch (plan 353c).
+            WatchRoundInset(
+              alreadyInset: padding.left,
+              child: FilledButton(
+                key: doneKey,
+                style: ButtonStyle(
+                  shape: WidgetStateProperty.all(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        OmniTheme.buttonBorderRadius,
+                      ),
                     ),
                   ),
-                ),
-                minimumSize: WidgetStateProperty.all(
-                  Size.fromHeight(
-                    compact
-                        ? WatchLayout.compactButtonHeight
-                        : OmniTheme.buttonPrimaryHeight,
+                  minimumSize: WidgetStateProperty.all(
+                    Size.fromHeight(
+                      compact
+                          ? WatchLayout.compactButtonHeight
+                          : OmniTheme.buttonPrimaryHeight,
+                    ),
                   ),
+                  tapTargetSize: compact
+                      ? MaterialTapTargetSize.shrinkWrap
+                      : null,
                 ),
-                tapTargetSize: compact
-                    ? MaterialTapTargetSize.shrinkWrap
-                    : null,
+                onPressed: onDone,
+                child: const Text(WatchWorkoutSummaryCopy.done),
               ),
-              onPressed: onDone,
-              child: const Text(WatchWorkoutSummaryCopy.done),
             ),
           ],
         ),

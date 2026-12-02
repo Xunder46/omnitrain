@@ -96,6 +96,7 @@ non-overlapping training periods).
 | [Watch Session Sync](watch_session_sync.md) | The one-session model across the two devices — which session becomes the phone's, both directions of ending, the conflict rule, and what does not sync |
 | [The Wear OS App](wear_os_app.md) | The Android wrist app — its flavor and entry point, the shell that hosts the wrist surfaces, the radio over the Wear data layer, and what is verified without a watch |
 | [The Wear OS App: the Start screen](wear_os_app_start.md) | The Wear wrist's Start screen: its layout on a small watch, the planned-workout button, and the four modality start buttons with the cancel rule |
+| [The Wear OS App on a round watch](wear_os_app_round.md) | How the Wear wrist fits a round face: the Start diamond, the primary buttons and rest line pulled inside the circle, and the round room around lists and fitted screens |
 | [The Wear OS App: the phone's settings](wear_os_app_phone_settings.md) | The Wear wrist's reading of the phone's weight and distance units, Rest Ping, effort-rating setting and accent colour, the effort-rating prompt, and the colour theme |
 | [The Wear OS App: sensors](wear_os_app_sensors.md) | The Wear wrist's sensors: the Dart seam and its channels, the heart rate, the distance, the platform workout and its foreground service, and the watch-face chip |
 | [The Wear OS App: owner checks for the Apple-parity series](wear_os_app_parity_checks.md) | The numbered checks (44 onwards) a person with a real Wear OS watch makes for the plans that bring the wrist level with the Apple Watch |

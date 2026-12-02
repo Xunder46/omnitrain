@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
 import '../../core/services/diagnostics_log.dart';
+import '../widgets/watch_controls.dart';
 import 'watch_diagnostics_send_outcome.dart';
 import 'watch_diagnostics_summary.dart';
 
@@ -64,7 +65,10 @@ class _WatchDiagnosticsScreenState extends State<WatchDiagnosticsScreen> {
       backgroundColor: scheme.surface,
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: WatchRoundInset.listPadding(
+            context,
+            base: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          ),
           children: [
             Semantics(
               header: true,

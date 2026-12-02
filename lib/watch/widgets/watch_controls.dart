@@ -56,6 +56,41 @@ class WatchRoundInset extends StatelessWidget {
     return inset > 0 ? inset : 0;
   }
 
+  /// Each side of a scrolling list keeps this share of the width on a round
+  /// screen (10 dp at 192), so a row in the middle of the face is not cut.
+  static const double listSideShare = 0.052;
+
+  /// A scrolling list's (or a fitted surface's) padding on the screen
+  /// [context] sits on: [base] on a
+  /// square or unknown screen; on a round one, sides of at least
+  /// [listSideShare] of the width and a top and bottom of at least the
+  /// inscribed square's ([inscribedSideShare] of the height), so the first and
+  /// last rows can scroll fully inside the circle. [alreadyHorizontal] and
+  /// [alreadyVertical] are the room the screen's own padding outside the list
+  /// already gives.
+  static EdgeInsets listPadding(
+    BuildContext context, {
+    EdgeInsets base = EdgeInsets.zero,
+    double alreadyHorizontal = 0,
+    double alreadyVertical = 0,
+  }) {
+    if (!WatchScreenShape.isRoundOf(context)) return base;
+    final size = MediaQuery.sizeOf(context);
+    double atLeast(double given, double wanted) => given > wanted
+        ? given
+        : wanted > 0
+        ? wanted
+        : 0;
+    final side = size.width * listSideShare - alreadyHorizontal;
+    final end = size.height * inscribedSideShare - alreadyVertical;
+    return EdgeInsets.fromLTRB(
+      atLeast(base.left, side),
+      atLeast(base.top, end),
+      atLeast(base.right, side),
+      atLeast(base.bottom, end),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final side = sideFor(context, alreadyInset: alreadyInset);

@@ -89,9 +89,13 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WatchNutritionScreen.surfaceInset,
-            vertical: WatchNutritionScreen.surfaceInsetCompact,
+          // Inside the circle on a round watch (plan 353c).
+          padding: WatchRoundInset.listPadding(
+            context,
+            base: const EdgeInsets.symmetric(
+              horizontal: WatchNutritionScreen.surfaceInset,
+              vertical: WatchNutritionScreen.surfaceInsetCompact,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
