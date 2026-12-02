@@ -114,6 +114,25 @@ of [The Wear OS App](wear_os_app.md); S-31510). Not built:
 a modality for a free planned
 workout, a Free-training button.
 
+### On a round watch: the diamond (plan 353a)
+
+A round watch lays the same four buttons out as a diamond instead of the
+grid, so no corner is cut by the circle: each button is round, `Cardio` on
+top, `Resistance` left, `Sports` right, `Isometric` at the bottom (the grid's
+reading order), with the same colours, spoken names and taps. The buttons
+are a third of the screen width across (64 dp on a 192 dp watch), their
+centres 49 dp from the diamond's centre at 192 dp and scaled with the width,
+so each stays inside the circle with a gap between neighbours; a label
+shrinks to fit the button. The watch says whether its screen is round once,
+when the app starts (`isScreenRound`, read by `readWearScreenRound` and held
+by `WatchScreenShape`); a square watch, and any screen that cannot say,
+keeps the grid (`test/wear_round_start_test.dart`: S-35301 at 192 and 227 dp
+the diamond inside the circle, S-35302 each button picks its own modality,
+S-35303 the spoken names, S-35304 square or unknown keeps the grid, S-35305
+unknown or a failed read is square). The rest of the Start list still
+scrolls under the diamond. Not built: fitting the other Wear screens to a
+round face.
+
 ## Connection feedback on the Start screen
 
 The Start screen says whether the phone is connected with one status line —

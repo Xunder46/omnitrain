@@ -28,6 +28,7 @@ import '../session/watch_session_engine.dart';
 import '../start/watch_phone_preferences.dart';
 import '../start/watch_session_start_paths.dart';
 import '../start/watch_sync_orchestrator.dart';
+import '../widgets/watch_screen_shape.dart';
 
 /// One routine and the fallback list Add Exercise offers, shaped exactly as
 /// the phone would send it.
@@ -188,15 +189,19 @@ Future<void> _run() async {
                         data: MediaQuery.of(
                           context,
                         ).copyWith(size: const Size(227, 227)),
-                        child: WearApp(
-                          engine: engine,
-                          paths: paths,
-                          nutrition: nutrition,
-                          orchestrator: orchestrator,
-                          transport: transport,
-                          navigatorKey: navigator,
-                          preferences: preferences,
-                          rating: rating,
+                        // The clip is round, so the shell lays out round (plan 353a).
+                        child: WatchScreenShape(
+                          isRound: true,
+                          child: WearApp(
+                            engine: engine,
+                            paths: paths,
+                            nutrition: nutrition,
+                            orchestrator: orchestrator,
+                            transport: transport,
+                            navigatorKey: navigator,
+                            preferences: preferences,
+                            rating: rating,
+                          ),
                         ),
                       ),
                     ),

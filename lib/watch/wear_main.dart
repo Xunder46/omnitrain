@@ -33,6 +33,7 @@ import 'session/watch_session_engine.dart';
 import 'start/watch_phone_preferences.dart';
 import 'start/watch_session_start_paths.dart';
 import 'start/watch_sync_orchestrator.dart';
+import 'widgets/watch_screen_shape.dart';
 
 /// Hive's sub-directory for the wrist's own store.
 const String wearBoxPrefix = 'omnitrain_watch';
@@ -43,7 +44,9 @@ Future<void> main() async {
 
   // The wrist's diagnostics log (plan 293): one for the life of the app, opened
   // first so the launch line names what the previous run recorded last.
-  final diagnostics = DiagnosticsLog(storage: await openDefaultDiagnosticsStorage());
+  final diagnostics = DiagnosticsLog(
+    storage: await openDefaultDiagnosticsStorage(),
+  );
   diagnostics.noteLaunch();
 
   final store = HiveWatchSessionStore(name: wearBoxPrefix);
@@ -98,21 +101,27 @@ Future<void> main() async {
     water: water,
   );
 
+  // A round screen lays its Start buttons out as a diamond (plan 353a).
+  final isRound = await readWearScreenRound();
+
   runApp(
-    WearApp(
-      engine: engine,
-      paths: paths,
-      nutrition: nutrition,
-      orchestrator: orchestrator,
-      transport: transport,
-      preferences: preferences,
-      rating: rating,
-      bests: bests,
-      water: water,
-      diagnostics: diagnostics,
-      sensors: sensors,
-      restAlarm: const WearRestAlarmChannel(),
-      ambient: WearAmbientChannel(),
+    WatchScreenShape(
+      isRound: isRound,
+      child: WearApp(
+        engine: engine,
+        paths: paths,
+        nutrition: nutrition,
+        orchestrator: orchestrator,
+        transport: transport,
+        preferences: preferences,
+        rating: rating,
+        bests: bests,
+        water: water,
+        diagnostics: diagnostics,
+        sensors: sensors,
+        restAlarm: const WearRestAlarmChannel(),
+        ambient: WearAmbientChannel(),
+      ),
     ),
   );
 }

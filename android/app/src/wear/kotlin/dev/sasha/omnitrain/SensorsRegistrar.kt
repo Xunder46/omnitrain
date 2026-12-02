@@ -21,5 +21,7 @@ fun registerSensors(activity: Activity, engine: FlutterEngine): SensorBridge? {
     WearRestChannel(activity.applicationContext, messenger)
     // The always-on rest screen (plan 336b).
     WearAmbientChannel(activity, messenger)
+    // Whether the screen is round, for the Start diamond (plan 353a).
+    WearScreenChannel(activity, messenger)
     return sensors
 }
