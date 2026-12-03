@@ -179,6 +179,12 @@ Map<String, Object?> _push(String session, String id) => {
   'payload': <String, Object?>{},
 };
 
+Map<String, Object?> _planned(String id) => {
+  'type': 'planned_down',
+  'messageId': id,
+  'payload': <String, Object?>{'plans': <Object?>[]},
+};
+
 WatchQueuedTransfer _held(String type, String id, {String? session, String? change}) =>
     WatchQueuedTransfer(messageId: id, type: type, sessionId: session, changeId: change);
 
@@ -1528,6 +1534,84 @@ void main() {
       expect(handled, 2);
       expect(heard, stamps);
     });
+  });
+
+  // The platform holds its one event stream until the first listener attaches
+  // and then flushes what it buffered, frames from the wrist included. A frame
+  // that arrived before the app finished starting must reach the message
+  // handler, so the message listener has to be the one attached, and it has to
+  // be attached with the reachability listener rather than after it.
+  group('S-35705/35706/35710 the plans list over a link that queues', () {
+    test(
+      'S-35705 an unreachable plans list is queued, other frames are not',
+      () async {
+        link.phone.reachable = false;
+
+        final planned = await phoneTransport.send(_planned('p1'));
+        final snapshot = await phoneTransport.send(_snap('s-1', 'm1'));
+        final timer = await phoneTransport.send({
+          'type': 'timer_state',
+          'messageId': 't1',
+          'payload': <String, Object?>{},
+        });
+        final routines = await phoneTransport.send({
+          'type': 'routines_down',
+          'messageId': 'r1',
+          'payload': <String, Object?>{},
+        });
+
+        expect(planned, WatchDelivery.queued);
+        expect(snapshot, WatchDelivery.queued);
+        expect(timer, WatchDelivery.undelivered);
+        expect(routines, WatchDelivery.undelivered);
+        expect(_heldIds(link.phone), ['p1', 'm1']);
+        expect(link.phone.sent, isEmpty);
+        expect(reportedFailureCount, 0);
+      },
+    );
+
+    test(
+      'S-35706 only the newest plans list waits, workouts are untouched',
+      () async {
+        link.phone.reachable = false;
+        link.phone.outstanding.addAll([
+          _held('session_snapshot', 's1', session: 's-1'),
+          _held('planned_down', 'p0'),
+          _held('planned_down', 'p9', session: 'other-session'),
+        ]);
+
+        final first = await phoneTransport.send(_planned('p1'));
+        final second = await phoneTransport.send(_planned('p2'));
+
+        expect(first, WatchDelivery.queued);
+        expect(second, WatchDelivery.queued);
+        expect(link.phone.cancels, [
+          ['p0', 'p9'],
+          ['p1'],
+        ]);
+        expect(_heldIds(link.phone), ['s1', 'p2']);
+      },
+    );
+
+    test(
+      'S-35710 a live plans list goes out live and withdraws older copies',
+      () async {
+        link.phone.outstanding.addAll([
+          _held('planned_down', 'p0'),
+          _held('session_snapshot', 's1', session: 's-1'),
+        ]);
+
+        final result = await phoneTransport.send(_planned('p1'));
+
+        expect(result, WatchDelivery.delivered);
+        expect(link.phone.sent, [_planned('p1')]);
+        expect(link.phone.queued, isEmpty);
+        expect(link.phone.cancels, [
+          ['p0'],
+        ]);
+        expect(_heldIds(link.phone), ['s1']);
+      },
+    );
   });
 
   // The platform holds its one event stream until the first listener attaches

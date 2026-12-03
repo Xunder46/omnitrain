@@ -155,23 +155,28 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
   bool _phoneReachable = false;
 
   /// The frames the sender may hand the OS to carry when the peer cannot be
-  /// reached (plan 67a D-2): a receipt, owed for good, and the four workout
-  /// messages the phone sends. A timer, a request or a static frame is never
-  /// queued (D-4): it would be wrong on arrival, and is re-sent fresh.
+  /// reached (plan 67a D-2): a receipt, owed for good, the four workout
+  /// messages the phone sends, and the phone's list of startable plans (plan
+  /// 357 D-35701), which the next list replaces. A timer, a request or any
+  /// other static frame is never queued (D-4): it would be wrong on arrival,
+  /// and is re-sent fresh.
   static const Set<String> _queueable = {
     'receipt',
     'session_snapshot',
     'session_lifecycle',
     'structure_change',
     'exercise_push',
+    'planned_down',
   };
 
   /// The queued types a newer copy replaces (D-3). A receipt and an
-  /// `exercise_push` are never withdrawn.
+  /// `exercise_push` are never withdrawn. `planned_down` has no workout: its
+  /// newest copy replaces every older one (plan 357 D-35702).
   static const Set<String> _replaceable = {
     'session_snapshot',
     'session_lifecycle',
     'structure_change',
+    'planned_down',
   };
 
   /// Whether the OS may carry the frame later when the radio cannot (D-2).
@@ -259,8 +264,8 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
   /// hint, which is the UI's (D-190). An unreachable counterpart is
   /// [WatchDelivery.undelivered] without calling the channel and without a
   /// report — the caller re-offers the frame at its next trigger (D-201) —
-  /// unless the frame is [isDurable]: a receipt or one of the four workout
-  /// messages, which is handed to the OS queue and answers
+  /// unless the frame is [isDurable]: a receipt, one of the four workout
+  /// messages or the plans list, which is handed to the OS queue and answers
   /// [WatchDelivery.queued]. A radio that refuses a durable frame falls back
   /// to the same queue; a refused live frame is undelivered. A queued copy is
   /// a carrier, not a delivery: only the newest copy per workout waits, and
@@ -327,7 +332,9 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
     final type = envelope['type'];
     final sessionId = envelope['sessionId'];
     if (type is! String || !_replaceable.contains(type)) return;
-    if (sessionId is! String) return;
+    // A `planned_down` names no workout, so it matches on type alone.
+    final anyWorkout = type == 'planned_down';
+    if (sessionId is! String && !anyWorkout) return;
     String? changeId;
     if (type == 'structure_change') {
       final payload = envelope['payload'];
@@ -341,7 +348,7 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
       final replaced = <String>[
         for (final transfer in held)
           if (transfer.type == type &&
-              transfer.sessionId == sessionId &&
+              (anyWorkout || transfer.sessionId == sessionId) &&
               (changeId == null || transfer.changeId == changeId) &&
               transfer.messageId != ownId)
             transfer.messageId,

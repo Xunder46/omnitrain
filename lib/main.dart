@@ -450,6 +450,9 @@ Future<Widget> runStartup({
   watchSync?.autoPush.bindWorkoutState(workoutState);
   watchSync?.timerPush.bindWorkoutState(workoutState);
   watchSync?.timerAdoption.bindWorkoutState(workoutState);
+  // Plan 357: a plan finished, made, moved or removed on this phone reaches the
+  // wrist's list at once, durably.
+  watchSync?.plannedPush.bind(Listenable.merge([calendarState, routineState]));
   // Plan 86 D-3/D-8: while the wrist is connected and mirroring this phone's
   // session it owns the rest pings; the wiring listens for the flips. With no
   // watch graph both states are null and the gate stays null.

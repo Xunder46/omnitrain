@@ -70,7 +70,7 @@ counters are never part of a message.
 | `foods_down` | phone → watch | The user's Foods I Eat list — the foods the wrist may quick-log — plus the categories that order it | `schemas/messages/foods_down.schema.json` | `fixtures/valid/foods_down.json` |
 | `bests_down` | phone → watch | Each exercise's standing best — the best estimated one-rep max in kilograms and the most reps at zero load — one entry per exercise the user has completed a set for, capped at 300, so the wrist can tell a record without holding any history | `schemas/messages/bests_down.schema.json` | `fixtures/valid/bests_down.json` |
 | `water_down` | phone → watch | The day's water as the phone counts it — the phone's local calendar day, its whole-glass count, and the ids of the wrist's glass taps that count already includes — one frame, sent only to a wrist that asks | `schemas/messages/water_down.schema.json` | `fixtures/valid/water_down.json` |
-| `planned_down` | phone → watch | The phone's planned sessions — not-started plans only, for its today − 1 to +13 days — each naming `plannedSessionId`, `name`, `scheduledDateMs` and the optional `routineTemplateId`/`modality` it starts from; one frame, sent on every routine request, outside the `since` gate | `schemas/messages/planned_down.schema.json` | `fixtures/valid/planned_down.json` |
+| `planned_down` | phone → watch | The phone's planned sessions — not-started plans only, for its today − 1 to +13 days — each naming `plannedSessionId`, `name`, `scheduledDateMs` and the optional `routineTemplateId`/`modality` it starts from; one frame, sent on every routine request and again whenever its plans change, outside the `since` gate | `schemas/messages/planned_down.schema.json` | `fixtures/valid/planned_down.json` |
 | `preferences_down` | phone → watch | The phone's settings the wrist honours: whether a session ended on the wrist asks for the session effort rating, and the wrist's rest-ping interval in seconds (`0` = Off) | `schemas/messages/preferences_down.schema.json` | `fixtures/valid/preferences_down.json` |
 | `exercise_push` | phone → watch | A catalog exercise the user searched for on the phone, pushed into the live session | `schemas/messages/exercise_push.schema.json` | `fixtures/valid/exercise_push.json` |
 | `structure_change` | phone → watch | Add, remove, reorder, swap, correct a logged entry, delete a logged entry | `schemas/messages/structure_change.schema.json` | `fixtures/valid/structure_change.json` |
@@ -169,10 +169,13 @@ Notes that follow from the schemas:
   starts from, and `createdAtMs`/`updatedAtMs`. The phone sends only not-started plans — a plan that is completed, or
   already linked to a session, is not a startable entry and is not sent — scheduled from its today − 1 to +13 days
   inclusive, sorted by `scheduledDateMs` then id; the wrist keeps only the rows whose scheduled day equals its own local
-  today. The frame is outside the `since` gate: the phone sends it on every routine request, after the bundle, because a
+  today. The frame is outside the `since` gate:
+  the phone sends it on every routine request, after the bundle, and on its own whenever its plans change, because a
   plan a user taps today waits for no bundle stamp — the request it rides is the contract row `routinesPlans`
   (`watch/contract/watch_start_paths_contract.json`, read by both stacks). `fixtures/valid/planned_down.json`,
   `fixtures/valid/planned_down_empty.json` and `fixtures/invalid/planned_down_watch_origin.json` walk the shapes.
+  The planned_down frame is durable: an unreachable wrist is handed it through the OS queue and only the newest copy waits,
+  because a plan list is whole and the next one replaces it.
 - `session_started` is the wrist's report that a start just happened there, emitted by the planned and by the free start
   path — a start from a routine button reports nothing new, because the phone's own snapshot plays that session. It
   carries `sessionId` (the wrist's own, until the phone adopts the session under its own id) and `at`, and the optional

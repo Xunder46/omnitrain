@@ -26,8 +26,9 @@ exercises: the empty sentence and the hint stay in their Column`).
 ## The planned workout
 
 The phone already sends the wrist the plans it can start as `planned_down`
-on every routines answer and already reads the wrist's `session_started`
-report that links the plan (both unchanged). The wrist stores the plans as
+on every routines answer and whenever a plan changes, and already reads
+the wrist's `session_started`
+report that links the plan (the report is unchanged). The wrist stores the plans as
 a `planned_catalog` row: the newest row wins at restore, a message older
 than the stored one is dropped, an equal stamp is accepted and an empty
 list replaces a non-empty one (S-31301). An unchanged list is NOT stored

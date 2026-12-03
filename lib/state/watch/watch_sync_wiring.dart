@@ -43,6 +43,7 @@ import 'watch_incoming_router.dart';
 import 'watch_link_state.dart';
 import 'watch_live_energy.dart';
 import 'watch_nutrition_log_bridge.dart';
+import 'watch_planned_push.dart';
 import 'watch_session_adoption_bridge.dart';
 import 'watch_session_auto_push.dart';
 import 'watch_session_inbox.dart';
@@ -84,6 +85,7 @@ class WatchSyncGraph {
     required this.timerAdoption,
     required this.liveEnergy,
     required this.afterPendingImports,
+    required this.plannedPush,
     this.link,
   });
 
@@ -125,6 +127,11 @@ class WatchSyncGraph {
   /// the import passes already queued (plan 218 D-3): the inbox's chain.
   final Future<void> Function(Future<void> Function() action)
   afterPendingImports;
+
+  /// The push that sends the wrist its list of startable plans whenever the
+  /// phone's plans change (plan 357). The app binds the calendar and routine
+  /// states to it.
+  final WatchPlannedPush plannedPush;
 
   /// The status state Settings shows: where the watch stands and when the
   /// phone last heard from it (plan 47c D-3). Null when the transport cannot
@@ -486,6 +493,16 @@ Future<WatchSyncGraph?> createWatchSync({
     });
   }
 
+  // Plan 357: the plans the wrist can start follow the phone's calendar
+  // without waiting for a Sync; the app binds the states that change them.
+  final plannedPush = WatchPlannedPush(
+    repository: repository,
+    transport: resolved,
+    clock: clock,
+    onFailure: onFailure,
+    diagnostics: diagnostics,
+  );
+
   return WatchSyncGraph(
     mirror: mirror,
     ratings: inbox,
@@ -496,6 +513,7 @@ Future<WatchSyncGraph?> createWatchSync({
     timerAdoption: timerAdoption,
     liveEnergy: liveEnergy,
     afterPendingImports: inbox.afterPendingImports,
+    plannedPush: plannedPush,
     link: link,
   );
 }
