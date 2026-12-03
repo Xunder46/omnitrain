@@ -54,8 +54,9 @@ exist only in an app target, beyond `swift test` and any Dart suite. The workout
 `WatchSensorRecorder` inside a `WatchSensorCoordinator` that the host refreshes after the workout (`ContentView.swift`;
 `WatchSensorSourceSourceTests.testS3110TheHostWiresTheSensorsAndRefreshesTheWorkoutFirst`).
 The coordinator starts the sensors with the session and stops them when it ends
-or is replaced, and the exercise screen's live heart-rate line reads the newest
-beat
+or is replaced, and the exercise screen's heart-rate readout is the newest beat;
+a beat older than 15 s shows as -- (plan 355, `WatchHeartRateStaleTests`,
+`test/watch_heart_rate_stale_test.dart`)
 (`WatchSensorCoordinatorTests.testS3100StartSubscribesAndTheFirstBeatIsStored`,
 `…testS3101EndStopsAndClearsTheRecordingSessionId`,
 `…testS3102AReplacedSessionStopsOneAndStartsTheOther`,

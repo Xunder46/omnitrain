@@ -418,11 +418,24 @@ public final class WatchLoggingState {
         let readings = self.readings
         let window = distanceWindow(for: readings.distanceMeters)
         return WatchSensorLabels(
-            heartRate: readings.heartRate.map { String(Int($0.rounded())) },
+            heartRate: heartRateText(for: readings),
             distance: distanceLabel(for: window?.metres),
             pace: paceLabel(for: window),
             activeEnergy: activeEnergyLabel(for: readings.activeEnergyKcal)
         )
+    }
+
+    /// The beat as the wrist prints it: "--" once it is older than
+    /// `WatchSensorReadings.heartRateFreshSeconds`, nil when none was stored
+    /// (plan 355 D-35501, D-35505). Hand-built readings without a stamp, and a
+    /// stamp in the future, count as fresh.
+    private func heartRateText(for readings: WatchSensorReadings) -> String? {
+        guard let beats = readings.heartRate else { return nil }
+        if let stored = readings.heartRateAt,
+           clock().timeIntervalSince(stored) > WatchSensorReadings.heartRateFreshSeconds {
+            return "--"
+        }
+        return String(Int(beats.rounded()))
     }
 
     /// The lines that say why a sensor is silent (plan 59, D-2; plan 70, D-1;

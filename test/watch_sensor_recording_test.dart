@@ -335,6 +335,11 @@ void main() {
         );
         await engine.appendSensorSample(kind: WatchSensorKind.gps, value: 1000);
         clock.advance(const Duration(minutes: 5));
+        // Plan 355: a beat older than 15 s reads `--`, so the sensor stores a fresh one.
+        await engine.appendSensorSample(
+          kind: WatchSensorKind.heartRate,
+          value: 128,
+        );
 
         final state = WatchLoggingState(
           engine: engine,

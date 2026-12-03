@@ -601,11 +601,26 @@ class WatchLoggingState {
   WatchSensorLabels get sensorLabels {
     final readings = this.readings;
     return WatchSensorLabels(
-      heartRate: readings.heartRate?.round().toString(),
+      heartRate: _heartRateTextFor(readings),
       distance: _distanceLabelFor(readings.distanceMeters),
       pace: _paceLabelFor(readings.distanceMeters),
       activeEnergy: _activeEnergyLabelFor(readings.activeEnergyKcal),
     );
+  }
+
+  /// The beat as the wrist prints it: `--` once it is older than
+  /// [WatchSensorReadings.heartRateFresh], null when none was stored (plan 355
+  /// D-35501, D-35505). Hand-built readings without a stamp, and a stamp in
+  /// the future, count as fresh.
+  String? _heartRateTextFor(WatchSensorReadings readings) {
+    final beats = readings.heartRate;
+    if (beats == null) return null;
+    final stored = readings.heartRateAt;
+    if (stored != null &&
+        _clock().difference(stored) > WatchSensorReadings.heartRateFresh) {
+      return '--';
+    }
+    return beats.round().toString();
   }
 
   /// The burned total, as the wrist prints it, and only once at least half a

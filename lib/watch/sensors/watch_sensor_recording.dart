@@ -143,6 +143,7 @@ abstract interface class WatchNotificationSource {
 class WatchSensorReadings {
   const WatchSensorReadings({
     this.heartRate,
+    this.heartRateAt,
     this.distanceMeters,
     this.activeEnergyKcal,
   });
@@ -151,8 +152,15 @@ class WatchSensorReadings {
   /// surface with no sensors at all stays in.
   static const WatchSensorReadings none = WatchSensorReadings();
 
+  /// A beat older than this is shown as `--` (plan 355 D-35501).
+  static const Duration heartRateFresh = Duration(seconds: 15);
+
   /// The newest stored beat, or null when none has been recorded.
   final double? heartRate;
+
+  /// When the newest beat was stored, or null when none has been or the
+  /// readings were built without one.
+  final DateTime? heartRateAt;
 
   /// Metres covered: the settled total once recording has stopped, and the
   /// latest fix while it runs.
@@ -237,6 +245,7 @@ class WatchSensorRecorder {
     final newest = _engine.newestSensorSamples();
     return WatchSensorReadings(
       heartRate: newest[WatchSensorKind.heartRate]?.value,
+      heartRateAt: newest[WatchSensorKind.heartRate]?.recordedAt,
       distanceMeters:
           newest[WatchSensorKind.distance]?.value ??
           newest[WatchSensorKind.gps]?.value,

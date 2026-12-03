@@ -292,6 +292,10 @@ final class WatchLoggingStatusTests: XCTestCase {
         harness.clock.advance(120)
         try await state.log()
 
+        // Plan 355: a beat older than 15 s reads "--", so the sensor stores a fresh one first.
+        source.beat(143)
+        await eventually { recorder.readings.heartRateAt == harness.clock.call() }
+
         XCTAssertEqual(state.sensorLabels.heartRate, "143")
         XCTAssertNotNil(state.sensorLabels.distance, "a distance reading is present")
         let line = try XCTUnwrap(model.statusLine)

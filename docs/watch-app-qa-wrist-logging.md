@@ -737,3 +737,11 @@ frame (plan 87b, open question d;
     root sets no tint) in
     `watch/watchos/Tests/WatchSessionEngineTests/WatchAccentTests.swift`; the
     gap itself is a layout and is checked by eye.
+
+54. **A stale heart rate shows -- — (owner, plan 355).** On the Apple Watch and
+    on a Wear OS watch, start a workout, wait for a heart rate, then keep the
+    wrist still and covered or swing the arm until the number stops moving:
+    after about 15 seconds the header reads `-- bpm`, and the next beat brings
+    the number back. A workout that never gets a beat shows no heart rate at
+    all. Held off-device by `WatchHeartRateStaleTests` and
+    `test/watch_heart_rate_stale_test.dart`.

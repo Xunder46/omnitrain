@@ -98,6 +98,13 @@ public struct WatchSensorReadings {
     /// The newest stored beat, or nil when none has been recorded.
     public let heartRate: Double?
 
+    /// A beat older than this many seconds is shown as "--" (plan 355 D-35501).
+    public static let heartRateFreshSeconds: TimeInterval = 15
+
+    /// When the newest beat was stored, or nil when none has been or the
+    /// readings were built without one.
+    public let heartRateAt: Date?
+
     /// Metres covered: the settled total once recording has stopped, and the
     /// latest fix while it runs.
     public let distanceMeters: Double?
@@ -108,10 +115,12 @@ public struct WatchSensorReadings {
 
     public init(
         heartRate: Double? = nil,
+        heartRateAt: Date? = nil,
         distanceMeters: Double? = nil,
         activeEnergyKcal: Double? = nil
     ) {
         self.heartRate = heartRate
+        self.heartRateAt = heartRateAt
         self.distanceMeters = distanceMeters
         self.activeEnergyKcal = activeEnergyKcal
     }
@@ -163,6 +172,7 @@ public final class WatchSensorRecorder {
         let newest = engine.newestSensorSamples()
         return WatchSensorReadings(
             heartRate: newest[WatchSensorKind.heartRate]?.value,
+            heartRateAt: newest[WatchSensorKind.heartRate]?.recordedAt,
             distanceMeters: newest[WatchSensorKind.distance]?.value
                 ?? newest[WatchSensorKind.gps]?.value,
             activeEnergyKcal: newest[WatchSensorKind.activeEnergy]?.value

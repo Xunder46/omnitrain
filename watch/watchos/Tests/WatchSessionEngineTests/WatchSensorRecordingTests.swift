@@ -264,6 +264,9 @@ class WatchSensorRecordingTests: XCTestCase {
         await engine.appendSensorSample(kind: WatchSensorKind.heartRate, value: 128)
         await engine.appendSensorSample(kind: WatchSensorKind.gps, value: 1000)
         clock.advance(300)
+        // Plan 355: a beat older than 15 s reads "--", so the pace's clock move
+        // is followed by a fresh beat at the same value.
+        await engine.appendSensorSample(kind: WatchSensorKind.heartRate, value: 128)
 
         let state = WatchLoggingState(
             engine: engine,
