@@ -280,20 +280,12 @@ final class WatchRouteSourceTests: XCTestCase {
             "S-9819/D-6: the recorder must finish the route with finishRoute(with:"
         )
         XCTAssertTrue(
-            recorder.contains("discard()"),
-            "S-9819/D-6: the recorder must be able to discard() the route"
-        )
-        XCTAssertTrue(
             recorder.contains("insertRouteData"),
             "S-9819/D-6: the recorder must insert the remainder with insertRouteData"
         )
         let finish = try XCTUnwrap(
             functionBody(named: "finish", in: recorder),
             "S-9819/D-6: the recorder's finish(_:workout:) is gone"
-        )
-        let discard = try XCTUnwrap(
-            lineIndex(of: "discard()", in: finish),
-            "S-9819/D-6: the recorder's finish must discard() when there is no workout"
         )
         let insert = try XCTUnwrap(
             lineIndex(of: "insertRouteData", in: finish),
@@ -304,12 +296,39 @@ final class WatchRouteSourceTests: XCTestCase {
             "S-9819/D-6: the recorder's finish must call finishRoute(with:"
         )
         XCTAssertLessThan(
-            discard, insert,
-            "S-9819/D-6: discard() must come before insertRouteData in the recorder's finish"
-        )
-        XCTAssertLessThan(
             insert, finishRoute,
             "S-9819/D-6: insertRouteData must come before finishRoute(with: in the recorder's finish"
+        )
+    }
+
+    // MARK: - S-35601 (plan 356): a route that is not kept is dropped, never discarded
+
+    /// The route builder is the live workout builder's own series builder. On watchOS 27.2.1 HealthKit
+    /// raises an uncaught NSException from `discard()` once the workout is finished: the walk was saved
+    /// to Health, then the app aborted seconds after End (crash report 2026-12-02 22:27, frame
+    /// `HealthKitRouteRecorder.finish(_:workout:)` at the `route.discard()` line). A route that is not
+    /// kept is simply let go, so `discard()` must not be called on a route builder anywhere in the recorder.
+    func testS35601TheRecorderNeverCallsDiscardOnARouteBuilder() throws {
+        let recorder = strippingCommentLines(try recorderSource())
+        XCTAssertFalse(
+            recorder.contains(".discard()"),
+            "S-35601: HealthKitRouteRecorder must not call discard() on a route builder"
+        )
+        let finish = try XCTUnwrap(
+            functionBody(named: "finish", in: recorder),
+            "S-35601: the recorder's finish(_:workout:) is gone"
+        )
+        let notKept = try XCTUnwrap(
+            lineIndex(of: "guard closed.verdict == .save, let workout else", in: finish),
+            "S-35601: finish must still branch on the keeper's verdict and the saved workout"
+        )
+        let finishRoute = try XCTUnwrap(
+            lineIndex(of: "finishRoute(with:", in: finish),
+            "S-35601: finish must still finish a kept route with finishRoute(with:"
+        )
+        XCTAssertLessThan(
+            notKept, finishRoute,
+            "S-35601: the not-kept branch comes first and leaves before finishRoute(with:"
         )
     }
 

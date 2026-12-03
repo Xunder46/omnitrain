@@ -76,12 +76,15 @@ nonisolated final class HealthKitRouteRecorder: @unchecked Sendable {
     }
 
     /// Finishes the closed route once the workout is saved (F-1, F-3, F-5): `save` with a saved
-    /// workout inserts the remainder and finishes the route with it; every other case discards the
-    /// builder. Errors are swallowed. The builder is never called again afterwards.
+    /// workout inserts the remainder and finishes the route with it; every other case lets the
+    /// builder go. Errors are swallowed. The builder is never called again afterwards.
+    ///
+    /// A route that is not kept is dropped, never `discard()`ed (plan 356): the builder is the live
+    /// workout builder's own series builder, and on watchOS 27 HealthKit raises an uncaught
+    /// NSException from `discard()` once the workout is finished. That ended the app seconds after End.
     func finish(_ closed: HealthKitRouteClose, workout: HKWorkout?) async {
         guard let route = closed.builder else { return }
         guard closed.verdict == .save, let workout else {
-            route.discard()
             return
         }
         if !closed.remainder.isEmpty {
@@ -97,11 +100,10 @@ nonisolated final class HealthKitRouteRecorder: @unchecked Sendable {
     }
 
     /// Finishes a recovered route with the saved workout. Failure (no points, F-3) is swallowed.
-    /// With no saved workout (discarded, plan 89 D-1) the route is discarded, as `finish` does.
+    /// With no saved workout (discarded, plan 89 D-1) the route is let go, as `finish` does.
     func finishRecovered(_ route: HKWorkoutRouteBuilder?, workout: HKWorkout?) async {
         guard let route else { return }
         guard let workout else {
-            route.discard()
             return
         }
         _ = try? await route.finishRoute(with: workout, metadata: nil)
