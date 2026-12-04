@@ -73,7 +73,7 @@ Future<SettingsState> _pumpSettings(
   );
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(
-    find.text('HEALTH'),
+    find.text(platform == TargetPlatform.iOS ? 'APPLE HEALTH' : 'HEALTH'),
     300,
     scrollable: find.byType(Scrollable).first,
   );
@@ -112,6 +112,19 @@ void main() {
     final energyRect = tester.getRect(switchFinder);
     final bodyWeightRect = tester.getRect(find.byKey(healthReadToggleKey));
     expect(energyRect.top, greaterThan(bodyWeightRect.top));
+
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('S-20829a iPhone names the Health section after Apple Health, '
+      'Android keeps HEALTH (App Review 2.5.1)', (tester) async {
+    await _pumpSettings(tester, platform: TargetPlatform.iOS);
+    expect(find.text('APPLE HEALTH'), findsOneWidget);
+    expect(find.text('HEALTH'), findsNothing);
+
+    await _pumpSettings(tester, platform: TargetPlatform.android);
+    expect(find.text('HEALTH'), findsOneWidget);
+    expect(find.text('APPLE HEALTH'), findsNothing);
 
     debugDefaultTargetPlatformOverride = null;
   });

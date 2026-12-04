@@ -186,7 +186,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                     const SizedBox(height: 24),
                   ],
-                  const OmniCardHeader(title: 'HEALTH'),
+                  // On iPhone the section is named after the store it talks
+                  // to, so the HealthKit functionality is identified in the
+                  // UI (App Review guideline 2.5.1).
+                  OmniCardHeader(
+                    title:
+                        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+                        ? 'APPLE HEALTH'
+                        : 'HEALTH',
+                  ),
                   _HealthSection(settingsState: widget.settingsState),
                   const SizedBox(height: 24),
                   if (widget.backupService != null &&
