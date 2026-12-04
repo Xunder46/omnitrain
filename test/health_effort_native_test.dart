@@ -125,6 +125,8 @@ void main() {
           'UILaunchStoryboardName',
           'UIMainStoryboardFile',
           'UISupportedInterfaceOrientations',
+          // iPad support (build 22): iPad needs all four orientations.
+          'UISupportedInterfaceOrientations~ipad',
           'CADisableMinimumFrameDurationOnPhone',
           'UIApplicationSupportsIndirectInputEvents',
           'NSCameraUsageDescription',

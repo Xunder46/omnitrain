@@ -324,12 +324,15 @@ else
   log_err "CFBundleDisplayName is not 'OmniTrain'. This is the name under the icon on every home screen."
 fi
 
-# 11f. iPhone-only: no Runner config may target iPad (one-way door once shipped)
-bad_family=$(grep 'TARGETED_DEVICE_FAMILY' <<<"$RUNNER_SETTINGS" | grep -vE '= *"?1"? *;' || true)
+# 11f. Device families: the Runner app ships on iPhone and iPad (build 22 on).
+# Every Runner config must be exactly "1,2" — no other device family (TV, Mac
+# Catalyst, a config that dropped iPad or iPhone) may slip in. The watch app's
+# `= 4` lines are not in $RUNNER_SETTINGS.
+bad_family=$(grep 'TARGETED_DEVICE_FAMILY' <<<"$RUNNER_SETTINGS" | grep -vE '= *"1,2" *;' || true)
 if [[ -n "$bad_family" ]]; then
-  log_err "The Runner app targets iPad (TARGETED_DEVICE_FAMILY != 1): $(tr '\n' ' ' <<<"$bad_family"). v1 ships iPhone-only; iPad support cannot be removed after shipping."
+  log_err "A Runner build configuration is not iPhone + iPad (TARGETED_DEVICE_FAMILY != \"1,2\"): $(tr '\n' ' ' <<<"$bad_family"). The app ships on iPhone and iPad; dropping either after shipping is a one-way door."
 else
-  log_ok "Every Runner build configuration is iPhone-only"
+  log_ok "Every Runner build configuration targets iPhone and iPad"
 fi
 
 # 11g. Retired SQLite runtime must not return to dependencies
@@ -655,24 +658,33 @@ else
     # central directory; we pipe the binary through `strings`-equivalent
     # grep. `tr` strips NULs so the grep matches across string
     # boundaries (the DSN may not be word-aligned).
-    ipa_dsn_match=$(unzip -p "$IPA_BUILD_ARTIFACT_PATH" \
-      'Runner.app/Runner' 2>/dev/null \
-      | tr '\0' '\n' \
-      | grep -E 'https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+/[0-9]+' \
-      | head -1 \
-      || true)
+    #
+    # A real IPA (what `flutter build ipa` writes) keeps everything under
+    # `Payload/`; the test fixtures put `Runner.app/` at the zip root. Look
+    # in both, so the gate can pass on a real IPA.
+    ipa_member_dsn() {
+      local member="$1" prefix found
+      for prefix in 'Payload/' ''; do
+        found=$(unzip -p "$IPA_BUILD_ARTIFACT_PATH" "${prefix}${member}" 2>/dev/null \
+          | tr '\0' '\n' \
+          | grep -aE 'https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+/[0-9]+' \
+          | head -1 \
+          || true)
+        if [[ -n "$found" ]]; then
+          printf '%s\n' "$found"
+          return 0
+        fi
+      done
+      return 0
+    }
+    ipa_dsn_match=$(ipa_member_dsn 'Runner.app/Runner')
     if [[ -n "$ipa_dsn_match" ]]; then
       log_ok "iOS reporting destination is in the produced artifact (Runner.app/Runner contains a Sentry DSN string: ${ipa_dsn_match})"
     else
       # Fall back to App.framework/App (Flutter-on-iOS path). The
       # Dart front-end compiles to native code and embeds the DSN
       # there.
-      app_dsn_match=$(unzip -p "$IPA_BUILD_ARTIFACT_PATH" \
-        'Runner.app/Frameworks/App.framework/App' 2>/dev/null \
-        | tr '\0' '\n' \
-        | grep -E 'https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+/[0-9]+' \
-        | head -1 \
-        || true)
+      app_dsn_match=$(ipa_member_dsn 'Runner.app/Frameworks/App.framework/App')
       if [[ -n "$app_dsn_match" ]]; then
         log_ok "iOS reporting destination is in the produced artifact (Runner.app/Frameworks/App.framework/App contains a Sentry DSN string: ${app_dsn_match})"
       else

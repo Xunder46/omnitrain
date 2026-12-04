@@ -271,10 +271,34 @@ com.google.gson.reflect.TypeToken: pi:com.google.gson.reflect.TypeToken
   ///   - `Runner.app/Runner` (the binary; the gate greps this)
   ///   - `Runner.app/Info.plist` (so the central directory looks
   ///      like a real app bundle)
-  Future<void> writeFakeIpaWithDsn({required String dsn}) async {
+  ///
+  /// With [realLayout] the IPA mirrors what `flutter build ipa` really
+  /// produces: everything under `Payload/`, and the Dart code (so the DSN)
+  /// in `Frameworks/App.framework/App` rather than in `Runner`.
+  Future<void> writeFakeIpaWithDsn({
+    required String dsn,
+    bool realLayout = false,
+  }) async {
     final outDir = Directory('$path/build/ios/ipa');
     outDir.createSync(recursive: true);
     final ipaPath = '${outDir.path}/Runner.ipa';
+    if (realLayout) {
+      await _writeZip(ipaPath, <_ZipEntry>[
+        _ZipEntry('Payload/Runner.app/Runner', utf8Bytes('stub launcher')),
+        _ZipEntry(
+          'Payload/Runner.app/Frameworks/App.framework/App',
+          <int>[
+            ...utf8Bytes('AOT snapshot. Sentry DSN here: $dsn (synthetic).'),
+            ...List<int>.filled(64, 0x20),
+          ],
+        ),
+        _ZipEntry(
+          'Payload/Runner.app/Info.plist',
+          <int>[0x3C, 0x3F, 0x78, 0x6D, 0x6C],
+        ),
+      ]);
+      return;
+    }
     await _writeZip(ipaPath, <_ZipEntry>[
       _ZipEntry(
         'Runner.app/Runner',
@@ -593,6 +617,30 @@ void main() {
         reason:
             'Gate must pass for any non-empty DSN value '
             'present in the IPA binary',
+      );
+    });
+
+    test('GREEN: a real IPA layout (everything under Payload/, DSN in '
+        'App.framework/App) is recognised', () async {
+      if (!canRun) {
+        return;
+      }
+      // `flutter build ipa` always writes `Payload/Runner.app/...`. A
+      // gate that looks for `Runner.app/...` at the zip root can never
+      // pass on a real IPA, however correct the build is.
+      await repo.writeFakeIpaWithDsn(
+        dsn: 'https://realKey@o123.ingest.us.sentry.io/456',
+        realLayout: true,
+      );
+
+      final result = await repo.runGate();
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'Gate must find the DSN in a real Payload/-rooted IPA\n'
+            '${result.stdout}',
       );
     });
   });
