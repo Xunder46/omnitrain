@@ -4,6 +4,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:omnitrain/core/services/crash_reporting_service.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+/// Whether Android lets this app schedule exact alarms (the "Alarms &
+/// reminders" switch). [notApplicable] on every other platform.
+enum ExactAlarmStatus { notApplicable, granted, notGranted }
+
 class RestNotificationService {
   static const int restPingBaseId = 100;
   static const int maxRestPings = 50;
@@ -26,6 +30,8 @@ class RestNotificationService {
   final Future<void> Function(int id)? _cancelOverride;
   final Future<bool> Function()? _requestPermissionOverride;
   final Future<bool> Function()? _hasPermissionOverride;
+  final Future<ExactAlarmStatus> Function()? _exactAlarmStatusOverride;
+  final Future<void> Function()? _openExactAlarmSettingsOverride;
   final Future<void> Function(
     Object error, {
     StackTrace? stackTrace,
@@ -65,6 +71,8 @@ class RestNotificationService {
       _cancelOverride = null,
       _requestPermissionOverride = null,
       _hasPermissionOverride = null,
+      _exactAlarmStatusOverride = null,
+      _openExactAlarmSettingsOverride = null,
       _reportErrorOverride = null,
       _reportInfoSignalOverride = null,
       _pluginInitializeOverride = null,
@@ -78,6 +86,8 @@ class RestNotificationService {
       _cancelOverride = null,
       _requestPermissionOverride = null,
       _hasPermissionOverride = null,
+      _exactAlarmStatusOverride = null,
+      _openExactAlarmSettingsOverride = null,
       _reportErrorOverride = null,
       _reportInfoSignalOverride = null,
       _pluginInitializeOverride = null,
@@ -99,6 +109,8 @@ class RestNotificationService {
     Future<void> Function(int id)? cancelOverride,
     Future<bool> Function()? requestPermissionOverride,
     Future<bool> Function()? hasPermissionOverride,
+    Future<ExactAlarmStatus> Function()? exactAlarmStatusOverride,
+    Future<void> Function()? openExactAlarmSettingsOverride,
     Future<void> Function(
       Object error, {
       StackTrace? stackTrace,
@@ -127,6 +139,8 @@ class RestNotificationService {
        _cancelOverride = cancelOverride,
        _requestPermissionOverride = requestPermissionOverride,
        _hasPermissionOverride = hasPermissionOverride,
+       _exactAlarmStatusOverride = exactAlarmStatusOverride,
+       _openExactAlarmSettingsOverride = openExactAlarmSettingsOverride,
        _reportErrorOverride = reportErrorOverride,
        _reportInfoSignalOverride = reportInfoSignalOverride,
        _pluginInitializeOverride = pluginInitializeOverride,
@@ -289,6 +303,47 @@ class RestNotificationService {
     }
 
     return false;
+  }
+
+  /// Whether Android currently lets the app schedule exact alarms. Android
+  /// 14+ leaves the switch off for apps that are not alarm clocks, so rest
+  /// pings fall back to approximate timing until the user turns it on.
+  /// [ExactAlarmStatus.notApplicable] on web and iOS, and when the probe fails.
+  Future<ExactAlarmStatus> exactAlarmStatus() async {
+    if (_isWeb) return ExactAlarmStatus.notApplicable;
+    if (_exactAlarmStatusOverride != null) return _exactAlarmStatusOverride();
+    try {
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (androidPlugin == null) return ExactAlarmStatus.notApplicable;
+      final can = await androidPlugin.canScheduleExactNotifications();
+      return (can ?? false)
+          ? ExactAlarmStatus.granted
+          : ExactAlarmStatus.notGranted;
+    } catch (_) {
+      return ExactAlarmStatus.notApplicable;
+    }
+  }
+
+  /// Opens Android's "Alarms & reminders" screen for this app. The user flips
+  /// the switch there; [exactAlarmStatus] reads the result afterwards. A no-op
+  /// off Android. The next rest ping that is scheduled uses exact timing.
+  Future<void> openExactAlarmSettings() async {
+    if (_isWeb) return;
+    if (_openExactAlarmSettingsOverride != null) {
+      return _openExactAlarmSettingsOverride();
+    }
+    try {
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      await androidPlugin?.requestExactAlarmsPermission();
+    } catch (error) {
+      debugPrint('Exact alarm settings unavailable: $error');
+    }
   }
 
   Future<void> scheduleRestPings({

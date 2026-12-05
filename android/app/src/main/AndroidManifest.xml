@@ -14,10 +14,12 @@
     <!--
       Rest-timer pings are scheduled with `exactAllowWhileIdle`. On
       Android 14+ this permission is denied by default for apps whose
-      core function is not an alarm clock or calendar, so the app must
-      degrade to inexact scheduling when it is absent — see
-      `RestNotificationService._resolveAndroidScheduleMode`. Keeping the
-      declaration lets devices that DO grant it get precise pings.
+      core function is not an alarm clock or calendar, so the app asks the
+      user once to allow "Alarms & reminders" (Settings, Exact Rest Pings)
+      and degrades to inexact scheduling while it is off — see
+      `RestNotificationService._androidScheduleMode`. Declared in Play
+      Console with the reason "rest-timer notification at the exact moment
+      rest ends".
     -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!--

@@ -2738,6 +2738,7 @@ class MockWorkoutRepository implements WorkoutRepository {
   /// notification prompt and the diagnostic data-version transition.
   static const Set<String> _backupDeviceOnlyMetaKeys = {
     'notification_permission_asked',
+    'exact_alarm_prompt_asked',
     'data_version_last_from',
     'data_version_last_to',
   };

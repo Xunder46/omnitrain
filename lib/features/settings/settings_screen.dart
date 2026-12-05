@@ -339,13 +339,75 @@ class _SoundsAlertsSection extends StatefulWidget {
   State<_SoundsAlertsSection> createState() => _SoundsAlertsSectionState();
 }
 
-class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
+class _SoundsAlertsSectionState extends State<_SoundsAlertsSection>
+    with WidgetsBindingObserver {
   bool _notificationsEnabled = false;
+  ExactAlarmStatus _exactAlarmStatus = ExactAlarmStatus.notApplicable;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshNotificationStatus();
+    _refreshExactAlarmStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Coming back from Android's "Alarms & reminders" screen: re-read the switch.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshExactAlarmStatus();
+  }
+
+  Future<void> _refreshExactAlarmStatus() async {
+    if (kIsWeb) return;
+    final status = await widget.restNotificationService.exactAlarmStatus();
+    if (!mounted) return;
+    setState(() => _exactAlarmStatus = status);
+  }
+
+  Future<void> _handleExactAlarmRowTap() async {
+    if (_exactAlarmStatus != ExactAlarmStatus.notGranted) return;
+    await widget.restNotificationService.openExactAlarmSettings();
+  }
+
+  /// Android only, once: after the user turns rest pings on and notifications
+  /// are allowed, explain that exact timing needs the "Alarms & reminders"
+  /// switch and offer to open it. "Not now" keeps approximate pings and the
+  /// Settings row stays available.
+  Future<void> _maybePromptExactAlarms() async {
+    if (!mounted || widget.settingsState.exactAlarmPromptAsked) return;
+    final status = await widget.restNotificationService.exactAlarmStatus();
+    if (status != ExactAlarmStatus.notGranted) return;
+    if (!await widget.restNotificationService.hasPermission()) return;
+    if (!mounted) return;
+
+    final open = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => ConfirmationDialog.twoChoice(
+        title: 'Exact Rest Pings?',
+        body: const Text(
+          'To ping you the moment rest ends, Android needs you to allow '
+          '"Alarms & reminders" for OmniTrain. Without it, pings can arrive '
+          'a little late. You can change this any time in Settings.',
+        ),
+        dismissLabel: 'Not now',
+        confirmLabel: 'Open Settings',
+        dismissKey: const Key('settings-exact-alarm-cancel'),
+        confirmKey: const Key('settings-exact-alarm-confirm'),
+        isDestructive: false,
+      ),
+    );
+    await widget.settingsState.setExactAlarmPromptAsked();
+    if (open == true) {
+      await widget.restNotificationService.openExactAlarmSettings();
+    }
   }
 
   Future<void> _refreshNotificationStatus() async {
@@ -384,9 +446,10 @@ class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
     if (!mounted) return;
     Navigator.pop(context);
 
-    if (kIsWeb ||
-        value <= 0 ||
-        widget.settingsState.notificationPermissionAsked) {
+    if (kIsWeb || value <= 0) return;
+
+    if (widget.settingsState.notificationPermissionAsked) {
+      await _maybePromptExactAlarms();
       return;
     }
 
@@ -412,6 +475,7 @@ class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
       await widget.settingsState.setNotificationPermissionAsked();
       if (!mounted) return;
       setState(() => _notificationsEnabled = granted);
+      await _maybePromptExactAlarms();
     }
   }
 
@@ -501,6 +565,27 @@ class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
                 ),
               ),
               onTap: () => _handleNotificationRowTap(context),
+            ),
+          ],
+          if (_exactAlarmStatus != ExactAlarmStatus.notApplicable) ...[
+            _SurfaceDivider(theme: theme),
+            _SettingsRow(
+              key: const Key('settings-exact-alarm-row'),
+              label: 'Exact Rest Pings',
+              subtitle:
+                  'Android needs your OK so rest pings arrive the moment rest ends, not a little late',
+              trailing: Text(
+                _exactAlarmStatus == ExactAlarmStatus.granted
+                    ? 'On'
+                    : 'Approximate - tap to allow',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: _exactAlarmStatus == ExactAlarmStatus.granted
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onTap: _handleExactAlarmRowTap,
             ),
           ],
         ],

@@ -401,6 +401,8 @@ Key behavior:
 - foreground session scheduling uses silent notifications (`playSound: false`) and lifecycle backgrounding re-schedules audible notifications to avoid duplicate in-app + OS audio while still alerting when backgrounded/locked
 - `requestPermission()` and `hasPermission()` support the Settings permission row flow
 - Settings reads permission status only after `notificationPermissionAsked == true`, so the first-time row remains `Not yet asked` until contextual request
+- `exactAlarmStatus()` answers `ExactAlarmStatus.granted` / `notGranted` from Android's "Alarms & reminders" switch (`canScheduleExactNotifications`) and `notApplicable` on iOS, web and when the probe fails; `openExactAlarmSettings()` opens that system screen (`requestExactAlarmsPermission`). Android 14+ leaves the switch off by default, and scheduling falls back to inexact until the user turns it on; the next scheduled ping then uses exact timing
+- Settings (Android only): after the user turns rest pings on with notifications allowed, a one-time "Exact Rest Pings?" dialog offers to open that screen (`exactAlarmPromptAsked`); an "Exact Rest Pings" row under Notification Permission shows `On` or `Approximate - tap to allow` and re-reads the switch when the app resumes. Manifest declares `SCHEDULE_EXACT_ALARM`
 - `noop()` provides a safe no-op fallback for tests and non-wired construction paths
 - web is fully no-op (all methods return early)
 

@@ -143,6 +143,7 @@ Owns persisted app appearance, calendar, timer-alert, and workout follow-up pref
 | `_restPingInterval` | `int` | `0` |
 | `_restPingSound` | `String` | `'soft_chime'` |
 | `_notificationPermissionAsked` | `bool` | `false` |
+| `_exactAlarmPromptAsked` | `bool` | `false` — Android "Exact Rest Pings?" explainer shown once; persisted under `exact_alarm_prompt_asked` (device-only, never backed up) |
 | `_learnedTapHints` | `Set<TapHintControl>` | empty — every `tap to type` hint shown. One flag per logger number control (`TapHintControl.reps`, `.weight`, `.roundLength`, `.elapsed`), persisted under `hint_seen_tap_to_type_reps`, `hint_seen_tap_to_type_weight`, `hint_seen_tap_to_type_round_length`, `hint_seen_tap_to_type_elapsed` (plan 44 D-6) |
 
 | Method | Purpose |
@@ -156,6 +157,7 @@ Owns persisted app appearance, calendar, timer-alert, and workout follow-up pref
 | `restPingInterval` | Getter — periodic rest reminder interval in seconds |
 | `restPingSound` | Getter — selected rest-ping sound |
 | `notificationPermissionAsked` | Getter — whether notification permission has been contextually requested yet |
+| `exactAlarmPromptAsked` | Getter — whether the Android exact-alarm explainer has been shown; `setExactAlarmPromptAsked()` records it |
 | `healthWriteWorkouts` | Getter — `off` / `on` / `permissionDenied` state of the platform-health write toggle |
 | `healthReadBodyWeight` | Getter — `off` / `on` / `permissionDenied` state of the platform-health read toggle |
 | `healthReadActiveEnergy` | Getter — `off` / `on` / `permissionDenied` state of the active-energy read toggle (the Stats Fuel card's Burned per day line) |
