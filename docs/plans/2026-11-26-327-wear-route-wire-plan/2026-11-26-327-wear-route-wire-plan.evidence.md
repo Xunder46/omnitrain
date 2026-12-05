@@ -1,0 +1,10 @@
+# Evidence: plan 327
+
+- P1 `20261126-214959-crew-builder-watch` (schema `route`/`routePoint`, 7 fixtures, manifest, Swift table line, Swift 1,001-point test). Lead ran `swift test --package-path watch/watchos`: 1,622 tests, 0 failures (the Swift fixture suite walks the new manifest rows). The Dart fixture test was red on `route_on_timed` until P2, as predicted.
+- P2 `20261126-215427-crew-builder-app` (Dart table line, `test/sync_protocol_route_test.dart`, S-32706 in `test/watch_energy_import_test.dart`) and P3 `20261126-215500-crew-builder-watch` (keeper `peek`, cap 1,000, recorder `routeFor`; reader battery +64) ran in parallel on disjoint scopes; lead re-ran five files: +277.
+- P4 `20261126-215837-crew-builder-watch` (engine `routeSource` and `_routeOnWire`, `wear_main.dart` wiring, `test/wear_route_wire_test.dart`); lead re-ran: +220 with the heart-rate end test and the fixtures.
+- P5 `20261126-215853-crew-builder-watch` (PROTOCOL.md: one field-table row, one history row). P6 docs keeper `20261126-2200` (sensors and capture docs).
+- Mutation pass `/private/tmp/claude-501/s317/mutate_327.py`: 20 mutants (engine E01-E08, recorder/keeper R01-R07, Dart table D01, schema S01-S02, wiring W01, Swift table X01 run under `swift test --filter SyncProtocol`); 19 killed; R07 (`start` clearing the remembered session id) is equivalent: after `start` the saved route is null and measuring is false until the keeper reopens and sets the id, so no supported call order sees it.
+- Review `20261126-221505-crew-reviewer`: APPROVE, one Minor (the verdict rule duplicated in `close()` and `_verdictNow()`); the lead replaced the inline block with `_verdictNow()` (a four-line edit), re-ran the three keeper/recorder/wire files (+54) and the rule mutants (K01, K02, K06, K09, K12, K13, K15, R03, R04: all killed).
+- Deviation: the seed said "peek after 1, 2 qualifying and 2 standing fixes"; the tests also cover 0 fixes (`none`), and the scenario row now says so.
+- Final: full suite +9904 ~4 -6 (only the six known `day_key_repair_test.dart` S-26402..S-26407); `flutter analyze` 174 issues, 0 errors (baseline 174).

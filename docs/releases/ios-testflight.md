@@ -172,7 +172,7 @@ git commit -m "chore: record released build 2"
 
 ## Android
 
-Android release configuration is not yet set up. This placeholder will be replaced when the iOS TestFlight workflow has been used 2–3 times and the process is stable. When that work begins, create `docs/releases/android-play-store.md` following the same format as this file.
+See [android-play-store.md](android-play-store.md) for the Google Play checklist.
 
 
 ---

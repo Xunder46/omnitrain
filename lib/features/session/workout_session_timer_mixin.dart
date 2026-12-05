@@ -96,6 +96,9 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
             entryIndex,
             effortKind,
             round.plannedDurationSecs,
+            playAlert: _noticedOnTime(
+              (round.elapsedMs / 1000).round() - round.plannedDurationSecs,
+            ),
           );
         }
       } else if (effortKind == 'timed' || effortKind == 'drill') {
@@ -116,12 +119,20 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
               entryIndex,
               effortKind,
               targetSecs,
+              playAlert: _noticedOnTime(
+                (instance.elapsedMs / 1000).round() - targetSecs,
+              ),
             );
           }
         }
       }
     }
   }
+
+  /// Plan 273: an expiry noticed more than a few seconds after it happened
+  /// (the phone was locked) was already announced by the scheduled
+  /// notification, so the in-app alert stays quiet instead of repeating it.
+  bool _noticedOnTime(int lateBySecs) => lateBySecs <= 3;
 
   // ── Timer restore from persisted state ───────────────────────────────────
 
@@ -245,7 +256,29 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
         'timed' || 'drill' => _getTimedInstance(effortId, entryIndex)?.state == TimedState.finished,
         _ => false,
       };
-      if (finished) _resetTimerState(effortId, entryIndex);
+      if (finished) {
+        _resetTimerState(effortId, entryIndex);
+        continue;
+      }
+      // An interval the phone gave back to the wrist's stop (plan 244) is "not
+      // started" again, but the ticker, the frozen digits and the in-progress
+      // lock this screen built for it would stay. A start the phone's own tap
+      // is still writing is "not started" for a moment too: it is left alone.
+      final pending = kind == 'round'
+          ? _pendingRoundTransitions.contains(key)
+          : _pendingTimedTransitions.contains(key);
+      final handedBack = !pending &&
+          switch (kind) {
+            'round' => _getRoundInstance(effortId, entryIndex)?.state == RoundState.notStarted,
+            'timed' || 'drill' => _getTimedInstance(effortId, entryIndex)?.state == TimedState.notStarted,
+            _ => false,
+          };
+      if (handedBack &&
+          (_inProgressKeys.contains(key) ||
+              _effortRunning[key] == true ||
+              _effortTimers[key]?.isActive == true)) {
+        _resetTimerState(effortId, entryIndex);
+      }
     }
   }
 
@@ -335,6 +368,29 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
   /// entry's state, and its live ticker, down one place, the way the persisted
   /// instances were re-indexed. Without this the next set shows the deleted
   /// set's elapsed time and a ticker keeps writing an index that is gone.
+  /// Forgets every per-entry timer and progress key of an exercise that is
+  /// being removed whole (plan 269): running tickers stop and an expiry
+  /// notification for a running one is cancelled.
+  void _dropTimerStateForEffort(String effortId) {
+    final prefix = '$effortId-';
+    var hadRunning = false;
+    for (final key in _effortTimers.keys.toList()) {
+      if (key.startsWith(prefix)) _effortTimers.remove(key)?.cancel();
+    }
+    for (final key in _effortRunning.keys.toList()) {
+      if (key.startsWith(prefix) && _effortRunning.remove(key) == true) {
+        hadRunning = true;
+      }
+    }
+    _effortElapsed.removeWhere((k, _) => k.startsWith(prefix));
+    _effortAlerted.removeWhere((k, _) => k.startsWith(prefix));
+    _effortTargetDuration.removeWhere((k, _) => k.startsWith(prefix));
+    _inProgressKeys.removeWhere((k) => k.startsWith(prefix));
+    _pendingRoundTransitions.removeWhere((k) => k.startsWith(prefix));
+    _pendingTimedTransitions.removeWhere((k) => k.startsWith(prefix));
+    if (hadRunning) _cancelEffortExpiryNotification();
+  }
+
   void _rekeyTimerStateAfterDelete(String effortId, int deletedIndex) {
     final prefix = '$effortId-';
     int? indexOf(String key) => key.startsWith(prefix)
@@ -508,8 +564,9 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
     String effortId,
     int entryIndex,
     String effortKind,
-    int targetSeconds,
-  ) {
+    int targetSeconds, {
+    bool playAlert = true,
+  }) {
     final timerKey = '$effortId-$entryIndex';
     if (_effortAlerted[timerKey] == true) return;
 
@@ -528,11 +585,13 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
       // navigates forward via the arrow — never calling _logSet/_resetTimerState.
       // The stale key then blocks _toggleEffortTimer for the next round entry.
       _inProgressKeys.remove(timerKey);
-      unawaited(
-        widget.timerAlertService.fireEffortTimerAlert(
-          widget.settingsState.effortTimerSound,
-        ),
-      );
+      if (playAlert) {
+        unawaited(
+          widget.timerAlertService.fireEffortTimerAlert(
+            widget.settingsState.effortTimerSound,
+          ),
+        );
+      }
       // After auto-expiry, open a rest for the NEXT entry (entryIndex + 1).
       // The manual `_logSet` path records a rest for `_currentSet` (which is
       // `entryIndex + 1` for the just-logged entry). Mirroring that contract
@@ -572,11 +631,13 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
       // after a timed entry auto-completes leaves a stale key that blocks
       // starting the next interval.
       _inProgressKeys.remove(timerKey);
-      unawaited(
-        widget.timerAlertService.fireEffortTimerAlert(
-          widget.settingsState.effortTimerSound,
-        ),
-      );
+      if (playAlert) {
+        unawaited(
+          widget.timerAlertService.fireEffortTimerAlert(
+            widget.settingsState.effortTimerSound,
+          ),
+        );
+      }
       // Parity with the round path: record a rest for the next entry and
       // schedule rest pings so the rest overlay chip appears after a timed
       // or drill entry auto-completes. The manual `_logSet` path does the
@@ -592,6 +653,9 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
           )
           .then((_) {
         if (!mounted) return;
+        // Plan 255: the entry is finished now, so a list tile that is on stage
+        // (the user went back while the hold ran) shows its new count and mark.
+        setState(() {});
         // Plan 241: finished and resting from the real end, not from the
         // instant the app noticed.
         final endMs =
@@ -821,6 +885,7 @@ mixin WorkoutSessionTimerMixin on State<WorkoutSessionScreen> {
         entryIndex,
         effortKind,
         targetSeconds,
+        playAlert: _noticedOnTime(elapsed - targetSeconds),
       );
       return;
     }

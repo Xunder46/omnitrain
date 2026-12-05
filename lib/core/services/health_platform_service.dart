@@ -19,12 +19,111 @@ class HealthWorkoutDraft {
   final DateTime end;
   final String? title;
 
+  /// The energy the workout burned, in kilocalories, when a watch measured it
+  /// (plan 307). Null when nothing was measured: an estimate is never written.
+  final double? energyKcal;
+
+  /// The distance the wrist measured by GPS, in metres (plan 332). Null when
+  /// nothing was measured: a distance typed by hand or estimated is never
+  /// written as if it had been measured.
+  final double? distanceMeters;
+
+  /// The Health Connect exercise name the wrist's own rule gives this session
+  /// (`exercise_type_running`), set only for a session a Wear wrist ran (plan
+  /// 308). The Android gateway prefers it to the coarse [activityKind]; any
+  /// platform or name it does not map falls back to the kind.
+  final String? activityTypeName;
+
   const HealthWorkoutDraft({
     required this.activityKind,
     required this.start,
     required this.end,
     this.title,
+    this.energyKcal,
+    this.distanceMeters,
+    this.activityTypeName,
   });
+}
+
+/// One GPS point of a route to attach to a written workout (plan 329).
+class HealthRoutePoint {
+  final DateTime at;
+  final double latitude;
+  final double longitude;
+
+  const HealthRoutePoint({
+    required this.at,
+    required this.latitude,
+    required this.longitude,
+  });
+}
+
+/// A route to attach to the workout that spans [start] to [end] (plan 329,
+/// D-32901). The points are oldest first and already inside that window.
+class HealthRouteDraft {
+  final DateTime start;
+  final DateTime end;
+  final List<HealthRoutePoint> points;
+
+  const HealthRouteDraft({
+    required this.start,
+    required this.end,
+    required this.points,
+  });
+}
+
+/// A platform store that can attach a route to a workout it already holds
+/// (Health Connect). A separate interface, in the pattern of
+/// [HealthActiveEnergySource], so a platform or a test fake that cannot attach
+/// a route does not have to say so: the sync service asks `is` first.
+abstract class HealthWorkoutRouteSink {
+  /// Attaches [route] to the stored workout spanning its start to its end.
+  /// Answers false when there is no such workout, the platform refuses, or the
+  /// platform has no routes (iOS); never throws.
+  Future<bool> attachRoute(HealthRouteDraft route);
+}
+
+/// One heart-rate reading of a session, at its absolute instant (plan 350,
+/// D-35001).
+class HealthHeartRatePoint {
+  final DateTime at;
+  final double bpm;
+
+  const HealthHeartRatePoint({required this.at, required this.bpm});
+}
+
+/// A heart-rate series to write for the workout that spans [start] to [end]:
+/// the points are oldest first and already inside that window. [sessionId]
+/// names the records so a repeated write updates them in place (plan 350,
+/// D-35001, D-35003).
+class HealthHeartRateDraft {
+  final String sessionId;
+  final DateTime start;
+  final DateTime end;
+  final List<HealthHeartRatePoint> points;
+
+  const HealthHeartRateDraft({
+    required this.sessionId,
+    required this.start,
+    required this.end,
+    required this.points,
+  });
+}
+
+/// A platform store that can hold heart-rate readings of a workout (Health
+/// Connect). A separate interface, in the pattern of [HealthWorkoutRouteSink],
+/// so a platform or a test fake that cannot write them does not have to say so:
+/// the sync service asks `is` first.
+abstract class HealthHeartRateSink {
+  /// Writes [draft]'s points as heart-rate records, in order. Answers false
+  /// when the platform refuses, a write fails (the rest are not tried), the
+  /// draft has fewer than 2 points, or the platform has none (iOS); never
+  /// throws.
+  Future<bool> writeHeartRate(HealthHeartRateDraft draft);
+
+  /// Removes this app's heart-rate records that start inside `[start, end]`.
+  /// True when the store accepted the request; never throws.
+  Future<bool> deleteHeartRate(DateTime start, DateTime end);
 }
 
 /// One body-weight reading read back from the platform store.

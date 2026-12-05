@@ -1,3 +1,4 @@
+import '../models/backup_snapshot.dart';
 import '../models/models.dart';
 
 /// Abstract interface for workout data operations
@@ -886,4 +887,83 @@ abstract class WorkoutRepository {
 
   /// The energy row stored for [sessionId], or `null` when none is stored.
   Future<SessionEnergy?> getSessionEnergy(String sessionId);
+
+  // ─── Session Route: the GPS route a wrist run recorded ───────────────────
+  //
+  // Plan 328, D-32801..D-32803 in
+  // `docs/plans/2026-11-26-328-wear-route-store-plan/`. One row per session,
+  // keyed by its session id, in its own `session_routes` Hive box, mirrored by
+  // `app_session_route` in `scripts/sqlite_schema.sql`. `deleteSession` and a
+  // full wipe remove it; a backup carries it.
+  //
+  // Hive ↔ Mock parity: `test/session_route_repository_test.dart`.
+
+  /// Store [route] for its session, replacing an existing row. Returns `true`
+  /// when something was written (no row yet, or a row with a different start or
+  /// different points) and `false` when an identical route was already stored:
+  /// nothing is written and the stored `updatedAtMs` stays as it was.
+  Future<bool> putSessionRoute(SessionRoute route);
+
+  /// The route stored for [sessionId], or `null` when none is stored.
+  Future<SessionRoute?> getSessionRoute(String sessionId);
+
+  /// Removes the route stored for [sessionId] (plan 341 D-34101): the phone
+  /// keeps its own copy only until Health has the route. A session with no
+  /// stored route is a no-op; no other session is touched.
+  Future<void> deleteSessionRoute(String sessionId);
+
+  // ─── Session Heart Rate: the heart-rate series a wrist run recorded ──────
+  //
+  // Plan 349, D-34901..D-34903 in
+  // `docs/plans/2026-11-29-349-wear-heart-rate-series-store-plan/`. One row
+  // per session, keyed by its session id, in its own `session_heart_rates`
+  // Hive box, mirrored by `app_session_heart_rate` in
+  // `scripts/sqlite_schema.sql`. `deleteSession` and a full wipe remove it; a
+  // backup carries it.
+
+  /// Store [series] for its session, replacing an existing row. Returns `true`
+  /// when something was written (no row yet, or a row with a different start or
+  /// different points) and `false` when an identical series was already stored:
+  /// nothing is written and the stored `updatedAtMs` stays as it was.
+  Future<bool> putSessionHeartRate(SessionHeartRate series);
+
+  /// The heart-rate series stored for [sessionId], or `null` when none is
+  /// stored.
+  Future<SessionHeartRate?> getSessionHeartRate(String sessionId);
+
+  /// Removes the heart-rate series stored for [sessionId] (plan 333c): the
+  /// phone keeps its own copy only until Health Connect has the series. A
+  /// session with no stored series is a no-op; no other session is touched.
+  Future<void> deleteSessionHeartRate(String sessionId);
+
+  // ─── Backup ──────────────────────────────────────────────────────────────
+  //
+  // One snapshot holds everything the user owns: sessions, segments, efforts,
+  // observations, instances, rests, blocks, routines, planned sessions,
+  // periods, profile, measurements, nutrition, foods, water, wrist inbox rows
+  // and the reference sets beside them, plus the preference and bookkeeping
+  // meta values. The bundled food catalog and the device-only meta values do
+  // not travel (D-27801, D-27803).
+  //
+  // Stored maps are copied as they are, never re-derived: the export follows
+  // every future model change without code (D-27808).
+  //
+  // Hive ↔ Mock parity: `test/backup_snapshot_repository_test.dart`.
+
+  /// Every user-data collection of the store, its rows and the meta values
+  /// the backup carries, with the device's data and catalog versions.
+  ///
+  /// A collection with no rows is present as an empty map, so a restore of a
+  /// fresh store is well-formed (S-27814).
+  Future<BackupSnapshot> exportSnapshot();
+
+  /// REPLACES the rows of every collection [snapshot] carries with its rows,
+  /// and leaves every box it does not carry exactly as it was — except
+  /// `session_routes` and `session_heart_rates`, which a snapshot without that
+  /// collection empties: the restored sessions replaced the ones its routes
+  /// and heart-rate series belonged to (D-32802, D-34902).
+  ///
+  /// Throws [ArgumentError] for a collection name the repository does not
+  /// know, before changing anything.
+  Future<void> importSnapshot(BackupSnapshot snapshot);
 }

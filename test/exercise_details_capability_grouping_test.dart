@@ -492,10 +492,4 @@ void main() {
   // which exercises the in-session info sheet and asserts that the
   // LOGGING NOTE section is present for bilateral exercises and
   // absent for non-bilateral exercises. That suite must remain green.
-  test('S-007: in-session info sheet bilateral tests are unchanged', () {
-    // Compile-time / reviewer reminder. The actual assertions live
-    // in `test/exercise_info_sheet_bilateral_test.dart`. This entry
-    // exists so a future grep for `S-007` lands on this file as well.
-    expect(true, isTrue);
-  });
 }

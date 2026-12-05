@@ -1,0 +1,6 @@
+# Evidence: plan 341
+
+- P1 `20261127-125659-crew-builder-data`: `deleteSessionRoute` on the interface, Mock and Hive, four `S-34105` tests in the harness loop. P2 `20261127-125922-crew-builder-app`: the delete after a successful attach in `HealthSyncService._attachRoute`, three `S-32905` tests rewritten to the new behaviour (assertion strength kept: full event subsequences and attached counts), `test/wear_route_copy_dropped_test.dart` (S-34101..S-34104, S-34106).
+- Mutation pass `/private/tmp/claude-501/s317/mutate_341.py`: 6 mutants (delete never called, delete even when the attach failed, a no-op delete on Mock and on Hive, the attached mark not set, a Mock delete that clears everything): all killed.
+- Review `20261127-130920-crew-reviewer`: CHANGES REQUESTED (one Major, five Minors), all fixed by the lead: the two docs' sentence about which routes keep their copy now names the out-of-window case; check 59 says any rewrite after the attach loses the map; the S-34103 row and D-34102 wording match the code; the out-of-window test now asserts the copy survives; the plan's Assumption Log records the day-key test as the owner's separate change.
+- Final: full suite +10034 ~4, all passed (the six `day_key_repair_test.dart` failures were fixed separately by the owner); `flutter analyze` 174 issues, 0 errors (baseline 174).

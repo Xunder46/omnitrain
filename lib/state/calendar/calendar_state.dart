@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/recurrence_rule.dart';
 
 const _uuid = Uuid();
 
@@ -95,9 +96,13 @@ class CalendarState extends ChangeNotifier {
   // ─── Loading ──────────────────────────────────────────────────────────────
 
   bool _isLoading = false;
+  bool _hasLoaded = false;
   String? _error;
 
   bool get isLoading => _isLoading;
+
+  /// True once a month load has finished at least once (plan 261).
+  bool get hasLoaded => _hasLoaded;
   String? get error => _error;
 
   // ─── Initialization ───────────────────────────────────────────────────────
@@ -119,6 +124,21 @@ class CalendarState extends ChangeNotifier {
     } else {
       _month -= 1;
     }
+    await _loadMonth();
+  }
+
+  /// True while the month on screen is the current local month.
+  bool get isViewingCurrentMonth {
+    final now = _now();
+    return _year == now.year && _month == now.month;
+  }
+
+  /// Back to the current local month (plan 261); does nothing when already there.
+  Future<void> goToToday() async {
+    if (isViewingCurrentMonth) return;
+    final now = _now();
+    _year = now.year;
+    _month = now.month;
     await _loadMonth();
   }
 
@@ -201,6 +221,7 @@ class CalendarState extends ChangeNotifier {
       _error = e.toString();
     } finally {
       _isLoading = false;
+      _hasLoaded = true;
       notifyListeners();
     }
   }
@@ -253,6 +274,117 @@ class CalendarState extends ChangeNotifier {
     await _loadMonth();
   }
 
+  /// Creates a repeating series of planned sessions (D-27704): one row per
+  /// [rule.dates] date, every row carrying the same `rule.encode()` text. The
+  /// caller owns `rule.series`; no series id is generated here. With
+  /// [skipFirst] the first date is left out (the Repeat-on edit path keeps the
+  /// row it already wrote, D-27711). One month reload after the loop.
+  Future<void> createRecurringPlannedSessions({
+    required DateTime first,
+    required RecurrenceRule rule,
+    String? modality,
+    String? routineTemplateId,
+    String? title,
+    String? note,
+    bool skipFirst = false,
+  }) async {
+    var dates = rule.dates(first);
+    if (skipFirst && dates.isNotEmpty) {
+      dates = dates.sublist(1);
+    }
+    final ruleText = rule.encode();
+    for (final date in dates) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final session = PlannedSession(
+        id: _uuid.v4(),
+        ownerUserId: 'user-1',
+        scheduledDateMs: OmniDateUtils.startOfDayMs(date),
+        modality: modality,
+        routineTemplateId: routineTemplateId,
+        title: title,
+        note: note,
+        isCompleted: false,
+        recurrenceRule: ruleText,
+        createdAtMs: now,
+        updatedAtMs: now,
+      );
+      await _repository.createPlannedSession(session);
+    }
+    await _loadMonth();
+  }
+
+  /// Applies an occurrence edit to its series (D-27705): every stored row with
+  /// the same series id, from [edited]'s day on (inclusive), not completed,
+  /// not linked and not on a past day, takes [edited]'s modality, routine,
+  /// title and note; every other field (id, date, rule text, timestamps'
+  /// created side) stays the stored row's. A row outside any series degrades
+  /// to a single update. One month reload.
+  Future<void> updateSeriesFrom(PlannedSession edited) async {
+    final series = RecurrenceRule.tryParse(edited.recurrenceRule)?.series;
+    final all = await _repository.getPlannedSessions();
+    if (series == null) {
+      await _repository.updatePlannedSession(edited);
+      await _loadMonth();
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final row in all) {
+      if (RecurrenceRule.tryParse(row.recurrenceRule)?.series != series) {
+        continue;
+      }
+      if (row.scheduledDateMs < edited.scheduledDateMs) continue;
+      if (row.isCompleted || row.linkedSessionId != null) continue;
+      if (OmniDateUtils.isPastDay(OmniDateUtils.fromMs(row.scheduledDateMs))) {
+        continue;
+      }
+      await _repository.updatePlannedSession(
+        PlannedSession(
+          id: row.id,
+          ownerUserId: row.ownerUserId,
+          scheduledDateMs: row.scheduledDateMs,
+          modality: edited.modality,
+          routineTemplateId: edited.routineTemplateId,
+          title: edited.title,
+          note: edited.note,
+          isCompleted: row.isCompleted,
+          linkedSessionId: row.linkedSessionId,
+          recurrenceRule: row.recurrenceRule,
+          createdAtMs: row.createdAtMs,
+          updatedAtMs: now,
+        ),
+      );
+    }
+    await _loadMonth();
+  }
+
+  /// Deletes the series from [from] on (D-27705): every stored row with the
+  /// same series id, from [from]'s day on (inclusive), not completed, not
+  /// linked and not on a past day. A row outside any series deletes just that
+  /// row. The row [from] itself is deleted even on a past day, a missed plan
+  /// the user pointed at; later rows on past days stay. One month reload.
+  Future<void> deleteSeriesFrom(PlannedSession from) async {
+    final series = RecurrenceRule.tryParse(from.recurrenceRule)?.series;
+    final all = await _repository.getPlannedSessions();
+    if (series == null) {
+      await _repository.deletePlannedSession(from.id);
+      await _loadMonth();
+      return;
+    }
+    for (final row in all) {
+      if (RecurrenceRule.tryParse(row.recurrenceRule)?.series != series) {
+        continue;
+      }
+      if (row.scheduledDateMs < from.scheduledDateMs) continue;
+      if (row.isCompleted || row.linkedSessionId != null) continue;
+      if (row.id != from.id &&
+          OmniDateUtils.isPastDay(OmniDateUtils.fromMs(row.scheduledDateMs))) {
+        continue;
+      }
+      await _repository.deletePlannedSession(row.id);
+    }
+    await _loadMonth();
+  }
+
   /// Marks a planned session as completed and links it to a training session.
   /// Useful when a workout session is finished and needs to be connected to
   /// its originating planned session.
@@ -293,6 +425,40 @@ class CalendarState extends ChangeNotifier {
     );
     await _repository.updatePlannedSession(updated);
     await _loadMonth();
+  }
+
+  /// Links the plan a finished routine workout fulfils (plan 251): the
+  /// unstarted plan for the SAME routine on the day the workout STARTED (the
+  /// first one created when there are several), exactly as the day-list path
+  /// links the plan it started. A workout with no routine, a day with no such
+  /// plan, and a workout a plan is already linked to change nothing.
+  Future<void> completePlanFor(TrainingSession session) async {
+    final routineId = session.routineTemplateId;
+    if (routineId == null) return;
+    final all = await _repository.getPlannedSessions();
+    if (all.any((p) => p.linkedSessionId == session.id)) return;
+    final day = OmniDateUtils.startOfDayMs(
+      OmniDateUtils.fromMs(session.startedAtMs),
+    );
+    final matches =
+        all
+            .where(
+              (p) =>
+                  !p.isCompleted &&
+                  p.linkedSessionId == null &&
+                  p.routineTemplateId == routineId &&
+                  OmniDateUtils.startOfDayMs(
+                        OmniDateUtils.fromMs(p.scheduledDateMs),
+                      ) ==
+                      day,
+            )
+            .toList()
+          ..sort((a, b) {
+            final byCreated = a.createdAtMs.compareTo(b.createdAtMs);
+            return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
+          });
+    if (matches.isEmpty) return;
+    await completePlannedSession(matches.first.id, session.id);
   }
 
   // ─── Monthly stats (derived from _entriesByDay) ──────────────────────────
@@ -382,10 +548,9 @@ class CalendarState extends ChangeNotifier {
       if (isCurrentMonth) {
         // Active streak anchored on today / yesterday — may span prior months.
         final toMs = OmniDateUtils.endOfDayMs(now);
-        final fromMs = OmniDateUtils.startOfDayMs(
-          now.subtract(const Duration(days: 90)),
-        );
-        final sessions = await _repository.getSessionsByDateRange(fromMs, toMs);
+        // No lookback limit (plan 272): a streak runs back as far as the
+        // consecutive days of completed sessions go.
+        final sessions = await _repository.getSessionsByDateRange(0, toMs);
 
         final completedDays = <int>{};
         for (final s in sessions) {

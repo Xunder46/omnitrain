@@ -14,10 +14,12 @@
     <!--
       Rest-timer pings are scheduled with `exactAllowWhileIdle`. On
       Android 14+ this permission is denied by default for apps whose
-      core function is not an alarm clock or calendar, so the app must
-      degrade to inexact scheduling when it is absent — see
-      `RestNotificationService._resolveAndroidScheduleMode`. Keeping the
-      declaration lets devices that DO grant it get precise pings.
+      core function is not an alarm clock or calendar, so the app asks the
+      user once to allow "Alarms & reminders" (Settings, Exact Rest Pings)
+      and degrades to inexact scheduling while it is off — see
+      `RestNotificationService._androidScheduleMode`. Declared in Play
+      Console with the reason "rest-timer notification at the exact moment
+      rest ends".
     -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!--
@@ -30,6 +32,21 @@
       the app can see whether Health Connect is installed.
     -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <!-- Calories of a workout a watch measured (plan 307): written with the workout. -->
+    <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+    <!-- Distance of a workout a Wear watch measured (plan 332): written with the workout. -->
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
+    <!--
+      The GPS route of a run a Wear watch recorded (plan 329): written onto the
+      workout. The route is attached by reading the workout back, which needs
+      READ_EXERCISE, and by writing the route itself, which needs
+      WRITE_EXERCISE_ROUTE. Both are asked in a second Health Connect sheet
+      after the workout write is granted; declining it only loses the map.
+    -->
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE_ROUTE" />
+    <!-- The heart-rate line of a Wear run (plan 350, D-35002). -->
+    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <queries>
@@ -66,15 +83,30 @@
             </intent-filter>
         </activity>
         <!--
-          Health Connect permission-rationale route. Health Connect links
-          back to the app's privacy policy from its permission screen;
-          the alias must target an activity that can present it (this app
-          routes to the main activity, which owns the policy route).
+          The privacy policy, opened in the browser. Health Connect on Android
+          13 and earlier only grants access to an app with an activity that
+          answers its permissions-rationale intent (the <queries> entry below
+          lets the app see Health Connect; this lets Health Connect see the
+          app), and that activity must show the privacy policy.
+        -->
+        <activity
+            android:name=".PrivacyPolicyActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <!--
+          Android 14 and later: Health Connect's link to the app's privacy
+          policy from its permission screen; it opens the same page.
         -->
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"
-            android:targetActivity=".MainActivity"
+            android:targetActivity=".PrivacyPolicyActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />

@@ -211,7 +211,6 @@ void main() {
     final exercises = await deps.repository.getExercises();
     final roundExercise = exercises.firstWhere(
       (e) => e.capabilities.contains('rounds'),
-      orElse: () => exercises.first,
     );
 
     final effortId = await deps.workoutState.addExerciseToSession(
@@ -253,7 +252,7 @@ void main() {
     expect(rounds.first.state, RoundState.finished);
   });
 
-  testWidgets('Session summary shows Open Calendar button', (
+  testWidgets('Session summary has no Open Calendar button', (
     WidgetTester tester,
   ) async {
     final deps = await setupStates();
@@ -298,23 +297,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Scroll down to ensure the calendar card (and Open Calendar button) is built.
-    await tester.scrollUntilVisible(
-      find.text('Open Calendar'),
-      500,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Open Calendar'), findsOneWidget);
+    expect(find.text('Open Calendar'), findsNothing);
   });
 
   test('finishing session closes the active open rest record', () async {
     final deps = await setupStates();
     final exercises = await deps.repository.getExercises();
     final exercise = exercises.firstWhere(
-      (e) => e.capabilities.contains('set'),
-      orElse: () => exercises.first,
+      (e) => e.capabilities.contains('sets'),
     );
 
     final effortId = await deps.workoutState.addExerciseToSession(exercise);
@@ -342,8 +332,7 @@ void main() {
       final deps = await setupStates();
       final exercises = await deps.repository.getExercises();
       final exercise = exercises.firstWhere(
-        (e) => e.capabilities.contains('set'),
-        orElse: () => exercises.first,
+        (e) => e.capabilities.contains('sets'),
       );
 
       final effortId = await deps.workoutState.addExerciseToSession(exercise);

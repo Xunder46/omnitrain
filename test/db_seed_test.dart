@@ -11,6 +11,7 @@
 // (no Flutter asset bundle) and runs them through an in-memory
 // `sqflite_common_ffi` database that never leaves the test process.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -285,6 +286,33 @@ List<SessionEnergy> _sampleSessionEnergy() => [
     updatedAtMs: 6000,
   ),
 ];
+
+/// The wrist route of the fixture session: three fixes, walking north-east.
+SessionRoute _sampleSessionRoute({String sessionId = _sqlSession}) =>
+    SessionRoute(
+      sessionId: sessionId,
+      startedAtMs: 1000,
+      updatedAtMs: 6000,
+      points: const [
+        SessionRoutePoint(tMs: 5000, lat: 51.5, lon: -0.1),
+        SessionRoutePoint(tMs: 15000, lat: 51.50018, lon: -0.1),
+        SessionRoutePoint(tMs: 25000, lat: 51.50036, lon: -0.09965),
+      ],
+    );
+
+/// The wrist heart-rate series of the fixture session: four readings.
+SessionHeartRate _sampleSessionHeartRate({String sessionId = _sqlSession}) =>
+    SessionHeartRate(
+      sessionId: sessionId,
+      startedAtMs: 1000,
+      updatedAtMs: 6000,
+      points: const [
+        SessionHeartRatePoint(tMs: 5000, bpm: 96),
+        SessionHeartRatePoint(tMs: 15000, bpm: 118.5),
+        SessionHeartRatePoint(tMs: 25000, bpm: 131),
+        SessionHeartRatePoint(tMs: 35000, bpm: 127.5),
+      ],
+    );
 
 /// A wrist event, a session end, and each phone annotation kind.
 List<WatchInboxEntry> _sampleInboxEntries() => [
@@ -941,6 +969,305 @@ void main() {
 
       final rows = await db.query('app_session_energy');
       expect(rows, hasLength(1), reason: 'D-13401: ON DELETE CASCADE');
+      expect(rows.single['session_id'], _sqlSecondSession);
+    });
+  });
+
+  // Plan 328, Phase P2 (D-32804): a session's wrist route belongs to the
+  // contract, and its model cannot drift away from it. `points` is JSON text.
+  group('app_session_route contract (plan 328 D-32804)', () {
+    late Database db;
+
+    setUp(() async {
+      db = await _openSchemaDatabase();
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    /// The route as `app_session_route` stores it: the model's map, with the
+    /// points list written as JSON text.
+    Map<String, Object?> routeRow(SessionRoute route) => {
+      ...route.toMap(),
+      'points': jsonEncode(route.toMap()['points']),
+    };
+
+    test(
+      'D-32804 app_session_route exists and every SessionRoute.toMap key is '
+      'one of its columns',
+      () async {
+        final rows = await db.query(
+          'sqlite_master',
+          where: 'type = ? AND name = ?',
+          whereArgs: ['table', 'app_session_route'],
+        );
+        expect(rows, isNotEmpty, reason: 'app_session_route missing from schema');
+
+        final columns = await _columnsOf(db, 'app_session_route');
+        expect(
+          _sampleSessionRoute().toMap().keys.toSet().difference(columns),
+          isEmpty,
+          reason:
+              'D-32801: SessionRoute.toMap writes keys app_session_route lacks',
+        );
+      },
+    );
+
+    test(
+      'D-32804 a route row inserts and reads back as the same model',
+      () async {
+        await _insertSession(db);
+        final route = _sampleSessionRoute();
+
+        expect(
+          await _insertRefusal(db, 'app_session_route', routeRow(route)),
+          isNull,
+          reason: 'D-32804: app_session_route accepts the fixture route',
+        );
+
+        final stored = await db.query('app_session_route');
+        expect(stored, hasLength(1));
+        final row = stored.single;
+        expect(
+          jsonDecode(row['points'] as String),
+          [
+            [5000, 51.5, -0.1],
+            [15000, 51.50018, -0.1],
+            [25000, 51.50036, -0.09965],
+          ],
+          reason: 'D-32804: points is the JSON array the model writes',
+        );
+        final rebuilt = SessionRoute.fromMap({
+          ...row,
+          'points': jsonDecode(row['points'] as String),
+        });
+        expect(
+          rebuilt.hasSameRoute(route),
+          isTrue,
+          reason: 'D-32801: model ↔ app_session_route round trip',
+        );
+        expect(rebuilt.updatedAtMs, route.updatedAtMs);
+      },
+    );
+
+    test(
+      'D-32804 negative started_at_ms and updated_at_ms are refused',
+      () async {
+        await _insertSession(db);
+        final row = routeRow(_sampleSessionRoute());
+
+        for (final bad in <Map<String, Object?>>[
+          {...row, 'started_at_ms': -1},
+          {...row, 'updated_at_ms': -1},
+        ]) {
+          await expectLater(
+            db.insert('app_session_route', bad),
+            throwsA(isA<DatabaseException>()),
+            reason: 'D-32804: app_session_route refuses a negative instant',
+          );
+        }
+
+        expect(await db.insert('app_session_route', row), 1);
+        expect(await db.query('app_session_route'), hasLength(1));
+      },
+    );
+
+    test('D-32804 points that are not JSON, or hold fewer than two points, '
+        'are refused', () async {
+      await _insertSession(db);
+      final row = routeRow(_sampleSessionRoute());
+
+      for (final points in <String>['not json', '[[0, 51.5, -0.1]]']) {
+        await expectLater(
+          db.insert('app_session_route', {...row, 'points': points}),
+          throwsA(isA<DatabaseException>()),
+          reason: 'D-32804: app_session_route refuses points $points',
+        );
+      }
+      expect(await db.query('app_session_route'), isEmpty);
+    });
+
+    test('D-32804 deleting the session cascades its route row', () async {
+      await _insertSession(db);
+      await _insertSecondSession(db);
+      await db.insert(
+        'app_session_route',
+        routeRow(_sampleSessionRoute()),
+      );
+      await db.insert(
+        'app_session_route',
+        routeRow(_sampleSessionRoute(sessionId: _sqlSecondSession)),
+      );
+
+      await db.delete(
+        'app_training_session',
+        where: 'id = ?',
+        whereArgs: [_sqlSession],
+      );
+
+      final rows = await db.query('app_session_route');
+      expect(rows, hasLength(1), reason: 'D-32804: ON DELETE CASCADE');
+      expect(rows.single['session_id'], _sqlSecondSession);
+    });
+  });
+
+  // Plan 349, Phase P2 (S-34903): a session's wrist heart-rate series belongs
+  // to the contract, and its model cannot drift away from it. `points` is JSON
+  // text.
+  group('app_session_heart_rate contract (plan 349 S-34903)', () {
+    late Database db;
+
+    setUp(() async {
+      db = await _openSchemaDatabase();
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    /// The series as `app_session_heart_rate` stores it: the model's map, with
+    /// the points list written as JSON text.
+    Map<String, Object?> seriesRow(SessionHeartRate series) => {
+      ...series.toMap(),
+      'points': jsonEncode(series.toMap()['points']),
+    };
+
+    test(
+      'S-34903 app_session_heart_rate exists and every SessionHeartRate.toMap '
+      'key is one of its columns',
+      () async {
+        final rows = await db.query(
+          'sqlite_master',
+          where: 'type = ? AND name = ?',
+          whereArgs: ['table', 'app_session_heart_rate'],
+        );
+        expect(
+          rows,
+          isNotEmpty,
+          reason: 'app_session_heart_rate missing from schema',
+        );
+
+        final columns = await _columnsOf(db, 'app_session_heart_rate');
+        expect(
+          _sampleSessionHeartRate().toMap().keys.toSet().difference(columns),
+          isEmpty,
+          reason:
+              'D-34901: SessionHeartRate.toMap writes keys '
+              'app_session_heart_rate lacks',
+        );
+      },
+    );
+
+    test(
+      'S-34903 a series row inserts and reads back as the same model',
+      () async {
+        await _insertSession(db);
+        final series = _sampleSessionHeartRate();
+
+        expect(
+          await _insertRefusal(db, 'app_session_heart_rate', seriesRow(series)),
+          isNull,
+          reason: 'D-34904: app_session_heart_rate accepts the fixture series',
+        );
+
+        final stored = await db.query('app_session_heart_rate');
+        expect(stored, hasLength(1));
+        final row = stored.single;
+        expect(
+          jsonDecode(row['points'] as String),
+          [
+            [5000, 96.0],
+            [15000, 118.5],
+            [25000, 131.0],
+            [35000, 127.5],
+          ],
+          reason: 'D-34904: points is the JSON array the model writes',
+        );
+        final rebuilt = SessionHeartRate.fromMap({
+          ...row,
+          'points': jsonDecode(row['points'] as String),
+        });
+        expect(
+          rebuilt.hasSameSeries(series),
+          isTrue,
+          reason: 'D-34901: model ↔ app_session_heart_rate round trip',
+        );
+        expect(rebuilt.updatedAtMs, series.updatedAtMs);
+      },
+    );
+
+    test(
+      'S-34903 negative started_at_ms and updated_at_ms are refused',
+      () async {
+        await _insertSession(db);
+        final row = seriesRow(_sampleSessionHeartRate());
+
+        for (final bad in <Map<String, Object?>>[
+          {...row, 'started_at_ms': -1},
+          {...row, 'updated_at_ms': -1},
+        ]) {
+          await expectLater(
+            db.insert('app_session_heart_rate', bad),
+            throwsA(isA<DatabaseException>()),
+            reason:
+                'D-34904: app_session_heart_rate refuses a negative instant',
+          );
+        }
+
+        expect(await db.insert('app_session_heart_rate', row), 1);
+        expect(await db.query('app_session_heart_rate'), hasLength(1));
+      },
+    );
+
+    test(
+      'S-34903 points that are not JSON, hold fewer than two, or more than '
+      '360 are refused',
+      () async {
+        await _insertSession(db);
+        final row = seriesRow(_sampleSessionHeartRate());
+
+        final tooMany = jsonEncode([
+          for (var i = 0; i < 361; i++) [i * 1000, 96.0],
+        ]);
+        for (final points in <String>[
+          'not json',
+          '[[0, 96.0]]',
+          tooMany,
+        ]) {
+          await expectLater(
+            db.insert('app_session_heart_rate', {...row, 'points': points}),
+            throwsA(isA<DatabaseException>()),
+            reason: 'D-34904: app_session_heart_rate refuses ${points.length} '
+                'characters of points',
+          );
+        }
+        expect(await db.query('app_session_heart_rate'), isEmpty);
+      },
+    );
+
+    test('S-34903 deleting the session cascades its series row', () async {
+      await _insertSession(db);
+      await _insertSecondSession(db);
+      await db.insert(
+        'app_session_heart_rate',
+        seriesRow(_sampleSessionHeartRate()),
+      );
+      await db.insert(
+        'app_session_heart_rate',
+        seriesRow(
+          _sampleSessionHeartRate(sessionId: _sqlSecondSession),
+        ),
+      );
+
+      await db.delete(
+        'app_training_session',
+        where: 'id = ?',
+        whereArgs: [_sqlSession],
+      );
+
+      final rows = await db.query('app_session_heart_rate');
+      expect(rows, hasLength(1), reason: 'D-34904: ON DELETE CASCADE');
       expect(rows.single['session_id'], _sqlSecondSession);
     });
   });

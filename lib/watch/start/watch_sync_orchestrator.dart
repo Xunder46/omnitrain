@@ -15,9 +15,13 @@
 ///    send what changed rather than the whole set.
 library;
 
+import '../logging/watch_personal_bests.dart';
 import '../nutrition/watch_nutrition_state.dart';
+import '../nutrition/watch_water_state.dart';
 import '../session/watch_session_engine.dart';
+import 'watch_phone_preferences.dart';
 import 'watch_session_start_paths.dart';
+import 'watch_sync_progress.dart';
 
 /// What the orchestrator needs from whatever carries messages between the two
 /// devices (WatchConnectivity, the Wear OS data layer, or a test double).
@@ -45,10 +49,18 @@ class WatchSyncOrchestrator {
     required WatchSessionStartPaths paths,
     required WatchSessionEngine engine,
     WatchNutritionState? nutrition,
+    WatchPhonePreferences? preferences,
+    WatchPersonalBests? bests,
+    WatchWaterState? water,
+    WatchSyncProgress? progress,
   }) : _transport = transport,
        _paths = paths,
        _engine = engine,
-       _nutrition = nutrition;
+       _nutrition = nutrition,
+       _preferences = preferences,
+       _bests = bests,
+       _water = water,
+       progress = progress ?? WatchSyncProgress();
 
   final WatchSyncTransport _transport;
   final WatchSessionStartPaths _paths;
@@ -58,9 +70,25 @@ class WatchSyncOrchestrator {
   /// without the surface has nothing to do with a `foods_down`.
   final WatchNutritionState? _nutrition;
 
+  /// The phone's synced settings, when the app hosts them. A watch without
+  /// them has nothing to do with a `preferences_down`.
+  final WatchPhonePreferences? _preferences;
+
+  /// The phone's synced standing bests, when the app hosts them. A watch
+  /// without them has nothing to do with a `bests_down` (plan 288).
+  final WatchPersonalBests? _bests;
+
+  /// The day's water, when the app hosts the bar. A watch without it has
+  /// nothing to do with a `water_down` (plan 290).
+  final WatchWaterState? _water;
+
   /// Whether a catch-up is already running: a trigger that arrives while one
   /// does is dropped, never queued (D-183).
   bool _catchUpRunning = false;
+
+  /// The sync window the Start screen's Syncing row follows (plan 322, D-32205):
+  /// begun by [sync], fed by every arrival [receive] sees.
+  final WatchSyncProgress progress;
 
   /// D-183: catches the watch up when the app becomes active and the phone is
   /// reachable; a trigger while one runs is dropped.
@@ -87,7 +115,17 @@ class WatchSyncOrchestrator {
   /// snapshot when it has no session to converge on (joining a phone session),
   /// and hands over its own when it has one, which is the exchange the protocol
   /// asks of both devices on connect.
+  ///
+  /// [reconnect] asks the phone only for what changed since the last sync (the
+  /// automatic catch-ups of a wrist that holds a catalog); the default asks for
+  /// everything.
   Future<void> sync({bool reconnect = false}) async {
+    // The window opens before the first await, so a caller that checks right
+    // after calling this sees it. The Syncing row follows the sync that asks
+    // for everything: the first one (nothing synced yet) and the Sync button,
+    // never an automatic catch-up of a wrist that already holds a catalog
+    // (plan 335, D-33504; the Apple wrist's `beginSyncProgress` rule).
+    if (!reconnect) progress.begin();
     _paths.phoneReachable = _transport.isPhoneReachable;
     await _transport.requestRoutines(since: reconnect ? _paths.syncedAt : null);
     await _sendOwedObservations();
@@ -127,6 +165,18 @@ class WatchSyncOrchestrator {
     await answerSnapshotRequest();
   }
 
+  /// Handles one arriving message and notes it in the sync window, in a
+  /// `finally` so a handler that throws cannot skip the note (plan 322,
+  /// D-32205).
+  Future<bool> receive(Map<String, Object?> envelope) async {
+    try {
+      return await _handle(envelope);
+    } finally {
+      final type = envelope['type'];
+      if (type is String) progress.noteArrival(type);
+    }
+  }
+
   /// Routes an arriving message to whoever owns it.
   ///
   /// Returns what the message changed, or false when the watch has no use for
@@ -136,11 +186,29 @@ class WatchSyncOrchestrator {
   /// the watch's snapshot so it converges from what the wrist actually holds
   /// (PROTOCOL.md, "Versioning policy"). The refusal is still reported, because
   /// a caller needs to know its session was not advanced.
-  Future<bool> receive(Map<String, Object?> envelope) async {
+  Future<bool> _handle(Map<String, Object?> envelope) async {
     switch (envelope['type']) {
       case 'routines_down':
         final result = await _paths.applyRoutinesDown(envelope);
         return result.applied;
+      case 'exercises_down':
+        final batch = await _paths.applyExercisesDown(envelope);
+        return batch.stored;
+      case 'planned_down':
+        final plans = await _paths.applyPlannedDown(envelope);
+        return plans.applied;
+      case 'preferences_down':
+        final preferences = _preferences;
+        if (preferences == null) return false;
+        return preferences.applyPreferencesDown(envelope);
+      case 'bests_down':
+        final bests = _bests;
+        if (bests == null) return false;
+        return bests.applyBestsDown(envelope);
+      case 'water_down':
+        final water = _water;
+        if (water == null) return false;
+        return water.applyWaterDown(envelope);
       case 'foods_down':
         final nutrition = _nutrition;
         if (nutrition == null) return false;

@@ -29,7 +29,6 @@ Future<Exercise> _exerciseWith(
   final exercises = await repo.getExercises();
   return exercises.firstWhere(
     (e) => e.capabilities.contains(capability),
-    orElse: () => exercises.first,
   );
 }
 

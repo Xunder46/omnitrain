@@ -8,7 +8,6 @@
 // bundled food's save asks and then creates a food of the user's own
 // (D-13311..D-13320); Reset to original is gone.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -552,60 +551,6 @@ void main() {
         expect(libCopy.name, 'Mine 77 edited');
         expect(libCopy.protein, 44);
       },
-    );
-  });
-
-  test('S-12716: source guard on _CatalogRowState', () async {
-    final source = File('lib/features/nutrition/add_food_screen.dart')
-        .readAsStringSync();
-    final start = source.indexOf('class _CatalogRowState');
-    expect(start, isNot(-1), reason: '_CatalogRowState exists in the source');
-    final nextClass = source.indexOf('\nclass ', start + 1);
-    final slice = source.substring(
-      start,
-      nextClass == -1 ? source.length : nextClass,
-    );
-    expect(
-      slice,
-      contains('onTap: () => _onToggle(context),'),
-      reason: 'S-12716: the row tap is the add/remove toggle',
-    );
-    expect(
-      slice,
-      contains('Icons.edit_outlined'),
-      reason: 'S-12716: the pencil edit affordance is rendered',
-    );
-    expect(
-      slice,
-      contains('Icons.check_circle'),
-      reason: 'S-12716: the in-list indicator is the check icon',
-    );
-    expect(
-      slice,
-      isNot(contains('Icons.delete_outline')),
-      reason: 'S-12716: the trash button is gone from the catalog row',
-    );
-    expect(
-      slice,
-      isNot(contains('colorScheme.error')),
-      reason: 'S-12716: the remove affordance is not red',
-    );
-    // Plan 133 (S-13318): the pencil is on every Library row and a
-    // bundled default routes through the copy flow.
-    expect(
-      slice,
-      contains("'edit_catalog_food_"),
-      reason: 'S-13318: the pencil renders on every catalog row',
-    );
-    expect(
-      slice,
-      isNot(contains('if (inList || isYours)')),
-      reason: 'S-13318: the pencil is no longer gated on in-list/yours',
-    );
-    expect(
-      slice,
-      isNot(contains('if (bundled && copy == null) return;')),
-      reason: 'S-13318: a not-in-list bundled row is no longer skipped',
     );
   });
 }

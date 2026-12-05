@@ -16,14 +16,31 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
+import '../logging/watch_logging_screen.dart';
 import '../widgets/watch_controls.dart';
 import 'watch_food_catalog.dart';
 import 'watch_nutrition_state.dart';
+import 'watch_water_bar.dart';
+import 'watch_water_state.dart';
 
 class WatchNutritionScreen extends StatefulWidget {
-  const WatchNutritionScreen({super.key, required this.state});
+  const WatchNutritionScreen({
+    super.key,
+    required this.state,
+    this.water,
+    this.haptics = const SystemWatchHaptics(),
+  });
 
   final WatchNutritionState state;
+
+  /// The day's water (plan 291). When given, a water bar sits at the bottom of
+  /// the screen, under the foods list or the "no foods yet" message; left null
+  /// the screen is exactly as it was.
+  final WatchWaterState? water;
+
+  /// Where a logged food's tap goes (plan 337, D-33705); the default is the
+  /// platform channel.
+  final WatchHaptics haptics;
 
   /// The primary action, and the two touch controls beside the portion. Rotary
   /// input needs no key: it lands wherever the user is looking.
@@ -54,12 +71,14 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
     final detents = _turn.detentsFor(travel);
     if (detents == 0) return;
 
+    widget.haptics.playDetent();
     setState(() => _state.stepPortion(detents));
   }
 
   Future<void> _log() async {
     if (_state.selected == null) return;
     await _state.logSelected();
+    widget.haptics.playLogged();
     if (mounted) setState(() {});
   }
 
@@ -70,11 +89,23 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WatchNutritionScreen.surfaceInset,
-            vertical: WatchNutritionScreen.surfaceInsetCompact,
+          // Inside the circle on a round watch (plan 353c).
+          padding: WatchRoundInset.listPadding(
+            context,
+            base: const EdgeInsets.symmetric(
+              horizontal: WatchNutritionScreen.surfaceInset,
+              vertical: WatchNutritionScreen.surfaceInsetCompact,
+            ),
           ),
-          child: foods.isEmpty ? _nothingSynced() : _quickLog(foods),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: foods.isEmpty ? _nothingSynced() : _quickLog(foods),
+              ),
+              if (widget.water != null) WatchWaterBar(state: widget.water!),
+            ],
+          ),
         ),
       ),
     );
@@ -151,7 +182,7 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
             _stepButton(
               key: WatchNutritionScreen.stepDownKey,
               icon: Icons.remove,
-              label: 'Less food',
+              label: 'Less',
               onPressed: () => setState(() => _state.stepPortion(-1)),
             ),
             Expanded(
@@ -166,7 +197,7 @@ class _WatchNutritionScreenState extends State<WatchNutritionScreen> {
             _stepButton(
               key: WatchNutritionScreen.stepUpKey,
               icon: Icons.add,
-              label: 'More food',
+              label: 'More',
               onPressed: () => setState(() => _state.stepPortion(1)),
             ),
           ],
@@ -220,36 +251,44 @@ class _FoodRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return OutlinedButton(
-      style: ButtonStyle(
-        shape: WidgetStateProperty.all(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius),
-            side: BorderSide(
-              color: isSelected
-                  ? theme.colorScheme.primary
-                  : OmniTheme.colors.divider,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label:
+          '$label, $calories ${calories == 1 ? 'kilocalorie' : 'kilocalories'}',
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: OutlinedButton(
+        style: ButtonStyle(
+          shape: WidgetStateProperty.all(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius),
+              side: BorderSide(
+                color: isSelected
+                    ? theme.colorScheme.primary
+                    : OmniTheme.colors.divider,
+              ),
             ),
           ),
-        ),
-        minimumSize: WidgetStateProperty.all(
-          const Size.fromHeight(OmniTheme.buttonPrimaryHeight),
-        ),
-      ),
-      onPressed: onPressed,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelLarge,
-            ),
+          minimumSize: WidgetStateProperty.all(
+            const Size.fromHeight(OmniTheme.buttonPrimaryHeight),
           ),
-          Text('$calories', style: theme.textTheme.labelSmall),
-        ],
+        ),
+        onPressed: onPressed,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge,
+              ),
+            ),
+            Text('$calories', style: theme.textTheme.labelSmall),
+          ],
+        ),
       ),
     );
   }

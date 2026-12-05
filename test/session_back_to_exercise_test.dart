@@ -5,6 +5,10 @@
 //   S-13909 the session editor's system back (PopScope) lands the same way
 //   S-13910 the rolling session's list lands the same way
 //
+// The standard session list (live workout and Edit Session) is a
+// ReorderableListView (plan 343); the rolling session's list is still a
+// plain ListView, so each helper takes the page list's finder.
+//
 // Mock repository only, no timers and no real delays (FakeAsync).
 
 import 'package:flutter/material.dart';
@@ -16,6 +20,7 @@ import 'package:omnitrain/features/session/workout_session_screen.dart';
 import 'package:omnitrain/state/routine/routine_state.dart';
 import 'package:omnitrain/state/settings/settings_state.dart';
 import 'package:omnitrain/state/workout/workout_state.dart';
+import 'package:omnitrain/widgets/exercise/omni_exercise_row.dart';
 
 import 'helpers/fake_preferences_service.dart';
 import 'helpers/fake_timer_alert_service.dart';
@@ -102,16 +107,21 @@ Future<void> _pumpSession(
   await tester.pumpAndSettle();
 }
 
+/// The finder for the page-level list of the session screen.
+Finder _pageList({bool rolling = false}) =>
+    rolling ? find.byType(ListView) : find.byType(ReorderableListView);
+
 /// Scrolls [exercise]'s tile into view and taps it (opens its detail view).
-Future<void> _openExercise(WidgetTester tester, Exercise exercise) async {
+Future<void> _openExercise(
+  WidgetTester tester,
+  Exercise exercise,
+  Finder list,
+) async {
   await tester.scrollUntilVisible(
     find.text(exercise.name),
     200,
     scrollable: find
-        .descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        )
+        .descendant(of: list, matching: find.byType(Scrollable))
         .first,
   );
   await tester.pumpAndSettle();
@@ -119,24 +129,25 @@ Future<void> _openExercise(WidgetTester tester, Exercise exercise) async {
   await tester.pumpAndSettle();
 }
 
-Rect _listRect(WidgetTester tester) => tester.getRect(find.byType(ListView));
+Rect _listRect(WidgetTester tester, Finder list) =>
+    tester.getRect(list);
 
 Rect _rowRect(WidgetTester tester, Exercise exercise) => tester.getRect(
   find
       .ancestor(
         of: find.text(exercise.name).first,
-        matching: find.byType(ListTile),
+        matching: find.byType(OmniExerciseRow),
       )
       .first,
 );
 
 /// The row is fully inside the list and its top is in the upper third.
-void _expectLanded(WidgetTester tester, Exercise exercise) {
-  final list = _listRect(tester);
+void _expectLanded(WidgetTester tester, Exercise exercise, Finder list) {
+  final listRect = _listRect(tester, list);
   final row = _rowRect(tester, exercise);
-  expect(row.top, greaterThanOrEqualTo(list.top), reason: 'not above the list');
-  expect(row.bottom, lessThanOrEqualTo(list.bottom), reason: 'not below it');
-  final fraction = (row.top - list.top) / list.height;
+  expect(row.top, greaterThanOrEqualTo(listRect.top), reason: 'not above the list');
+  expect(row.bottom, lessThanOrEqualTo(listRect.bottom), reason: 'not below it');
+  final fraction = (row.top - listRect.top) / listRect.height;
   expect(
     fraction,
     inInclusiveRange(0.15, 0.40),
@@ -151,17 +162,19 @@ void main() {
     ) async {
       final deps = await _manyExercises();
       await _pumpSession(tester, deps);
-      expect(find.byType(ListView), findsOneWidget);
+      expect(find.byType(ReorderableListView), findsOneWidget);
 
-      await _openExercise(tester, deps.exercises[11]);
+      await _openExercise(tester, deps.exercises[11], _pageList());
       await tester.tap(find.widgetWithIcon(IconButton, Icons.arrow_back));
       await tester.pumpAndSettle();
 
-      _expectLanded(tester, deps.exercises[11]);
-      final listView = tester.widget<ListView>(find.byType(ListView));
+      _expectLanded(tester, deps.exercises[11], _pageList());
+      final listView = tester.widget<ReorderableListView>(
+        find.byType(ReorderableListView),
+      );
       expect(
-        listView.controller!.offset,
-        lessThan(listView.controller!.position.maxScrollExtent - 100),
+        listView.scrollController!.offset,
+        lessThan(listView.scrollController!.position.maxScrollExtent - 100),
         reason: 'it did not jump to the bottom',
       );
       expect(listView.cacheExtent, isNull, reason: 'steady state (S-13907)');
@@ -172,7 +185,7 @@ void main() {
       (tester) async {
         final deps = await _manyExercises();
         await _pumpSession(tester, deps);
-        await _openExercise(tester, deps.exercises[11]);
+        await _openExercise(tester, deps.exercises[11], _pageList());
 
         await tester.tap(find.widgetWithIcon(IconButton, Icons.arrow_back));
         // Frame 1 builds the list with every row; its post-frame callback
@@ -182,7 +195,9 @@ void main() {
         await tester.pump();
 
         expect(
-          tester.widget<ListView>(find.byType(ListView)).cacheExtent,
+          tester
+              .widget<ReorderableListView>(find.byType(ReorderableListView))
+              .cacheExtent,
           isNull,
         );
       },
@@ -194,7 +209,7 @@ void main() {
       final deps = await _manyExercises();
       await _pumpSession(tester, deps);
 
-      await _openExercise(tester, deps.exercises[9]);
+      await _openExercise(tester, deps.exercises[9], _pageList());
       expect(find.textContaining('Exercise 10 / 24'), findsOneWidget);
       for (var i = 0; i < 30; i++) {
         if (find.textContaining('Exercise 13 / 24').evaluate().isNotEmpty) {
@@ -207,7 +222,7 @@ void main() {
       await tester.tap(find.widgetWithIcon(IconButton, Icons.arrow_back));
       await tester.pumpAndSettle();
 
-      _expectLanded(tester, deps.exercises[12]);
+      _expectLanded(tester, deps.exercises[12], _pageList());
     });
   });
 
@@ -215,15 +230,15 @@ void main() {
     testWidgets('the PopScope path lands the same way', (tester) async {
       final deps = await _manyExercises();
       await _pumpSession(tester, deps, editMode: true);
-      expect(find.byType(ListView), findsOneWidget);
+      expect(find.byType(ReorderableListView), findsOneWidget);
 
-      await _openExercise(tester, deps.exercises[11]);
+      await _openExercise(tester, deps.exercises[11], _pageList());
       final NavigatorState navigator = tester.state(find.byType(Navigator));
       navigator.maybePop();
       await tester.pumpAndSettle();
 
       expect(find.text('Edit Session'), findsOneWidget);
-      _expectLanded(tester, deps.exercises[11]);
+      _expectLanded(tester, deps.exercises[11], _pageList());
     });
   });
 
@@ -233,11 +248,11 @@ void main() {
       await _pumpSession(tester, deps);
       expect(find.byType(ListView), findsOneWidget);
 
-      await _openExercise(tester, deps.exercises[13]);
+      await _openExercise(tester, deps.exercises[13], _pageList(rolling: true));
       await tester.tap(find.widgetWithIcon(IconButton, Icons.arrow_back));
       await tester.pumpAndSettle();
 
-      _expectLanded(tester, deps.exercises[13]);
+      _expectLanded(tester, deps.exercises[13], _pageList(rolling: true));
     });
   });
 }

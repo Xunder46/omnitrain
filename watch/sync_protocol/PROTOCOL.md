@@ -70,7 +70,7 @@ counters are never part of a message.
 | `foods_down` | phone → watch | The user's Foods I Eat list — the foods the wrist may quick-log — plus the categories that order it | `schemas/messages/foods_down.schema.json` | `fixtures/valid/foods_down.json` |
 | `bests_down` | phone → watch | Each exercise's standing best — the best estimated one-rep max in kilograms and the most reps at zero load — one entry per exercise the user has completed a set for, capped at 300, so the wrist can tell a record without holding any history | `schemas/messages/bests_down.schema.json` | `fixtures/valid/bests_down.json` |
 | `water_down` | phone → watch | The day's water as the phone counts it — the phone's local calendar day, its whole-glass count, and the ids of the wrist's glass taps that count already includes — one frame, sent only to a wrist that asks | `schemas/messages/water_down.schema.json` | `fixtures/valid/water_down.json` |
-| `planned_down` | phone → watch | The phone's planned sessions — not-started plans only, for its today − 1 to +13 days — each naming `plannedSessionId`, `name`, `scheduledDateMs` and the optional `routineTemplateId`/`modality` it starts from; one frame, sent on every routine request, outside the `since` gate | `schemas/messages/planned_down.schema.json` | `fixtures/valid/planned_down.json` |
+| `planned_down` | phone → watch | The phone's planned sessions — not-started plans only, for its today − 1 to +13 days — each naming `plannedSessionId`, `name`, `scheduledDateMs` and the optional `routineTemplateId`/`modality` it starts from; one frame, sent on every routine request and again whenever its plans change, outside the `since` gate | `schemas/messages/planned_down.schema.json` | `fixtures/valid/planned_down.json` |
 | `preferences_down` | phone → watch | The phone's settings the wrist honours: whether a session ended on the wrist asks for the session effort rating, and the wrist's rest-ping interval in seconds (`0` = Off) | `schemas/messages/preferences_down.schema.json` | `fixtures/valid/preferences_down.json` |
 | `exercise_push` | phone → watch | A catalog exercise the user searched for on the phone, pushed into the live session | `schemas/messages/exercise_push.schema.json` | `fixtures/valid/exercise_push.json` |
 | `structure_change` | phone → watch | Add, remove, reorder, swap, correct a logged entry, delete a logged entry | `schemas/messages/structure_change.schema.json` | `fixtures/valid/structure_change.json` |
@@ -169,10 +169,13 @@ Notes that follow from the schemas:
   starts from, and `createdAtMs`/`updatedAtMs`. The phone sends only not-started plans — a plan that is completed, or
   already linked to a session, is not a startable entry and is not sent — scheduled from its today − 1 to +13 days
   inclusive, sorted by `scheduledDateMs` then id; the wrist keeps only the rows whose scheduled day equals its own local
-  today. The frame is outside the `since` gate: the phone sends it on every routine request, after the bundle, because a
+  today. The frame is outside the `since` gate:
+  the phone sends it on every routine request, after the bundle, and on its own whenever its plans change, because a
   plan a user taps today waits for no bundle stamp — the request it rides is the contract row `routinesPlans`
   (`watch/contract/watch_start_paths_contract.json`, read by both stacks). `fixtures/valid/planned_down.json`,
   `fixtures/valid/planned_down_empty.json` and `fixtures/invalid/planned_down_watch_origin.json` walk the shapes.
+  The planned_down frame is durable: an unreachable wrist is handed it through the OS queue and only the newest copy waits,
+  because a plan list is whole and the next one replaces it.
 - `session_started` is the wrist's report that a start just happened there, emitted by the planned and by the free start
   path — a start from a routine button reports nothing new, because the phone's own snapshot plays that session. It
   carries `sessionId` (the wrist's own, until the phone adopts the session under its own id) and `at`, and the optional
@@ -498,6 +501,8 @@ the fields below are the only values derived from them that appear on the wire.
 | `distanceSource` | `timed`, with `distanceMeters` | Where the distance came from: `gps`, `entered` or `estimated` |
 | `pausedMs` | `round` | The round's accumulated pause, which its active window excludes. Never longer than the window |
 | `setBlockHeartRates` | `session_end` | One heart-rate pair per *set block* — the sets logged for one `sessionExerciseId` and `exerciseId` pair — with the span it covers. Each block appears once |
+| `route` | `session_end` | The GPS route the wrist recorded for a completed session: 2 to 1000 points, oldest first, each `{tMs, lat, lon}` — `tMs` the whole milliseconds from the entry's `startedAt` (at least 0), `lat` and `lon` in degrees to 6 decimals. Absent when the session had no route worth keeping, was abandoned, or the wrist is an Apple Watch (it hands its route to Apple Health). The phone may ignore it. A receiver that does not know the field refuses the whole frame, so both ends ship together |
+| `heartRate` | `session_end` | The heart-rate readings the wrist recorded for a completed session: 2 to 360 points, oldest first, each `{tMs, bpm}` — `tMs` the whole milliseconds from the entry's `startedAt` (at least 0), `bpm` a number from 1 to 300 to one decimal. A session with more than 360 readings is thinned into 360 equal time buckets, each point the bucket's mean time and mean rate. Absent when fewer than two readings qualified, the session was abandoned, or the wrist is an Apple Watch (it hands its readings to Apple Health). The phone may ignore it. A receiver that does not know the field refuses the whole frame, so both ends ship together |
 | `rating` | `effort_rating` | The session effort rating |
 | `status`, `modality` | `session_end` | How the session ended, and its modality |
 
@@ -515,7 +520,7 @@ correction carries no distance
   event whose `eventId` or `entryId` has already been seen MUST NOT create a
   second entry and MUST NOT raise an error.
 - On connect and on reconnect, the devices exchange `session_snapshot`. A
-  snapshot MUST replace structure, status, position, revision, and timer state.
+  snapshot MUST replace structure, status, revision, and timer state, and its position unless the position echo rule below holds it back.
   When it names the session the receiver holds, its entries MUST be merged by
   `entryId` rather than replacing the local set, so observations the
   snapshot's sender has not seen are not lost; an `entryId` the receiver already
@@ -533,6 +538,40 @@ correction carries no distance
   they are real observations, and staging is idempotent. Known limit: a sender
   whose clock is set backwards by hand is ignored until its clock passes the
   old instant — the same limit reference data has.
+- The position echo rule:
+  A wrist that moves its own position (the pager, the menu, an advance, the
+  rest screen's Next where the wrist has one) remembers, in memory only and for the session it holds, the
+  last 8 slots it moved away from and the instant (its own clock) it left each.
+  When it applies a `session_snapshot` for that session it keeps its own
+  current slot as the position, and applies everything else the snapshot
+  carries, when ALL of these hold: the snapshot's `currentExerciseIndex` names,
+  in the snapshot's own `exercises`, a slot the wrist left; the snapshot's
+  envelope `sentAt` is earlier than the most recent instant the wrist left
+  that slot plus 10 000 ms; and the wrist's current slot is still in the
+  snapshot's `exercises`. A snapshot that already names the wrist's current
+  slot changes nothing. A snapshot naming a third slot, a snapshot sent
+  10 000 ms or more after the wrist left the slot, a `session_lifecycle`, a
+  `structure_change` and the phone's running-timer adoption are never held.
+  A relaunch forgets the moves (a snapshot arriving after one applies its
+  position as before).
+
+  Why: a phone answers a request with a snapshot built before it has applied
+  the wrist's `session_lifecycle` for a move made a moment earlier; without
+  this rule the snapshot moves the wrist back to the slot it just left and the
+  next work clock or logged effort is named after that slot (the 2026-11-23
+  holds workout).
+
+  It is the ONE rule in the snapshot protocol that compares the sender's
+  `sentAt` with the receiver's own clock, which the stale-snapshot rule above
+  deliberately avoids: the window (10 000 ms) is far above the drift between
+  two paired devices, and the rule only ever decides whether an echo of a slot
+  the wrist just left is held, so a skew can never block a real phone move.
+  Pinned by `watch/contract/watch_position_echo_contract.json` (read by both
+  wrists), `test/wear_position_echo_test.dart` and
+  `watch/watchos/Tests/WatchSessionEngineTests/WatchPositionEchoTests.swift`.
+
+  The wrist notes a held position in its diagnostics log as
+  `position_kept kept=<slot> echo=<slot>` (opaque slot ids, never a name).
 - Each device handles incoming messages one at a time, in the order its radio
   delivered them. The phone does it in `WatchConnectivityTransport._dispatch`
   (a handler that does not finish within 30 s is reported and given up on, so
@@ -950,3 +989,6 @@ one pull request — never edit a fixture to match an implementation.
 | 1 (amended) | 2026-11-14 | The Health kind follows the exercise's discipline: `healthActivity` widens from the five distance kinds to the closed enum of 32 kinds the phone derives from the exercise's discipline (`swimming`, `yoga`, `soccer`, `traditionalStrengthTraining`, `boxing`, `climbing` and the rest), and it is present whenever the phone can name the discipline's kind — the `distance` capability gate is gone, so a yoga hold or a conditioning round may name one. A discipline with no honest kind (`discipline-padel`) and an exercise with no discipline send none, and a receiver that does not know a name treats it as absent, falling through to its capability and modality defaults; a non-distance exercise never falls through to Running. All three objects stay closed and the enum stays closed. Supersedes the 2026-10-24 row. No version change — only what is accepted widens, and nothing a v1 client sends correctly becomes invalid. `fixtures/valid/exercises_down_health_activity_kinds.json` is the added shape; `fixtures/invalid/exercises_down_unknown_health_activity.json` is edited in place (`"swimming"` → `"unreal-kind"`, now that the former is valid) and its manifest row follows. Walked by `test/sync_protocol_fixtures_test.dart` (`S-001 fixtures`) and by `watch/watchos/Tests/WatchSessionEngineTests/SyncProtocolFixturesTests.swift` (`testEveryValidFixtureConforms`, `testEveryInvalidFixtureIsRejectedAsStated`), which walk the same register. Plan `docs/plans/2026-11-14-170-health-type-from-discipline-plan/` |
 | 1 (amended) | 2026-11-15 | The exercise list names the modalities an exercise suits: a `catalogExercise` MAY carry `recommendedFor` — an array of 1 to 4 of `cardio_endurance`, `resistance_lifting`, `isometric_stretching`, `sports`, the primary modalities for which the phone's own exercise picker lists the exercise as Recommended (`ModalityConfig.isRecommended`) — omitted when there are none. It rides `exercises_down` batches, `routines_down.fallbackExercises` and any other `catalogExercise`; the routine `effort` and the `sessionExercise` slot do not carry it. The object is closed, so the field is refused until the schema declares it; a value outside the enum is `invalid_enum_value` and an empty array is `constraint_violation` (`minItems`). The phone sends each key once; a receiver treats a key it does not know as matching nothing. Additive: no new message family, no version change — only what is accepted widens, and nothing a v1 client sends correctly becomes invalid. The phone's exercise-list version (`catalogVersion`) now also covers `healthActivity` and `recommendedFor`, so a wrist that synced before this change receives the list once more. `fixtures/valid/exercises_down_recommended_for.json` is the shape and `fixtures/invalid/exercises_down_unknown_recommended_for.json` (`"curling"`) and `fixtures/invalid/exercises_down_recommended_for_empty.json` (`[]`) the refusals, walked by `test/sync_protocol_fixtures_test.dart` (`S-001 fixtures`) and by `watch/watchos/Tests/WatchSessionEngineTests/SyncProtocolFixturesTests.swift` (`testEveryValidFixtureConforms`, `testEveryInvalidFixtureIsRejectedAsStated`), which walk the same register. Plan `docs/plans/2026-11-15-199-watch-exercise-list-modality-first-plan/` |
 | 1 (amended) | 2026-11-15 | The watch names its session's modality: a `session_snapshot` the wrist sends MAY carry `modality`, the key its own session row holds (a modality button's, a routine's Focus, or the one the phone told it), under the rules the phone's own snapshot already follows (omitted when none, never null, never empty). The phone applies it only when it first adopts the wrist's session, a routine's own Focus does not override it, and a key the phone does not know is ignored. No shape change: the key was already declared on `session_snapshot`; only its documented direction widens, and nothing a v1 client sends correctly becomes invalid. `fixtures/valid/session_snapshot_modality_from_wrist.json` is the shape, walked by `test/sync_protocol_fixtures_test.dart` (`S-001 fixtures`) and by `watch/watchos/Tests/WatchSessionEngineTests/SyncProtocolFixturesTests.swift` (`testEveryValidFixtureConforms`). Plans `docs/plans/2026-11-15-203-wrist-modality-reaches-phone-plan/` and `docs/plans/2026-11-15-204-wrist-names-its-modality-plan/` |
+| 1 (amended) | 2026-11-23 | The position echo rule: a receiver-side rule with no schema or version change. A wrist keeps its own current slot against a `session_snapshot` whose position names a slot the wrist itself left within the last 10 000 ms of that snapshot's `sentAt` (see the rule in "Idempotency and reconciliation (normative)"); a phone MAY keep sending snapshots as before. Pinned by `watch/contract/watch_position_echo_contract.json`, `test/wear_position_echo_test.dart` and `WatchPositionEchoTests.swift` (`S-31701`..`S-31719`) |
+| 1 (amended) | 2026-11-26 | The Wear wrist names the route a completed session ran: the optional `route` array on a `session_end` entry (2 to 1000 points of `{tMs, lat, lon}`, schema `$defs/routePoint`), carried only by `session_end` like `activeEnergyKcal`. Optional and additive, so the protocol version stays 1; a receiver that does not know the field refuses the frame (`unexpected_field`). Fixtures `valid/observations_up_session_end_route.json` and the six `invalid/observations_up_route_*.json` (plan 327). |
+| 1 (amended) | 2026-11-29 | The Wear wrist names the heart rate a completed session ran at: the optional `heartRate` array on a `session_end` entry (2 to 360 points of `{tMs, bpm}`, schema `$defs/heartRatePoint`), carried only by `session_end` like `route`. Optional and additive, so the protocol version stays 1; a receiver that does not know the field refuses the frame (`unexpected_field`). Fixtures `valid/observations_up_session_end_heart_rate.json` and the seven `invalid/observations_up_heart_rate_*.json`, walked by `test/sync_protocol_fixtures_test.dart` and `SyncProtocolFixturesTests.swift`; the 360-point bound is built in code in `test/sync_protocol_heart_rate_test.dart` and `SyncProtocolValidatorTests.swift`; the emission is pinned by `test/wear_heart_rate_series_test.dart` (plan 348). |

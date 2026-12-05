@@ -6,8 +6,12 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/health_constants.dart';
 import '../../core/constants/omni_theme.dart';
+import '../../core/platform/privacy_policy_channel.dart';
 import '../../core/models/app_version_info.dart';
+import '../../core/services/backup_file_gateway.dart';
+import '../../core/services/backup_service.dart';
 import '../../core/services/diagnostics_log.dart';
+import '../../core/utils/date_utils.dart';
 import '../../core/utils/unit_formatter.dart';
 import '../../state/profile/profile_state.dart';
 import '../../state/settings/settings_state.dart';
@@ -37,13 +41,22 @@ class SettingsScreen extends StatefulWidget {
   final double? userHeightCm; // For testing - directly pass height value
   final AppVersionInfo appVersionInfo;
 
-  /// Where the watch stands, for the APPLE WATCH row (47c D-4). Null without a
+  /// Where the watch stands, for the watch status row (47c D-4). Null without a
   /// watch graph, and the section is absent.
   final WatchLinkState? watchLinkState;
 
   /// The phone's diagnostics log, for the copy row (plan 143, D-14306). Null
   /// without a log, and the row is absent.
   final DiagnosticsLog? diagnostics;
+
+  /// Backup service and file gateway, for the DATA section (plan 278b
+  /// D-27822). Null without either, and the section is absent.
+  final BackupService? backupService;
+  final BackupFileGateway? backupFileGateway;
+
+  /// Called after a restore replaced the store (plan 278b D-27828); the
+  /// caller shows the restart screen. Unused until P3b.
+  final VoidCallback? onDataRestored;
 
   SettingsScreen({
     super.key,
@@ -55,6 +68,9 @@ class SettingsScreen extends StatefulWidget {
     this.userHeightCm,
     this.watchLinkState,
     this.diagnostics,
+    this.backupService,
+    this.backupFileGateway,
+    this.onDataRestored,
   }) : restNotificationService =
            restNotificationService ?? RestNotificationService.noop();
 
@@ -159,7 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _WorkoutSection(settingsState: widget.settingsState),
                   const SizedBox(height: 24),
                   if (widget.watchLinkState != null) ...[
-                    const OmniCardHeader(title: 'APPLE WATCH'),
+                    OmniCardHeader(title: widget.watchLinkState!.sectionTitle),
                     _WatchSection(state: widget.watchLinkState!),
                     if (widget.diagnostics != null) ...[
                       const SizedBox(height: 12),
@@ -170,9 +186,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                     const SizedBox(height: 24),
                   ],
-                  const OmniCardHeader(title: 'HEALTH'),
+                  // On iPhone the section is named after the store it talks
+                  // to, so the HealthKit functionality is identified in the
+                  // UI (App Review guideline 2.5.1).
+                  OmniCardHeader(
+                    title:
+                        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+                        ? 'APPLE HEALTH'
+                        : 'HEALTH',
+                  ),
                   _HealthSection(settingsState: widget.settingsState),
                   const SizedBox(height: 24),
+                  if (widget.backupService != null &&
+                      widget.backupFileGateway != null) ...[
+                    const OmniCardHeader(title: 'DATA'),
+                    _DataSection(
+                      backupService: widget.backupService!,
+                      gateway: widget.backupFileGateway!,
+                      onDataRestored: widget.onDataRestored,
+                    ),
+                    const SizedBox(height: 24),
+                  ],
                   const OmniCardHeader(title: 'APPEARANCE'),
                   OmniSurface(
                     padding: const EdgeInsets.all(0),
@@ -259,6 +293,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
+                  if (privacyPolicyRowAvailable) ...[
+                    const OmniCardHeader(title: 'ABOUT'),
+                    const _PrivacyPolicySection(),
+                    const SizedBox(height: 24),
+                  ],
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -300,13 +339,75 @@ class _SoundsAlertsSection extends StatefulWidget {
   State<_SoundsAlertsSection> createState() => _SoundsAlertsSectionState();
 }
 
-class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
+class _SoundsAlertsSectionState extends State<_SoundsAlertsSection>
+    with WidgetsBindingObserver {
   bool _notificationsEnabled = false;
+  ExactAlarmStatus _exactAlarmStatus = ExactAlarmStatus.notApplicable;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshNotificationStatus();
+    _refreshExactAlarmStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Coming back from Android's "Alarms & reminders" screen: re-read the switch.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshExactAlarmStatus();
+  }
+
+  Future<void> _refreshExactAlarmStatus() async {
+    if (kIsWeb) return;
+    final status = await widget.restNotificationService.exactAlarmStatus();
+    if (!mounted) return;
+    setState(() => _exactAlarmStatus = status);
+  }
+
+  Future<void> _handleExactAlarmRowTap() async {
+    if (_exactAlarmStatus != ExactAlarmStatus.notGranted) return;
+    await widget.restNotificationService.openExactAlarmSettings();
+  }
+
+  /// Android only, once: after the user turns rest pings on and notifications
+  /// are allowed, explain that exact timing needs the "Alarms & reminders"
+  /// switch and offer to open it. "Not now" keeps approximate pings and the
+  /// Settings row stays available.
+  Future<void> _maybePromptExactAlarms() async {
+    if (!mounted || widget.settingsState.exactAlarmPromptAsked) return;
+    final status = await widget.restNotificationService.exactAlarmStatus();
+    if (status != ExactAlarmStatus.notGranted) return;
+    if (!await widget.restNotificationService.hasPermission()) return;
+    if (!mounted) return;
+
+    final open = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => ConfirmationDialog.twoChoice(
+        title: 'Exact Rest Pings?',
+        body: const Text(
+          'To ping you the moment rest ends, Android needs you to allow '
+          '"Alarms & reminders" for OmniTrain. Without it, pings can arrive '
+          'a little late. You can change this any time in Settings.',
+        ),
+        dismissLabel: 'Not now',
+        confirmLabel: 'Open Settings',
+        dismissKey: const Key('settings-exact-alarm-cancel'),
+        confirmKey: const Key('settings-exact-alarm-confirm'),
+        isDestructive: false,
+      ),
+    );
+    await widget.settingsState.setExactAlarmPromptAsked();
+    if (open == true) {
+      await widget.restNotificationService.openExactAlarmSettings();
+    }
   }
 
   Future<void> _refreshNotificationStatus() async {
@@ -345,9 +446,10 @@ class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
     if (!mounted) return;
     Navigator.pop(context);
 
-    if (kIsWeb ||
-        value <= 0 ||
-        widget.settingsState.notificationPermissionAsked) {
+    if (kIsWeb || value <= 0) return;
+
+    if (widget.settingsState.notificationPermissionAsked) {
+      await _maybePromptExactAlarms();
       return;
     }
 
@@ -373,6 +475,7 @@ class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
       await widget.settingsState.setNotificationPermissionAsked();
       if (!mounted) return;
       setState(() => _notificationsEnabled = granted);
+      await _maybePromptExactAlarms();
     }
   }
 
@@ -462,6 +565,27 @@ class _SoundsAlertsSectionState extends State<_SoundsAlertsSection> {
                 ),
               ),
               onTap: () => _handleNotificationRowTap(context),
+            ),
+          ],
+          if (_exactAlarmStatus != ExactAlarmStatus.notApplicable) ...[
+            _SurfaceDivider(theme: theme),
+            _SettingsRow(
+              key: const Key('settings-exact-alarm-row'),
+              label: 'Exact Rest Pings',
+              subtitle:
+                  'Android needs your OK so rest pings arrive the moment rest ends, not a little late',
+              trailing: Text(
+                _exactAlarmStatus == ExactAlarmStatus.granted
+                    ? 'On'
+                    : 'Approximate - tap to allow',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: _exactAlarmStatus == ExactAlarmStatus.granted
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onTap: _handleExactAlarmRowTap,
             ),
           ],
         ],
@@ -997,7 +1121,7 @@ class _HealthDeniedNotice extends StatelessWidget {
   }
 }
 
-// ── APPLE WATCH ───────────────────────────────────────────────────────────
+// ── WATCH STATUS ──────────────────────────────────────────────────────────
 
 /// The one read-only row: where the watch stands, and when the phone last
 /// heard from it (plan 47c D-4). Refreshed on open, so a pairing change made
@@ -1029,7 +1153,7 @@ class _WatchSectionState extends State<_WatchSection> {
         builder: (context, _) {
           final connected = widget.state.phase == WatchLinkPhase.connected;
           return _SettingsRow(
-            label: 'Apple Watch',
+            label: widget.state.wristName,
             subtitle: widget.state.lastSyncedLabel(DateTime.now()),
             trailing: Text(
               widget.state.statusLabel,
@@ -1115,17 +1239,55 @@ class _DiagnosticsRowState extends State<_DiagnosticsRow> {
   }
 }
 
+/// The privacy policy row (Android only): opens the page in the browser, the
+/// same page Health Connect links to from its permission screens.
+class _PrivacyPolicySection extends StatelessWidget {
+  const _PrivacyPolicySection();
+
+  Future<void> _open(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    final opened = await openPrivacyPolicy();
+    if (!opened) {
+      OmniMessage.showOn(messenger, theme, 'Could not open a browser');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return OmniSurface(
+      padding: EdgeInsets.zero,
+      child: _SettingsRow(
+        key: const Key('privacy-policy-row'),
+        label: 'Privacy policy',
+        trailing: Text(
+          'Open',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        semanticsLabel: 'Privacy policy, opens in the browser',
+        onTap: () => _open(context),
+      ),
+    );
+  }
+}
+
 class _SettingsRow extends StatelessWidget {
   final String label;
   final String? subtitle;
   final Widget trailing;
   final VoidCallback? onTap;
+  final String? semanticsLabel;
 
   const _SettingsRow({
+    super.key,
     required this.label,
     this.subtitle,
     required this.trailing,
     this.onTap,
+    this.semanticsLabel,
   });
 
   @override
@@ -1168,8 +1330,17 @@ class _SettingsRow extends StatelessWidget {
       ),
     );
 
+    final wrapped = semanticsLabel == null
+        ? content
+        : Semantics(
+            label: semanticsLabel,
+            button: onTap != null,
+            excludeSemantics: true,
+            child: content,
+          );
+
     if (onTap == null) {
-      return content;
+      return wrapped;
     }
 
     return Material(
@@ -1177,7 +1348,176 @@ class _SettingsRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(OmniTheme.surfaceBorderRadius),
         onTap: onTap,
-        child: content,
+        child: wrapped,
+      ),
+    );
+  }
+}
+
+/// Exports the whole store as a shareable backup text file, and (in P3b) the
+/// import flow (plan 278b D-27822, D-27823).
+class _DataSection extends StatefulWidget {
+  final BackupService backupService;
+  final BackupFileGateway gateway;
+  final VoidCallback? onDataRestored;
+
+  const _DataSection({
+    required this.backupService,
+    required this.gateway,
+    this.onDataRestored,
+  });
+
+  @override
+  State<_DataSection> createState() => _DataSectionState();
+}
+
+class _DataSectionState extends State<_DataSection> {
+  bool _exporting = false;
+  bool _importInFlight = false;
+
+  /// `19 Nov 2026`, in the device's local date (D-27827).
+  static String _backupDate(int exportedAtMs) {
+    final d = DateTime.fromMillisecondsSinceEpoch(exportedAtMs);
+    return '${d.day} ${OmniDateUtils.shortMonthName(d.month)} ${d.year}';
+  }
+
+  static String _count(int n, String one, String many) =>
+      '$n ${n == 1 ? one : many}';
+
+  Future<void> _exportData() async {
+    if (_exporting) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    setState(() => _exporting = true);
+    try {
+      final text = await widget.backupService.exportToText();
+      final shown = await widget.gateway.shareText(
+        fileName: BackupService.fileName(DateTime.now()),
+        text: text,
+      );
+      if (!shown && mounted) {
+        OmniMessage.errorOn(messenger, theme, 'Could not export. Try again.');
+      }
+    } catch (_) {
+      if (mounted) {
+        OmniMessage.errorOn(messenger, theme, 'Could not export. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  // plan 278b P3b
+  Future<void> _importData() async {
+    if (_importInFlight) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+
+    String? text;
+    try {
+      text = await widget.gateway.pickText();
+    } catch (_) {
+      if (mounted) {
+        OmniMessage.errorOn(messenger, theme, 'Could not open the file. Try again.');
+      }
+      return;
+    }
+    if (text == null || !mounted) return; // cancelled
+
+    final check = widget.backupService.inspect(text);
+    final info = check.info;
+    if (info == null) {
+      OmniMessage.errorOn(
+        messenger,
+        theme,
+        check.refusal ?? 'This is not an OmniTrain backup file.',
+      );
+      return;
+    }
+
+    final confirmed = await ConfirmationDialog.showTwoChoice(
+      context: context,
+      title: 'Replace all data?',
+      body: Text(
+        'This replaces everything on this phone with the backup from '
+        '${_backupDate(info.exportedAtMs)}: '
+        '${_count(info.sessions, 'workout', 'workouts')}, '
+        '${_count(info.routines, 'routine', 'routines')}. '
+        'Your current data is not kept. This cannot be undone.',
+      ),
+      dismissLabel: 'Cancel',
+      confirmLabel: 'Replace',
+      dismissKey: const Key('data-import-cancel'),
+      confirmKey: const Key('data-import-confirm'),
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    _importInFlight = true;
+    // Blocking progress (D-27829): not dismissible, no back.
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+    );
+    BackupRestoreResult result;
+    try {
+      result = await widget.backupService.restoreFromText(text);
+    } catch (_) {
+      result = const BackupRestoreResult.refused(BackupService.failedMessage);
+    }
+    _importInFlight = false;
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop(); // close the progress
+    if (result.isRestored) {
+      widget.onDataRestored?.call();
+    } else {
+      OmniMessage.errorOn(messenger, theme, result.refusal!);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return OmniSurface(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingsRow(
+            key: const Key('data-export-row'),
+            label: 'Export data',
+            subtitle: 'Save everything to a file',
+            trailing: Text(
+              'Share',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            semanticsLabel: 'Export data, saves everything to a file',
+            onTap: _exporting ? null : _exportData,
+          ),
+          _SurfaceDivider(theme: theme),
+          _SettingsRow(
+            key: const Key('data-import-row'),
+            label: 'Import data',
+            subtitle: 'Replace everything with a backup file',
+            trailing: Text(
+              'Choose file',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            semanticsLabel:
+                'Import data, replaces everything with a backup file',
+            onTap: _importData,
+          ),
+        ],
       ),
     );
   }

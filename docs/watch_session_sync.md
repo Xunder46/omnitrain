@@ -74,7 +74,7 @@ rewrites a session that already exists
 `S-12515 a provider-only run imports as the routine, Focus won`,
 `S-12516 the wrist's end.modality wins and the routine still links`,
 `S-12521 an adopted session is never rewritten by the importer (create-only)`,
-`S-12519 a free workout slot ids never link`). A `routines_down` routine
+`S-12519 a free workout slot ids never link`). The session, on either path (an import, or the adoption of a live snapshot), is then given the routine's blocks by `WatchRoutineBlocks`, one block per routine block that has an exercise in the run, named as the routine names it (`Block n` when it has no name), so it opens in the edit-session screen as the phone's own routine start would; an exercise the routine does not list stays loose after the blocks, and a later top-up pass never rebuilds them. Both watches name a routine's slots `sx-<routine effort id>~<token>`, so the Apple Watch and the Wear OS app share this (`test/watch_routine_blocks_test.dart`, `test/watch_routine_blocks_import_test.dart`, `S-34601`, `S-34606`, `S-34609`). A `routines_down` routine
 carries `focusModality`: the phone sends it whenever the routine has one and
 omits it for a routine with none or an empty Focus, unknown keys verbatim
 (`test/watch_routine_focus_send_test.dart`, group `125b D-12564 the phone
@@ -531,6 +531,19 @@ in place, resending the structure as a snapshot and no new started lifecycle
 `…testS178ARoutineFillsAnActiveEmptySessionInPlace`, in
 `watch/watchos/Tests/WatchSessionEngineTests/WatchSessionStartPathsTests.swift`).
 
+Plan 317 adds one more limit to the answer:
+**a late phone snapshot cannot pull the watch back to the exercise it just left.**
+When the watch has moved itself — a pager jump, the menu or the rest Next — a
+snapshot that names the slot it left and was sent less than 10 seconds after
+the move keeps the watch where it is; the rest of the snapshot (structure,
+timers, entries) still applies. A snapshot naming a third slot, one sent 10 s
+or more later, and a phone lifecycle or structure change still move the watch;
+the move memory is the last 8 moves, in memory only. Pinned by
+`WatchPositionEchoTests.swift` and by `WatchHoldSlotAfterJumpTests.swift`
+`testV3bStalePhoneSnapshotAfterTheJumpThenStart` in
+`watch/watchos/Tests/WatchSessionEngineTests/`; the wire wording is
+`The position echo rule:` in `watch/sync_protocol/PROTOCOL.md`.
+
 ## Invariants
 
 - **A snapshot names a phone timer only with its current state, and an older
@@ -659,6 +672,33 @@ in place, resending the structure as a snapshot and no new started lifecycle
   the phone has already logged is cleared by a live `timer_state` clear.
   Verified by `test/watch_logged_hold_stays_stopped_test.dart`
   (`S-12101`, `S-12103`, `S-12107`).
+- **A timer the phone clears reaches the wrist as a stopped timer, never as a
+  null.** iOS WatchConnectivity refuses a message dictionary holding a null, so
+  every `{rest: null}` / `{hold: null}` the phone sent failed at the radio (the
+  2026-11-19 diagnostics log: 451 failed `timer_state` sends against 3
+  delivered, a wrist rest left running while the phone started a hold). At the
+  one place frames leave for the radio (`WatchConnectivityChannel`, through
+  `wireSafeFrame` in `lib/core/platform/watch_frame_wire.dart`) each null in
+  `payload.timers` becomes `{kind, state: stopped, startedAt, stoppedAt}`, both
+  stamps the frame's own `sentAt`; the wrist stores a timer carrying `stoppedAt`
+  as a stopped row and the newest row of a kind decides what runs, so the clear
+  takes effect with no change to the watch app. A refused send now logs the
+  radio's code (`send_failed`, `not_reachable`) instead of the plugin's type.
+  Verified by `test/watch_timer_clear_wire_test.dart` (`S-27601`…`S-27605`) and,
+  on the watch, `testS27606…` in `WatchTimerReadoptionTests.swift`.
+- **The diagnostics log shows what the phone did, not only what it sent.** Three
+  additions to the phone's log, all observation only, kinds and ids and never
+  text (D-14307): a `timer_state` line names what it carries per timer
+  (`rest:clear hold:run`, `clear` meaning a null or a stopped timer, which is how
+  a clear travels; a running or paused timer also names the opaque slot id it is
+  for, `hold:run@effort-1-2`, on a sent and on a received frame alike, so a timer
+  adopted on the wrong exercise can be seen: `S-27615`, `S-27616`), so a start and a clear are no longer the same line; a
+  `phone_timer` line is written when the phone's own timer starts, pauses,
+  resumes, stops or restarts, with the exercise id (written by `WatchTimerPush`);
+  and a `phone_state` line when the exercise the phone is on or its count of
+  logged efforts changes (written by `WatchSessionAutoPush`). Failed sends stay
+  one line each (D-14303). Verified by `test/diagnostics_watch_transport_test.dart`
+  (`S-27615`) and `test/watch_timer_push_test.dart` (`S-27611`…`S-27614`).
 - **The wrist's running energy is a live frame, never durable.** While a session
   runs, the wrist announces its cumulative active energy as an `energy_live`
   message (plan 135): never durable (a refused send is dropped), the newest

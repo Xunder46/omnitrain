@@ -11,8 +11,10 @@
 ///    an OS kill, or a reboot costs the user nothing (S-001, S-002).
 /// 2. **The watch never edits or deletes.** The engine appends new rows; it
 ///    cannot rewrite one. Position and timer state advance by appending, and
-///    data is dropped only through [pruneConfirmed], which is gated on the
-///    phone's receipt (S-004, S-005, S-006).
+///    data is dropped only through [pruneConfirmed], [pruneSettledSessions] and
+///    [pruneSettledSensorSamples], which are gated on the phone's receipt —
+///    the readings prune's 14-day retention of readings the phone never took
+///    excepted (plan 338, D-33803) (S-004, S-005, S-006).
 ///
 /// Messages are built from persisted rows, not from transient state, which is
 /// why a replay after a crash re-sends the same events — the identifiers the
@@ -21,10 +23,13 @@ library;
 
 import 'package:uuid/uuid.dart';
 
+import '../../core/services/diagnostics_log.dart';
 import '../../core/sync_protocol/end_skew.dart';
 import '../../core/sync_protocol/message_validator.dart';
 import '../sensors/watch_platform_workout.dart';
+import '../sensors/watch_route_keeper.dart';
 import 'watch_records.dart';
+import 'watch_sensor_summaries.dart';
 import 'watch_session_store.dart';
 
 /// Where the engine hands the messages the watch owes the phone.
@@ -56,6 +61,7 @@ class WatchSessionEngine {
   WatchSessionEngine(
     this._store, {
     this.onEmit,
+    this.diagnostics,
     SyncProtocolValidator? validator,
     DateTime Function()? clock,
     String Function()? idFactory,
@@ -86,6 +92,14 @@ class WatchSessionEngine {
   /// already stored.
   final WatchMessageSink? onEmit;
 
+  /// The wrist's diagnostics log; notes a held position (D-31704).
+  final DiagnosticsLog? diagnostics;
+
+  /// The route the wrist recorded for a session, asked for when the session's
+  /// end is captured (plan 327, D-32703). Set by the shell once the recorder
+  /// exists; null means no route is ever sent.
+  List<WatchRoutePoint>? Function(String sessionId)? routeSource;
+
   final SyncProtocolValidator? _validator;
   final DateTime Function() _clock;
   final String Function() _newId;
@@ -104,6 +118,18 @@ class WatchSessionEngine {
   /// (PROTOCOL.md, authority rule 6).
   final Set<String> _appliedChangeIds = {};
 
+  /// The ids of the observations the phone has acknowledged, whether their rows
+  /// are still stored or pruned since. Rebuilt from the stored receipts by
+  /// [restore], extended by [confirmObservations] and never touched by
+  /// [pruneConfirmed]: it is what lets a pruned effort rating stay known, so the
+  /// question is not asked again (plan 284, D-28403).
+  final Set<String> _acknowledgedIds = {};
+
+  /// The countdowns already announced with a haptic (plan 337, D-33704; Apple
+  /// `announcedCountdownKeys`): kept on the engine so a rebuilt screen's fresh
+  /// `WatchTimerHaptics` does not repeat one already given. In memory only.
+  final Set<String> announcedCountdownKeys = {};
+
   /// The phone's corrections to entries the watch holds, keyed by `entryId`,
   /// and the ones it deleted. The stored row is never rewritten — these are
   /// what [entries] folds in.
@@ -114,6 +140,28 @@ class WatchSessionEngine {
   /// arriving later is refused whole, like the watch (Swift, plans 63 D-1 and
   /// 127 D-8). Equal applies.
   DateTime? _newestSnapshotAt;
+
+  /// The window after the wrist's own move of position during which a phone
+  /// snapshot naming the slot it left is taken as an echo of an older state
+  /// (plan 317, D-31701). The one comparison in the snapshot rules that spans
+  /// the two devices' clocks; 10 s is far above their drift (D-31702).
+  static const int kPositionEchoWindowMs = 10000;
+  static const int _positionMovesKept = 8;
+
+  /// The newest settled workouts the wrist keeps; older ones are retired at
+  /// launch (plan 338, Apple plan 207).
+  static const int settledSessionsKept = 20;
+
+  /// How long an ended session the phone has not taken keeps its raw readings
+  /// (plan 338, Apple D-15602): long enough for a phone that was off or out of
+  /// range to come back, short enough that a wrist whose phone never comes does
+  /// not carry every workout forever.
+  static const Duration _unacknowledgedReadingsRetention = Duration(days: 14);
+
+  /// Slots the wrist moved away from, newest last, for [_positionMovesSession]
+  /// only (D-31703): in memory, forgotten on relaunch.
+  final List<({String leftSlotId, DateTime at})> _positionMoves = [];
+  String? _positionMovesSession;
 
   /// The ids whose held row the phone **replaced** rather than corrected: its
   /// snapshot re-stated the id with a different `loggedAt`, which is a
@@ -146,6 +194,12 @@ class WatchSessionEngine {
     _sensorSamples
       ..clear()
       ..addAll(contents.sensorSamples);
+
+    _acknowledgedIds
+      ..clear()
+      ..addAll([
+        for (final receipt in contents.confirmations) ...receipt.observationIds,
+      ]);
 
     _session = contents.sessions.isEmpty
         ? null
@@ -180,6 +234,18 @@ class WatchSessionEngine {
     }
   }
 
+  /// The session row the store holds as the newest, read WITHOUT restoring: the
+  /// launch's workout recovery needs it before [restore] (plan 331, D-33102;
+  /// Apple passes `storedSession`). Null when the store holds none. Reads only;
+  /// nothing in memory changes.
+  Future<WatchSessionRecord?> peekStoredSession() async {
+    final contents = await _store.readAll();
+    if (contents.sessions.isEmpty) return null;
+    return contents.sessions.reduce(
+      (latest, row) => row.sequence > latest.sequence ? row : latest,
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Session state
   // ---------------------------------------------------------------------------
@@ -189,6 +255,13 @@ class WatchSessionEngine {
 
   /// The exercise the session is currently on, when the session has any.
   Map<String, Object?>? get currentExercise => _session?.currentExercise;
+
+  /// Whether [session] is a row a message from the phone wrote (the lifecycle
+  /// the phone sent: an end the phone made), not one the wrist wrote itself
+  /// (plan 292, D-29203). The wrist's end-of-workout summary reads it so an end
+  /// the phone made closes the workout without one.
+  bool endedByPhone(WatchSessionRecord session) =>
+      session.recordId.startsWith(_lifecyclePrefix);
 
   /// The current session's observations, in the order they were logged.
   List<WatchObservationRecord> get observations => List.unmodifiable([
@@ -236,6 +309,14 @@ class WatchSessionEngine {
   /// The newest row for [kind], which is the timer that applies.
   WatchTimerRecord? timerFor(String kind) => _newestTimer(kind: kind);
 
+  /// The current session's timer rows of [kind], in the order they were
+  /// appended (plan 311, D-31103): a countdown that was paused and resumed
+  /// leaves one row per change, all sharing the timer's start.
+  List<WatchTimerRecord> timerRows(String kind) => List.unmodifiable([
+    for (final row in _timers)
+      if (row.kind == kind && row.sessionId == _session?.sessionId) row,
+  ]);
+
   /// The session's entries as the wrist shows them: the watch's own log plus
   /// the entries the phone sent, with the phone's corrections folded in and its
   /// deletions dropped, in the order they were logged.
@@ -243,15 +324,20 @@ class WatchSessionEngine {
   /// [observations] is the log as appended — nothing in it is ever rewritten.
   /// A correction is therefore a projection, not an edit, which is what keeps
   /// the store append-only and the phone the only side that can edit history.
-  List<WatchObservationRecord> get entries {
+  List<WatchObservationRecord> get entries => _entriesFor(_session?.sessionId);
+
+  /// [entries] for [sessionId]: the same projection over that session's rows,
+  /// so the session that is ending can be read whatever the current session is
+  /// (plan 310, D-31005).
+  List<WatchObservationRecord> _entriesFor(String? sessionId) {
     final projected = <WatchObservationRecord>[
-      for (final observation in observations)
-        if (!_deletedEntryIds.contains(observation.entryId))
+      for (final observation in _observations)
+        if (observation.sessionId == sessionId &&
+            !_deletedEntryIds.contains(observation.entryId))
           switch (_entryCorrections[observation.entryId]) {
             null => observation,
-            final correction when _replacedEntryIds.contains(
-              observation.entryId,
-            ) =>
+            final correction
+                when _replacedEntryIds.contains(observation.entryId) =>
               // D-113.3: a re-stated id with a new stamp **is** the whole entry,
               // so the held row's keys it does not carry are gone with it.
               observation.withPayload(correction),
@@ -364,6 +450,22 @@ class WatchSessionEngine {
     );
   }
 
+  /// Moves the position to the exercise [slotId] names and announces it exactly
+  /// as [advanceExercise] does (plan 281 D-28104: the Wear menu's jump). A slot
+  /// the ladder does not hold returns null and changes nothing, so a stale menu
+  /// row cannot move the session.
+  Future<WatchSessionRecord?> selectExercise(String slotId) async {
+    final session = _requireSession();
+    final index = session.exercises.indexWhere(
+      (row) => row['sessionExerciseId'] == slotId,
+    );
+    if (index < 0) return null;
+    return _transitionTo(
+      currentExerciseIndex: index,
+      lifecycle: WatchLifecycleState.exerciseAdvanced,
+    );
+  }
+
   /// Closes the session as done.
   Future<WatchSessionRecord> finishSession() => _transitionTo(
     status: WatchSessionStatus.completed,
@@ -388,6 +490,36 @@ class WatchSessionEngine {
       return;
     }
     _emitLifecycleIfConformant(row, row.status);
+  }
+
+  /// Reports to the phone that a session just started on the wrist from a
+  /// planned session (plan 313; the Apple `emitSessionStarted`). The start paths
+  /// call it, not the engine's generic start: a start from a routine button
+  /// sends nothing new. Nothing is stored or queued here: the report is durable
+  /// at the transport. A frame the validator refuses throws
+  /// [WatchEmissionRejected]; the caller decides whether that stops anything.
+  void emitSessionStarted({
+    required String sessionId,
+    String? routineTemplateId,
+    String? plannedSessionId,
+    required DateTime at,
+  }) {
+    final envelope = <String, Object?>{
+      'protocolVersion': SyncProtocolValidator.protocolVersion,
+      'messageId': 'msg-session-started-$sessionId',
+      'sessionId': sessionId,
+      'type': 'session_started',
+      'origin': 'watch',
+      'sentAt': utcIso(at),
+      'payload': {
+        'sessionId': sessionId,
+        'at': utcIso(at),
+        'routineTemplateId': ?routineTemplateId,
+        'plannedSessionId': ?plannedSessionId,
+      },
+    };
+    _requireConformant(envelope);
+    _emit(envelope);
   }
 
   /// Puts [slot] into the session's exercise ladder.
@@ -603,9 +735,12 @@ class WatchSessionEngine {
       modality: existing?.modality ?? snapshotFocus,
       source: existing?.source ?? 'phone',
       status: terminalHeld && !replacing ? existing.status : messageStatus,
-      currentExerciseIndex: _clampIndex(
-        payload['currentExerciseIndex']! as int,
-        exercises.length,
+      currentExerciseIndex: _positionAfterEcho(
+        held: existing,
+        ladder: exercises,
+        snapshotIndex: payload['currentExerciseIndex']! as int,
+        sentAt: sentAt,
+        sessionId: sessionId,
       ),
       exercises: exercises,
       revision: payload['revision']! as int,
@@ -640,6 +775,44 @@ class WatchSessionEngine {
       authoritative: true,
     );
     return true;
+  }
+
+  /// The position a snapshot is applied with: its own, unless it echoes the
+  /// slot the wrist just left (D-31701). Notes a held position once (D-31704).
+  int _positionAfterEcho({
+    required WatchSessionRecord? held,
+    required List<Map<String, Object?>> ladder,
+    required int snapshotIndex,
+    required DateTime sentAt,
+    required String sessionId,
+  }) {
+    final own = _clampIndex(snapshotIndex, ladder.length);
+    if (held == null ||
+        _positionMovesSession != sessionId ||
+        _positionMoves.isEmpty) {
+      return own;
+    }
+    final echoed = _slotIdAt(ladder, own);
+    final mine = _slotIdAt(held.exercises, held.currentExerciseIndex);
+    if (echoed == null || mine == null || echoed == mine) return own;
+    DateTime? leftAt;
+    for (final move in _positionMoves.reversed) {
+      if (move.leftSlotId == echoed) {
+        leftAt = move.at;
+        break;
+      }
+    }
+    if (leftAt == null) return own;
+    final until = leftAt.add(const Duration(milliseconds: kPositionEchoWindowMs));
+    if (!sentAt.isBefore(until)) return own;
+    final kept = ladder.indexWhere((slot) => slot['sessionExerciseId'] == mine);
+    if (kept < 0) return own;
+    diagnostics?.note(
+      'position_kept',
+      session: sessionId,
+      detail: 'kept=$mine echo=$echoed',
+    );
+    return kept;
   }
 
   /// Merges the entries of a snapshot whose session the wrist does not hold but
@@ -700,6 +873,54 @@ class WatchSessionEngine {
     if (creation == null) return null;
     final id = WatchSessionCapture.sessionEndId(sessionId);
     final modality = creation.modality;
+    // The wrist's measured energy for the whole session (plan 305 D-30505),
+    // wrist-created and followed ends alike; absent when nothing was measured.
+    final kcal = WatchSensorSummaries.activeEnergy(
+      _sensorSamples.where((sample) => sample.sessionId == sessionId),
+      creation.startedAt,
+      endedAt,
+    );
+    // The heart rate over the whole session and over each set block (plan 310,
+    // D-31004). A window with nothing measured is left out, never zeroed.
+    final started = WatchSensorSummaries.wireInstant(creation.startedAt);
+    final ended = WatchSensorSummaries.wireInstant(endedAt);
+    final samples = [
+      for (final sample in _sensorSamples)
+        if (sample.sessionId == sessionId) sample,
+    ];
+    final sessionHeartRate = WatchSensorSummaries.heartRate(
+      samples,
+      started,
+      ended,
+    );
+    final blocks = <Map<String, Object?>>[];
+    for (final span in WatchSensorSummaries.blockSpans([
+      for (final entry in _entriesFor(sessionId)) entry.payload,
+    ], started)) {
+      final pair = WatchSensorSummaries.heartRate(
+        samples,
+        span.startedAt,
+        span.endedAt,
+      );
+      if (pair == null) continue;
+      blocks.add({
+        'sessionExerciseId': span.sessionExerciseId,
+        'exerciseId': span.exerciseId,
+        'startedAt': utcIso(span.startedAt),
+        'endedAt': utcIso(span.endedAt),
+        ...pair.fields,
+      });
+    }
+    // The route the recorder holds for this session, only for a completed one
+    // (plan 327, D-32703): an abandoned or discarded session sends none.
+    final route = status == WatchSessionStatus.completed
+        ? _routeOnWire(routeSource?.call(sessionId), creation.startedAt)
+        : null;
+    // The heart-rate series, only for a completed session (plan 348, D-34803):
+    // an abandoned or discarded session sends none.
+    final series = status == WatchSessionStatus.completed
+        ? WatchSensorSummaries.heartRateSeries(samples, started, ended)
+        : null;
     return {
       'entryId': id,
       'eventId': id,
@@ -712,7 +933,36 @@ class WatchSessionEngine {
       // own session carries no `followed` and needs none.
       if (creation.source != 'watch') 'followed': true,
       if (modality != null && modality.isNotEmpty) 'modality': modality,
+      'activeEnergyKcal': ?kcal,
+      if (sessionHeartRate != null) ...sessionHeartRate.fields,
+      if (blocks.isNotEmpty) 'setBlockHeartRates': blocks,
+      'route': ?route,
+      if (series != null)
+        'heartRate': [
+          for (final point in series) {'tMs': point.tMs, 'bpm': point.bpm},
+        ],
     };
+  }
+
+  /// [points] as the wire's `route`: milliseconds from [startedAt], coordinates
+  /// to 6 decimals, in order. A point before the start, or a route of fewer than
+  /// 2 points left over, is not sent at all: the schema refuses a negative time
+  /// or a short route, and a refused frame would cost the whole batch.
+  static List<Map<String, Object?>>? _routeOnWire(
+    List<WatchRoutePoint>? points,
+    DateTime startedAt,
+  ) {
+    if (points == null) return null;
+    final wire = <Map<String, Object?>>[
+      for (final point in points)
+        if (!point.at.isBefore(startedAt))
+          {
+            'tMs': point.at.difference(startedAt).inMilliseconds,
+            'lat': double.parse(point.latitude.toStringAsFixed(6)),
+            'lon': double.parse(point.longitude.toStringAsFixed(6)),
+          },
+    ];
+    return wire.length >= 2 ? wire : null;
   }
 
   /// Captures the end of [sessionId] as an observation (D-16002), called at
@@ -947,6 +1197,7 @@ class WatchSessionEngine {
     );
     return true;
   }
+
   /// Applies an incremental timer update: the kinds it names are adopted or
   /// cleared, the kinds it does not name are left alone (PROTOCOL.md, "Timer
   /// state"). Only a snapshot is authoritative for timer state as a whole.
@@ -1045,6 +1296,12 @@ class WatchSessionEngine {
   /// whose id is derived from the message that named them (D-80).
   bool _senderWroteTimer(String kind) =>
       _newestTimer(kind: kind)?.recordId.startsWith(_timerPrefix) ?? false;
+
+  /// Whether [timer] is one a phone message wrote (its id is derived from the
+  /// message that named it, D-80), as opposed to one this wrist started
+  /// (plan 330, D-33005).
+  bool isTimerFromMessage(WatchTimerRecord timer) =>
+      timer.recordId.startsWith(_timerPrefix);
 
   /// A timer the phone told the watch about. It is not news back to the phone,
   /// so nothing is emitted: the phone already decided this.
@@ -1542,7 +1799,7 @@ class WatchSessionEngine {
         endedAt: now,
       );
     }
-    return _appendSessionRow(
+    final live = await _appendSessionRow(
       WatchSessionRecord(
         recordId: _newId(),
         sessionId: session.sessionId,
@@ -1558,6 +1815,27 @@ class WatchSessionEngine {
       ),
       lifecycle: lifecycle,
     );
+    _noteWristMove(before: session, after: live, at: now);
+    return live;
+  }
+
+  /// Remembers that the wrist left a slot (D-31703). Called for every change
+  /// of position the wrist itself makes through `_transitionTo`; never for a
+  /// snapshot, a phone lifecycle or a phone structure change.
+  void _noteWristMove({
+    required WatchSessionRecord before,
+    required WatchSessionRecord after,
+    required DateTime at,
+  }) {
+    if (_positionMovesSession != before.sessionId) {
+      _positionMoves.clear();
+      _positionMovesSession = before.sessionId;
+    }
+    final left = _slotIdAt(before.exercises, before.currentExerciseIndex);
+    final now = _slotIdAt(after.exercises, after.currentExerciseIndex);
+    if (left == null || now == null || left == now) return;
+    _positionMoves.add((leftSlotId: left, at: at));
+    if (_positionMoves.length > _positionMovesKept) _positionMoves.removeAt(0);
   }
 
   /// Appends [row], and announces the lifecycle change through the message sink.
@@ -1629,6 +1907,36 @@ class WatchSessionEngine {
     return _appendObservation(event, sessionId: session.sessionId);
   }
 
+  // ---------------------------------------------------------------------------
+  // Effort rating
+  // ---------------------------------------------------------------------------
+
+  /// Whether the wrist holds an effort rating for [sessionId]: still stored,
+  /// acknowledged by the phone and pruned since, or carried by the phone's own
+  /// snapshot (plan 284, D-28404).
+  bool hasEffortRating(String sessionId) {
+    final id = WatchSessionCapture.effortRatingId(sessionId);
+    return _acknowledgedIds.contains(id) || _heldRecord(id) != null;
+  }
+
+  /// Appends [sessionId]'s effort rating and emits it, stamped with the wrist's
+  /// clock; or does nothing and returns null when the session already has one.
+  /// Nothing on the wrist edits a rating or adds a second.
+  Future<WatchObservationRecord?> recordEffortRating(
+    int rating, {
+    required String sessionId,
+  }) async {
+    if (hasEffortRating(sessionId)) return null;
+    final id = WatchSessionCapture.effortRatingId(sessionId);
+    return _appendObservation({
+      'entryId': id,
+      'eventId': id,
+      'kind': WatchObservationKind.effortRating,
+      'loggedAt': utcIso(_clock()),
+      'rating': rating,
+    }, sessionId: sessionId);
+  }
+
   /// Persists a food the user quick-logged, and emits it for the phone.
   ///
   /// The one entry point on the wrist that does not need a session: eating is
@@ -1671,6 +1979,43 @@ class WatchSessionEngine {
     for (final observation in _observations)
       if (observation.kind == WatchObservationKind.nutritionQuickLog)
         observation,
+  ]);
+
+  /// Stores one tap of the water bar and emits it for the phone (plan 290,
+  /// D-29002): a glass added to or removed from the day's water.
+  ///
+  /// Like a food quick-log it needs no session, but unlike one it NEVER rides a
+  /// running workout: its session id is always the day's nutrition log
+  /// ([WatchNutritionSession.idFor] of [loggedAt]), so a workout's observations,
+  /// entries and snapshot never carry a tap. Every press is its own event: never
+  /// coalesced, never edited, re-sent by every sync until the phone receipts it.
+  ///
+  /// [change] is one of [WatchGlassChange.all]; anything else throws
+  /// [ArgumentError] before anything is stored or emitted.
+  Future<WatchObservationRecord> logWaterGlass(
+    String change, {
+    DateTime? loggedAt,
+  }) {
+    if (!WatchGlassChange.all.contains(change)) {
+      throw ArgumentError.value(change, 'change', 'not a glass change');
+    }
+    final now = loggedAt ?? _clock();
+    final entryId = _newId();
+    return _appendObservation({
+      'entryId': entryId,
+      'eventId': entryId,
+      'kind': WatchObservationKind.waterGlass,
+      'loggedAt': utcIso(now),
+      'glassChange': change,
+    }, sessionId: WatchNutritionSession.idFor(now));
+  }
+
+  /// The water taps the wrist has stored, oldest first: confirmed or not, every
+  /// session id's, because the bar is reachable with no workout. The count the
+  /// bar shows folds these on every read.
+  List<WatchObservationRecord> get waterLog => List.unmodifiable([
+    for (final observation in _observations)
+      if (observation.kind == WatchObservationKind.waterGlass) observation,
   ]);
 
   /// Storage first, emission second — the order every log on the watch follows.
@@ -1764,6 +2109,78 @@ class WatchSessionEngine {
     if (!existing) _sensorSamples.add(stored);
     return stored;
   }
+
+  // The session and instant of the last energy frame (plan 305 D-30504).
+  String? _energySession;
+  double? _energyKcal;
+  DateTime? _energyAt;
+
+  /// Tells the phone the wrist's running active-energy total (plan 305
+  /// D-30504): live only, stored nowhere, sent through the same `onEmit` path as
+  /// a timer. The total is the restart-aware sum of the session's stored counts
+  /// (the chain the session end sums), so a recovered workout's counter falling
+  /// to zero never pulls the phone's chip back down. A frame goes out the first
+  /// time for a session, when the total fell, or when it rose by at least half a
+  /// kilocalorie and at least five seconds passed since the last frame; anything
+  /// else, and any value that is not a finite number of at least zero, sends
+  /// nothing. A frame the protocol refuses records no mark, so the next reading
+  /// may retry.
+  void announceEnergy({required double kilocalories, required DateTime at}) {
+    final session = _session;
+    if (session == null || session.status != WatchSessionStatus.active) return;
+    if (!kilocalories.isFinite || kilocalories < 0) return;
+
+    // The recorder stores the raw reading before it announces, so the stored
+    // samples already include it; with no stored sample inside the window (a
+    // caller that announces without recording) the raw value is the total.
+    final total =
+        WatchSensorSummaries.activeEnergy(
+          _sensorSamples.where((s) => s.sessionId == session.sessionId),
+          session.startedAt,
+          at,
+        ) ??
+        kilocalories;
+
+    final lastKcal = _energyKcal;
+    final lastAt = _energyAt;
+    if (_energySession == session.sessionId &&
+        lastKcal != null &&
+        lastAt != null &&
+        total >= lastKcal) {
+      if (total - lastKcal < 0.5 ||
+          at.difference(lastAt) < const Duration(seconds: 5)) {
+        return;
+      }
+    }
+    final envelope = <String, Object?>{
+      'protocolVersion': SyncProtocolValidator.protocolVersion,
+      'messageId':
+          'msg-energy-${session.sessionId}-${at.toUtc().millisecondsSinceEpoch}',
+      'sessionId': session.sessionId,
+      'type': 'energy_live',
+      'origin': 'watch',
+      'sentAt': utcIso(at),
+      'payload': {'activeEnergyKcal': total, 'at': utcIso(at)},
+    };
+    final rejections =
+        _validator?.validateEnvelope(envelope) ??
+        const <SyncProtocolRejection>[];
+    if (rejections.isNotEmpty) return;
+    _energySession = session.sessionId;
+    _energyKcal = total;
+    _energyAt = at;
+    _emit(envelope);
+  }
+
+  /// The observations the phone has not acknowledged, in storage order, every
+  /// session's (plan 322, D-32207): what the Start screen counts for its
+  /// "entries waiting for your phone" line. Rest windows are in the list; the
+  /// notice rule ignores them.
+  List<WatchObservationRecord> get unconfirmedObservations =>
+      List.unmodifiable([
+        for (final observation in _observations)
+          if (observation.confirmedAt == null) observation,
+      ]);
 
   /// The messages the phone still owes a receipt for, rebuilt from storage.
   ///
@@ -2037,6 +2454,9 @@ class WatchSessionEngine {
         ],
       ),
     );
+    _acknowledgedIds.addAll([
+      for (final observation in acknowledged) observation.recordId,
+    ]);
 
     final acknowledgedIds = {
       for (final observation in acknowledged) observation.recordId,
@@ -2070,6 +2490,24 @@ class WatchSessionEngine {
     return pruned;
   }
 
+  /// Drops the water taps the phone confirmed that were logged before
+  /// [loggedBefore]; unconfirmed taps and every other kind of row stay (plan 302
+  /// D-30202). Its one caller is `WatchWaterState.restore`, at launch.
+  Future<List<String>> pruneWaterTaps({required DateTime loggedBefore}) async {
+    final pruned = await _store.pruneWaterTaps(loggedBefore: loggedBefore);
+    final dropped = pruned.toSet();
+    _observations.removeWhere(
+      (observation) => dropped.contains(observation.recordId),
+    );
+    // D-52, as `pruneConfirmed`: a pruned row takes its projection lens with it.
+    for (final recordId in dropped) {
+      _entryCorrections.remove(recordId);
+      _replacedEntryIds.remove(recordId);
+      _deletedEntryIds.remove(recordId);
+    }
+    return pruned;
+  }
+
   /// Drops the raw sensor log of every session that is over and whose entries
   /// the phone has recorded in full.
   ///
@@ -2081,12 +2519,24 @@ class WatchSessionEngine {
   /// session still running, or one with an entry still awaiting a receipt, keeps
   /// its log — which is what makes the live readout and the settled distance
   /// survive a kill.
+  ///
+  /// A session the wrist created is held one step longer: until its
+  /// `session_end` is acknowledged (Apple D-129), because the summaries are
+  /// computed from these readings. The phone never coming is the one case that
+  /// would hold them forever, so time ends it (plan 338, D-15602): an ended
+  /// session keeps its readings for 14 days after its newest row and releases
+  /// them after that, acknowledged or not.
   Future<List<String>> pruneSettledSensorSamples() async {
+    final now = _clock();
+    final awaiting = _awaitsReceipt;
     final settled = [
       for (final session in _newestSessionRows().values)
         if (session.status != WatchSessionStatus.active &&
-            !_awaitsReceipt.contains(session.sessionId) &&
-            _sensorSamples.any((row) => row.sessionId == session.sessionId))
+            _sensorSamples.any((row) => row.sessionId == session.sessionId) &&
+            ((!awaiting.contains(session.sessionId) &&
+                    _isEndAcknowledgedWhereOwed(session.sessionId)) ||
+                now.difference(session.recordedAt) >=
+                    _unacknowledgedReadingsRetention))
           session.sessionId,
     ];
     if (settled.isEmpty) return const [];
@@ -2095,6 +2545,23 @@ class WatchSessionEngine {
     final dropped = pruned.toSet();
     _sensorSamples.removeWhere((row) => dropped.contains(row.recordId));
     return pruned;
+  }
+
+  /// Retires every settled workout beyond the newest [settledSessionsKept]
+  /// (plan 338, Apple plan 207). Meant to run at launch BEFORE [restore], so the
+  /// engine never holds rows the store no longer has; the store decides from its
+  /// own rows and writes nothing when there is nothing to retire.
+  Future<List<String>> pruneSettledSessions() =>
+      _store.pruneSettledSessions(keepingNewest: settledSessionsKept);
+
+  /// Whether [sessionId]'s end is no longer owed: always for a session the phone
+  /// started, and for one the wrist created once its `end-<sessionId>` is
+  /// acknowledged (Apple `isEndAcknowledgedWhereOwed`).
+  bool _isEndAcknowledgedWhereOwed(String sessionId) {
+    if (_creationRow(sessionId)?.source != 'watch') return true;
+    return _acknowledgedIds.contains(
+      WatchSessionCapture.sessionEndId(sessionId),
+    );
   }
 
   /// The session ids with an observation the phone has not acknowledged. A
@@ -2224,7 +2691,12 @@ class WatchSessionEngine {
     final entryIds = [
       for (final id in payload['entryIds']! as List) id! as String,
     ];
-    return (await confirmObservations(entryIds)).isNotEmpty;
+    final acknowledged = (await confirmObservations(entryIds)).isNotEmpty;
+    // D-33802 (Apple D-15601): the receipt that clears a finished workout's last
+    // owed entry is what makes its readings safe to drop, so the release rides
+    // on the phone's own receipt instead of waiting for the next launch.
+    if (acknowledged) await pruneSettledSensorSamples();
+    return acknowledged;
   }
 
   WatchSessionRecord _requireSession() {

@@ -107,7 +107,15 @@ class OmniMessage {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius),
         ),
-        action: action,
+        // Flutter's default action colour is chosen for the inverse-surface
+        // bar, so on this surface background Undo-style actions nearly vanish.
+        action: action == null
+            ? null
+            : SnackBarAction(
+                label: action.label,
+                onPressed: action.onPressed,
+                textColor: action.textColor ?? colorScheme.primary,
+              ),
         content: Row(
           children: [
             if (isError) ...[

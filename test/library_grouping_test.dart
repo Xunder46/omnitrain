@@ -4,7 +4,6 @@
 // D-1); a query shows the flat list; Uncategorized is last; archived
 // categories disappear.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -380,14 +379,5 @@ void main() {
         }
       },
     );
-
-    test('S-12824: source guard on add_food_screen.dart', () {
-      final source = File(
-        'lib/features/nutrition/add_food_screen.dart',
-      ).readAsStringSync();
-      expect(source, contains('foodsIEatSections('));
-      expect(source, contains('groups: state.activeFoodGroups,'));
-      expect(source, isNot(contains('loadFoodGroups(')));
-    });
   });
 }

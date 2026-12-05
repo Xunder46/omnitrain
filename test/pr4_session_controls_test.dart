@@ -15,6 +15,7 @@ import 'package:omnitrain/state/watch/watch_session_adoption_bridge.dart';
 import 'package:omnitrain/state/watch/watch_session_inbox.dart';
 import 'package:omnitrain/state/workout/workout_state.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
+import 'package:omnitrain/widgets/exercise/omni_exercise_row.dart';
 import 'package:omnitrain/widgets/session/effort_rating_sheet.dart';
 import 'helpers/fake_preferences_service.dart';
 import 'helpers/fake_rest_notification_service.dart';
@@ -57,7 +58,6 @@ Future<_SessionHarness> _pumpSession(
     final exercises = await repo.getExercises();
     final first = exercises.firstWhere(
       (e) => e.capabilities.contains(chosenMetric),
-      orElse: () => exercises.first,
     );
     await workoutState.addExerciseToSession(first, chosenMetric: chosenMetric);
     // Plan 157a: Finish drops an unlogged set; a caller whose flow needs the
@@ -133,9 +133,9 @@ Future<void> _pushSessionRoute(
       MaterialPageRoute<void>(builder: (_) => harness.screen),
     ),
   );
-  await _pumpUntil(tester, find.byType(ListTile));
+  await _pumpUntil(tester, find.byType(OmniExerciseRow));
   expect(
-    find.byType(ListTile),
+    find.byType(OmniExerciseRow),
     findsWidgets,
     reason:
         'the session screen must have loaded its session (and armed the id '
@@ -167,7 +167,7 @@ Future<void> _logSetToOpenRest(
   final effortId =
       harness.workoutState.getExercisesWithEntries().first['id'] as String;
   await harness.workoutState.updateEntryValue(effortId, 0, 'reps', 8);
-  await tester.tap(find.byType(ListTile).first);
+  await tester.tap(find.byType(OmniExerciseRow).first);
   await tester.pumpAndSettle();
   await tester.tap(find.text('Log Set'));
   await tester.pumpAndSettle();
@@ -295,7 +295,7 @@ void main() {
         await _pumpScreen(tester, harness);
 
         // Navigate to detail view by tapping the exercise.
-        await tester.tap(find.byType(ListTile).first);
+        await tester.tap(find.byType(OmniExerciseRow).first);
         await tester.pumpAndSettle();
 
         // The Discard button is intentionally absent on the detail
@@ -414,7 +414,7 @@ void main() {
 
         // Navigate to detail view and confirm the notes / info
         // buttons also resolve to headerSecondaryActionSize.
-        await tester.tap(find.byType(ListTile).first);
+        await tester.tap(find.byType(OmniExerciseRow).first);
         await tester.pumpAndSettle();
         final notesRect = tester.getRect(
           find.byKey(const Key('exercise-note-button')),

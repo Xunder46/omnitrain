@@ -26,6 +26,7 @@ import '../../core/constants/metric_ids.dart';
 import '../../core/constants/modality_config.dart';
 import '../../core/constants/workout_constants.dart';
 import '../../core/services/diagnostics_log.dart';
+import '../../core/services/watch_routine_blocks.dart';
 import '../../core/services/watch_routine_matcher.dart';
 import '../../core/services/watch_session_importer.dart';
 import '../../core/sync_protocol/end_skew.dart';
@@ -1296,6 +1297,23 @@ class WatchSessionAdoptionBridge {
         );
       }
       orderIndex += 1;
+    }
+
+    // Plan 346: a routine run opens with the routine's blocks, as the phone's
+    // own routine start does. The slot id is the effort id here.
+    if (routine != null) {
+      await WatchRoutineBlocks(_repository).apply(
+        sessionId: sessionId,
+        templateId: routine.template.id,
+        atMs: atMs,
+        efforts: [
+          for (final slot in _slots(converged))
+            WatchSlotEffort(
+              effortId: slot['sessionExerciseId'] as String,
+              slotId: slot['sessionExerciseId'] as String,
+            ),
+        ],
+      );
     }
 
     // The ladder the snapshot carries is one the phone now takes as its own, so

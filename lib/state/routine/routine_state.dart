@@ -5,6 +5,7 @@ import '../../data/models/models.dart';
 import '../../data/repositories/workout_repository.dart';
 import '../../core/constants/effort_defaults.dart';
 import '../../core/constants/workout_constants.dart';
+import '../../core/models/session_summary.dart';
 
 /// State management for routine (workout template) creation and management.
 ///
@@ -173,6 +174,107 @@ class RoutineState extends ChangeNotifier {
     }
   }
 
+  /// Plan 279: seed the editor from a finished session's draft. Builds the
+  /// in-memory rows only — one segment per draft block, then each exercise
+  /// with its per-set targets; nothing is written (the editor disables
+  /// autosave and `saveRoutine()` writes on Save). The caller fills the
+  /// name and focus modality from the draft.
+  Future<void> createRoutineFromSessionDraft(SessionTemplateDraft draft) async {
+    _clearError();
+
+    try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final templateId = _newId('template');
+
+      _currentTemplate = WorkoutTemplate(
+        id: templateId,
+        name: draft.name,
+        focusModality: draft.focusModality,
+        createdAtMs: now,
+        updatedAtMs: now,
+      );
+
+      _currentSegments = [];
+      _segmentEfforts.clear();
+      _currentTargets = [];
+      _exerciseCache.clear();
+
+      if (draft.blocks.isEmpty) {
+        // Same shape as createNewRoutine: one empty Main Block.
+        final segmentId = _newId('tseg');
+        _currentSegments.add(
+          TemplateSegment(
+            id: segmentId,
+            templateId: templateId,
+            orderIndex: 0,
+            segmentType: 'main',
+            name: 'Main Block',
+            createdAtMs: now,
+            updatedAtMs: now,
+          ),
+        );
+        _segmentEfforts[segmentId] = [];
+      }
+
+      for (var b = 0; b < draft.blocks.length; b++) {
+        final block = draft.blocks[b];
+        final segmentId = _newId('tseg');
+        _currentSegments.add(
+          TemplateSegment(
+            id: segmentId,
+            templateId: templateId,
+            orderIndex: b,
+            segmentType: 'main',
+            name: block.name,
+            createdAtMs: now,
+            updatedAtMs: now,
+          ),
+        );
+
+        final efforts = <TemplateEffort>[];
+        for (var i = 0; i < block.exercises.length; i++) {
+          final exercise = block.exercises[i];
+          final effortId = _newId('teff');
+          efforts.add(
+            TemplateEffort(
+              id: effortId,
+              templateSegmentId: segmentId,
+              orderIndex: i,
+              effortKind: exercise.effortKind,
+              modality: null,
+              exerciseId: exercise.exerciseId,
+              createdAtMs: now,
+            ),
+          );
+          for (final target in exercise.targets) {
+            _currentTargets.add(
+              TemplateTarget(
+                id: _newId('ttgt'),
+                templateEffortId: effortId,
+                metricId: target.metricId,
+                setIndex: target.setIndex,
+                unitId: target.unitId,
+                targetMin: target.valueReal,
+                targetMax: null,
+                targetInt: target.valueInt,
+                targetText: target.valueText,
+                createdAtMs: now,
+                updatedAtMs: now,
+              ),
+            );
+          }
+        }
+        _segmentEfforts[segmentId] = efforts;
+      }
+
+      _isNewRoutine = true;
+      captureBaseline();
+      notifyListeners();
+    } catch (e) {
+      _setError('Failed to create routine from session: $e');
+    }
+  }
+
   /// Update the current routine name
   Future<void> updateRoutineName(String name) async {
     if (_currentTemplate == null) return;
@@ -229,8 +331,11 @@ class RoutineState extends ChangeNotifier {
   }
 
   /// Save the current routine to repository
-  Future<void> saveRoutine() async {
-    if (_currentTemplate == null || _currentSegments.isEmpty) return;
+  /// Saves the routine being edited. Returns true when it was written; false
+  /// when there was nothing to save or the storage write failed (plan 266: the
+  /// screen must not report success, or close, on a failure).
+  Future<bool> saveRoutine() async {
+    if (_currentTemplate == null || _currentSegments.isEmpty) return false;
 
     _isLoading = true;
     _clearError();
@@ -254,8 +359,11 @@ class RoutineState extends ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
+      return true;
     } catch (e) {
       _setError('Failed to save routine: $e');
+      notifyListeners();
+      return false;
     }
   }
 
@@ -652,6 +760,61 @@ class RoutineState extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       _setError('Failed to reorder exercises: $e');
+    }
+  }
+
+  /// Moves an exercise to the end of another block (plan 271). Its sets and
+  /// targets travel with it; both blocks are renumbered. Returns false when
+  /// the exercise or the target block is unknown, or it is already there.
+  Future<bool> moveExerciseToSegment(
+    String effortId,
+    String targetSegmentId,
+  ) async {
+    _clearError();
+
+    try {
+      if (!_currentSegments.any((s) => s.id == targetSegmentId)) return false;
+      String? sourceSegmentId;
+      TemplateEffort? moving;
+      for (final entry in _segmentEfforts.entries) {
+        final found = entry.value.where((e) => e.id == effortId);
+        if (found.isNotEmpty) {
+          sourceSegmentId = entry.key;
+          moving = found.first;
+          break;
+        }
+      }
+      if (moving == null || sourceSegmentId == targetSegmentId) return false;
+
+      final source = [...?_segmentEfforts[sourceSegmentId]]
+        ..removeWhere((e) => e.id == effortId);
+      final target = [...?_segmentEfforts[targetSegmentId]];
+      target.add(
+        TemplateEffort(
+          id: moving.id,
+          templateSegmentId: targetSegmentId,
+          orderIndex: target.length,
+          effortKind: moving.effortKind,
+          modality: moving.modality,
+          exerciseId: moving.exerciseId,
+          note: moving.note,
+          restSeconds: moving.restSeconds,
+          restType: moving.restType,
+          createdAtMs: moving.createdAtMs,
+        ),
+      );
+      for (var i = 0; i < source.length; i++) {
+        source[i] = source[i].copyWith(orderIndex: i);
+      }
+      _segmentEfforts[sourceSegmentId!] = source;
+      _segmentEfforts[targetSegmentId] = target;
+
+      _scheduleAutosave();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _setError('Failed to move exercise: $e');
+      return false;
     }
   }
 

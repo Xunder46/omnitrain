@@ -525,6 +525,117 @@ fit guard `S-3215`).
 See [Session Summary](../session_summary.md#distance) for what the section lists and
 [Distance Source & Pairing](../distance_source.md) for what a stored distance means.
 
+### `SessionShareCard`
+
+**File**: `lib/widgets/share/session_share_card.dart`
+
+The workout readout card the Session Summary's Share sheet previews. A 360 logical
+px wide card, 450 tall up to four exercise rows and one row slot (`SessionShareCard.rowSlotHeight`) taller for each
+further row up to eight (`SessionShareCard.heightFor`, plan 351d), wrapped in a
+`RepaintBoundary`, laid out at normal text
+size whatever the phone's text size, and drawn in the user's selected theme
+(plan 351c layout). From the top: a bar of `primary` (key `share_card_accent_bar`);
+the title (`textDominant`) and the date line (`textMuted`), both centred; one hero
+figure, the biggest text on the card, in `primary`, scaled down to one line, with its
+label under it (`textMuted`); the other figures (at most two) side by side below,
+values `textDominant` and labels `textMuted`; the exercise rows, each name
+(`textDominant`) over its logged work (`textMuted`) between `divider` rules; the
+`+N more` line (`textMuted`); and a footer with the themed logo (key
+`share_card_logo`, untouched on Abyssal Neon and tinted to `primary` on every other
+theme, as `HomeLogoButton` does) beside the footer word (`textDominant`), centred.
+Background `OmniTheme.colorsForTheme(OmniTheme.activeTheme).surface`.
+Presentation only: it renders the `ShareCardContent` built by
+`buildShareCardContent` (`hero` and `stats` come from its `heroIndex`) and prints no
+record text. Verified by `test/session_share_card_test.dart` (tests `S-35127: a
+62-char exercise name is one line, ellipsised, with no overflow`, `S-35130: the
+card follows all six themes`, `S-35132: phone text size does not change the card`,
+`S-35133: worst-case content fits on every theme`, `S-35134: the card prints no
+record text`, `S-35161: hero, small figures, accent bar and centred header on
+every theme`, `S-35162: the footer has the themed logo and the app name, centred`,
+`S-35401: the card grows one row slot per exercise past four`, `S-35403: eight long
+rows and a long hero fit on every theme`,
+`S-35163: a hero that cannot fit shrinks, and a card with no figures still
+builds`) and by `test/palette_legibility_contract_test.dart` (`Check 20: the share
+card's text pairings clear 4.5:1 on the card background (every theme)`). What the
+content holds is in [Session Summary](../session_summary.md#share).
+
+### `SessionNewBestCard`
+
+**File**: `lib/widgets/share/session_new_best_card.dart`
+
+The `New best` card the Share sheet can preview instead of the readout card. The readout
+card's look, built from the same `share_card_parts.dart` pieces (plan 351d): a fixed 360 x 450
+logical card inside its own `MediaQuery` at `TextScaler.noScaling`, drawn in the active theme's
+tokens — background `surface`, the accent bar and the badge and hero value `primary`, title,
+exercise name, small-figure values and footer word `textDominant`, the date line, the hero
+label, the `was` line, any also-line and the small-figure labels `textMuted`, dividers
+`divider`. Presentation only: it renders the `NewBestContent` built by `buildNewBestContent` — a
+`New best` badge, the hero record (`est. 1RM` for a loaded lift, `reps` for a bodyweight
+exercise) with its `was <previous>` line, an optional `Also new bests: <names>` line and at most
+three small figures (no outline boxes) — and prints only what `content` carries, no exercise
+rows. The capture renders from the card's own `RepaintBoundary`, keyed by the `boundaryKey` the
+sheet supplies, so the PNG is the card alone. Verified by `test/session_new_best_card_test.dart`
+(`S-35220: the card follows all six themes`, `S-35221: every text colour is a Check 20
+pairing`, `S-35222: phone text size does not change the card`, `S-35223: worst-case content fits
+on every theme`, `S-35224: the boundary key marks the card alone`, `S-35405: the New best card
+has the readout card's look`) and the content rules by `test/share_card_new_best_test.dart`
+(group `New best card content (plan 351b Phase 1)`). What Share shows it for is in
+[Session Summary](../session_summary.md#share).
+
+### Share card parts
+
+**File**: `lib/widgets/share/share_card_parts.dart`
+
+The four pieces both share cards are made of (plan 351d): `ShareCardAccentBar` (a bar of
+`primary`, `ShareCardAccentBar.height` tall, key `share_card_accent_bar`), `ShareCardHeader` (the centred title in `textDominant`
+and date line in `textMuted`), `ShareCardStats` (the small figures side by side: a `textMuted`
+label over a `textDominant` value, no outline) and `ShareCardFooter` (the themed logo, key
+`share_card_logo`, untouched on Abyssal Neon and tinted to `primary` on every other theme as
+`HomeLogoButton` does, beside the footer word in `textDominant`). Colours come from the
+`OmniThemeColors` the card passes in. Verified through both cards' tests
+(`S-35161`, `S-35162`, `S-35405`).
+
+### `SessionShareSheet`
+
+**File**: `lib/widgets/share/session_share_sheet.dart`
+
+The Session Summary's share preview sheet, opened by its own static
+`SessionShareSheet.show` (the `EffortRatingSheet.show` pattern, so the summary
+never calls `showModalBottomSheet` itself). It shows a share card — the
+readout `SessionShareCard`, or the `SessionNewBestCard` when the switch is on
+`New best` — scaled down to the sheet width inside a thin `divider` outline (a foreground `DecoratedBox` outside the card's own `RepaintBoundary`, so the shared PNG has no outline; `S-35156 the preview outlines the card outside the capture`) and one `Share image` button (key
+`share_sheet_share_image`); tapping it captures the card at ratio 3.0
+(1080 x 1350) and hands the PNG to the `ShareImageGateway` with the button's
+on-screen rect (iPad needs it). The gateway returning true closes the sheet;
+false shows `Could not share the card. Try again.` through `OmniMessage` and
+the sheet stays open with the button working again. The button is disabled
+while the capture and share run, so two taps share once. The sheet writes
+nothing to the session. When the summary passes a `newBestContent` the sheet
+shows a two-part `SegmentedButton` switch (key `share_sheet_card_switch`,
+`New best` left, `Workout` right) above the preview; the switch opens on
+`New best`, flips the cards on tap, and is disabled while a share runs, so
+the captured card is the one on show — exactly one card is in the tree at a
+time. Without `newBestContent` there is no switch. Verified by
+`test/session_summary_share_test.dart` (tests `S-35143 sharing opens the sheet
+and leaves the session alone`, `S-35144 the captured image is the active theme
+at 1080 x 1350`, `S-35145 a failed share shows the retry message and keeps the
+sheet open`, `S-35146 a double tap shares once`, `S-35147 the sheet fits
+280 x 653 with large text`), by
+`test/session_summary_share_new_best_test.dart` (tests `S-35230 post-workout
+record opens on B`, `S-35231 the switch flips cards and reopening opens on
+New best`, `S-35232 Share image shares the card on show`, `S-35233
+calendar-opened record session shows card A only`, `S-35238 the switch is
+locked while a share runs`, `S-35239 the sheet with the switch fits 280 x 653
+with large text`) and by `test/session_new_best_card_test.dart` (tests
+`S-35220: the card follows all six themes`, `S-35221: every text colour is a
+Check 20 pairing`, `S-35224: the boundary key marks the card alone`).
+
+### `LastSetsLine`
+
+**File**: `lib/widgets/session/last_sets_line.dart`
+
+One muted line above the reps controls of a reps-and-sets exercise in the logger: when the exercise was last done and what was logged, e.g. `Last (Nov 12): 8×80 · 8×80 · 6×82.5 kg`. Loads follow the weight unit setting; a set with no load shows its reps only, and when no set had a load the line ends `reps`; more than six sets end with `(+N more)`. Presentation only: `LastSetsLine.describe(lastSets, settings)` builds the text and the widget (key `last_sets_line`) renders it. The session screen builds it from `WorkoutState.lastSetsFor` and shows nothing while the lookup runs, when no earlier finished workout holds the exercise, or for a timed, hold, round or drill effort. Verified by `test/last_sets_line_test.dart` (`S-24911`, `S-24912`, `S-24913` for the text and `S-24914`, `S-24915a`, `S-24915b`, `S-24916` for the logger).
+
 ### `PRToast`
 
 **File**: `lib/widgets/session/pr_toast.dart`
@@ -548,7 +659,7 @@ A celebration that interrupts logging would defeat the point of celebrating.
 exactly one PR definition per axis; all three surfaces change together.
 
 Triggered from `WorkoutSessionScreen._logSet()`, gated on `set`-kind efforts, suppressed in edit
-mode, and fired on a strict `>` against both the standing best and the session's running best.
+mode, and fired on a strict `>` against both the standing best and the session's running best, and never for an exercise with no earlier finished workout (a first time is not a record, plan 252; verified by `test/in_session_pr_toast_test.dart` `S-25203` and `S-25205`).
 
 ### `EffortRatingSheet`
 
@@ -635,7 +746,7 @@ exercises by relevance.
   button (`exercise_picker_new_button`) that pushes `ExerciseEditorScreen` with
   the session modality prefilled via `contextModality`; on return the created
   exercise's name is placed in the search field and the list re-searches
-  (verified by `test/screen_widget_test.dart`, group `ExercisePickerScreen` ·
+  (verified by `test/exercise_screens_widget_test.dart`, group `ExercisePickerScreen` ·
   `S-4108: empty results offer New Exercise; a populated list does not`,
   `S-4109: the button opens the editor with the session modality`,
   `S-4110: a saved exercise lands in the picker search field and list`). With
@@ -644,10 +755,7 @@ exercises by relevance.
   creating from the library lives on `ExerciseLibraryScreen`'s header `+`
 - Returns the selected `Exercise` on pop
 
-Pushed from `WorkoutSessionScreen`,
-`RoutineSetupScreen`, and the save-as-routine sheet on
-`SessionSummaryScreen`. (`SessionOverviewScreen` also pushes it, but that screen
-is not reachable from the app — no code in `lib/` builds it.)
+Pushed from `WorkoutSessionScreen` and `RoutineSetupScreen`.
 
 ### `MetricChooserDialog`
 

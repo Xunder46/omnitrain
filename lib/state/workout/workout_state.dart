@@ -6,6 +6,7 @@ import '../../core/models/session_edit_snapshot.dart';
 import '../../core/models/session_summary.dart';
 import '../../core/services/active_energy_service.dart';
 import '../../core/services/health_sync_service.dart';
+import '../../core/services/last_performance_service.dart';
 import '../../core/services/screen_awake_port.dart';
 import '../../core/utils/entry_rows.dart';
 import '../../data/models/models.dart';
@@ -62,12 +63,17 @@ class WorkoutState extends ChangeNotifier {
     WatchLateEntryRecovery? watchLateEntryRecovery,
     DateTime Function()? clock,
     bool Function(String sessionId)? wristRunsSession,
+    bool wristSavesOwnWorkout = true,
 
     /// Plan 218: runs the finish's drop of a watch-linked workout behind the
     /// inbox's queued import passes. Null in tests and builds without a
     /// watch: the drop then runs directly.
     Future<void> Function(Future<void> Function() action)?
     afterPendingWristImports,
+
+    /// Plan 251: told once when Finish stores the end of a session (the
+    /// calendar completes the plan a routine workout fulfils).
+    Future<void> Function(TrainingSession session)? onSessionEnded,
     ScreenAwakePort? screenAwake,
     ActiveEnergyService? activeEnergy,
     ValueListenable<({String sessionId, double kcal, DateTime at})?>?
@@ -98,7 +104,9 @@ class WorkoutState extends ChangeNotifier {
       healthSync: healthSync,
       lateEntryRecovery: watchLateEntryRecovery,
       wristRunsSession: wristRunsSession,
+      wristSavesOwnWorkout: wristSavesOwnWorkout,
       afterPendingWristImports: afterPendingWristImports,
+      onSessionEnded: onSessionEnded,
       activeEnergy: activeEnergy,
       clock: clock,
     );
@@ -123,6 +131,14 @@ class WorkoutState extends ChangeNotifier {
   SessionScreenAwake get screenAwake => _screenAwake;
   String? get error => _error;
   TrainingSession? get currentSession => _sessionCore.currentSession;
+
+  /// The sets of the newest finished workout that holds [exerciseId] as a
+  /// reps-and-sets exercise, or null (plan 249). The running workout is never
+  /// its own "last time".
+  Future<LastSets?> lastSetsFor(String exerciseId) => LastPerformanceService(
+    _repository,
+  ).lastSetsFor(exerciseId, excludeSessionId: currentSession?.id);
+
   ModalityConfig? get modalityConfig => _sessionCore.modalityConfig;
   List<SessionSegment> get segments => _sessionCore.segments;
   bool get isLoading => _sessionCore.isLoading;
@@ -185,6 +201,8 @@ class WorkoutState extends ChangeNotifier {
       _sessionCore.computeSessionSummary();
   List<SessionTemplateExercise> buildTemplateDraftExercises() =>
       _sessionCore.buildTemplateDraftExercises();
+  List<SessionTemplateBlock> buildTemplateDraftBlocks() =>
+      _sessionCore.buildTemplateDraftBlocks();
   Future<List<TrainingSession>> getAllSessions() =>
       _sessionCore.getAllSessions();
   Future<List<TrainingSession>> getSessionsByDateRange(int fromMs, int toMs) =>
@@ -256,6 +274,7 @@ class WorkoutState extends ChangeNotifier {
 
   Future<void> populateSessionFromManifest(RoutineSessionManifest manifest) =>
       _sessionCore.populateSessionFromManifest(manifest);
+
   /// Ends the session. [writeToHealth] false skips the Health write-back: the
   /// wrist's own end, whose workout the watch already saved (plan 89c1 D-1).
   Future<void> endSession({bool writeToHealth = true, int? atMs}) =>
@@ -273,6 +292,11 @@ class WorkoutState extends ChangeNotifier {
       _sessionCore.discardUnfinishedSession();
   Future<void> updateSessionNote(String note) =>
       _sessionCore.updateSessionNote(note);
+
+  /// Moves the current session's start (and a finished session's end with it)
+  /// to [startedAtMs]; false when refused or the write failed (plan 267).
+  Future<bool> updateSessionStart(int startedAtMs) =>
+      _sessionCore.updateSessionStart(startedAtMs);
   Future<void> updateSessionEndTime(int durationSecs) =>
       _sessionCore.updateSessionEndTime(durationSecs);
   Future<void> updateSessionFeeling(
@@ -300,6 +324,7 @@ class WorkoutState extends ChangeNotifier {
       count: (wristSummary.value?.count ?? 0) + 1,
     );
   }
+
   Future<void> updateSessionRpe(String sessionId, double rpe) =>
       _sessionCore.updateSessionRpe(sessionId, rpe);
   Future<void> restoreSessionSnapshot(SessionEditSnapshot snapshot) =>
@@ -324,6 +349,7 @@ class WorkoutState extends ChangeNotifier {
     List<SegmentEffort> efforts, {
     required String sessionId,
   }) => _sessionCore.appendSessionSlots(efforts, sessionId: sessionId);
+
   /// Gives an effort its first entry (set or interval) when it has none.
   Future<void> seedFirstEntry(String effortId, {int? atMs}) =>
       _sessionCore.seedFirstEntry(effortId, atMs: atMs);
@@ -350,6 +376,17 @@ class WorkoutState extends ChangeNotifier {
       _sessionCore.deleteEntry(effortId, entryIndex);
   Future<void> removeExerciseFromSession(String effortId) =>
       _sessionCore.removeExerciseFromSession(effortId);
+
+  /// Moves an exercise one place earlier (-1) or later (+1) in the list
+  /// (plan 270); false when there is nothing to move or the write failed.
+  Future<bool> moveExercise(String effortId, int delta) =>
+      _sessionCore.moveExercise(effortId, delta);
+
+  /// Moves an exercise to position [toIndex] of its block's list, or (a loose
+  /// exercise) of the top-level list where a block counts as one item (plan
+  /// 343); false when nothing moved.
+  Future<bool> moveExerciseTo(String effortId, int toIndex) =>
+      _sessionCore.moveExerciseTo(effortId, toIndex);
 
   Future<String> addSessionBlock({String? name}) =>
       _sessionCore.addSessionBlock(name: name);

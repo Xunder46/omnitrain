@@ -125,6 +125,8 @@ void main() {
           'UILaunchStoryboardName',
           'UIMainStoryboardFile',
           'UISupportedInterfaceOrientations',
+          // iPad support (build 22): iPad needs all four orientations.
+          'UISupportedInterfaceOrientations~ipad',
           'CADisableMinimumFrameDurationOnPhone',
           'UIApplicationSupportsIndirectInputEvents',
           'NSCameraUsageDescription',
@@ -256,7 +258,15 @@ void main() {
       );
       expect(await gateway.clearWorkoutEffort(start, end), isFalse);
       expect(await gateway.requestWritePermission(), isTrue);
-      expect(calls, ['plugin.requestAuthorization']);
+      expect(
+        calls,
+        [
+          'plugin.requestAuthorization',
+          'plugin.requestAuthorization',
+          'plugin.requestAuthorization',
+        ],
+        reason: 'the second is the route request, the third the heart rate',
+      );
     });
 
     test(

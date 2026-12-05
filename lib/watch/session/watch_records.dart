@@ -76,8 +76,13 @@ abstract final class WatchObservationKind {
   static const String sessionEnd = 'session_end';
 
   /// One glass added to or removed from the day's water (plan 94 D-2). The
-  /// phone reads it; this twin emits no taps, so it is not in [all] (D-14).
+  /// Wear wrist emits taps (plan 290), so it is in [all]; it is never an
+  /// effort, and it names the day's nutrition log as its session.
   static const String waterGlass = 'water_glass';
+
+  /// The session's effort rating: one per session, `rating-<sessionId>`, never
+  /// a slot's work (it is not in [efforts]) and never edited (D-28401).
+  static const String effortRating = 'effort_rating';
 
   static const List<String> all = [
     set,
@@ -87,12 +92,23 @@ abstract final class WatchObservationKind {
     nutritionQuickLog,
     sessionEnd,
     rest,
+    effortRating,
+    waterGlass,
   ];
 
   /// The kinds that record work done in a slot — what "an effort entry" means
   /// to a set block's span and to whether an effort rating is owed. The set a
   /// rest may hang on is one of these, and nothing else.
   static const List<String> efforts = [set, timed, round, hold];
+}
+
+/// What one tap of the water bar does: the `glassChange` of a `water_glass`
+/// event (plan 94 D-2), the wire's two values.
+abstract final class WatchGlassChange {
+  static const String add = 'add';
+  static const String remove = 'remove';
+
+  static const List<String> all = [add, remove];
 }
 
 /// The ids the engine's own records carry.
@@ -106,6 +122,10 @@ abstract final class WatchSessionCapture {
   /// The entryId and eventId the end of [sessionId] carries, as on Swift
   /// (`WatchRecords.swift`).
   static String sessionEndId(String sessionId) => '$endPrefix$sessionId';
+
+  /// The entryId and eventId the effort rating of [sessionId] carries, as on
+  /// Swift (`WatchRecords.swift`).
+  static String effortRatingId(String sessionId) => 'rating-$sessionId';
 }
 
 /// The session id a nutrition quick-log carries when the wrist has no session
@@ -145,14 +165,13 @@ abstract final class WatchSensorKind {
   /// the measurement is final.
   static const String distance = 'distance';
 
-  /// The platform's step count since the platform workout began. Vocabulary
-  /// only on this client: it keeps the kind list equal to the shared contract,
-  /// and nothing here records it.
+  /// The platform's step count since the platform workout began, cumulative: a
+  /// sample supersedes the one before it (plan 340, D-34004).
   static const String steps = 'steps';
 
   /// The platform workout's active energy since it began, in kilocalories,
-  /// cumulative. Vocabulary only on this client: it keeps the kind list equal
-  /// to the shared contract, and nothing here records it.
+  /// cumulative. The Wear wrist records it (plan 305); the shared contract
+  /// names it for both clients.
   static const String activeEnergy = 'energy';
 
   static const List<String> all = [
@@ -209,7 +228,15 @@ sealed class WatchRecord {
       WatchRoutineCatalogRecord.type => WatchRoutineCatalogRecord.fromJson(
         json,
       ),
+      WatchPlannedCatalogRecord.type => WatchPlannedCatalogRecord.fromJson(
+        json,
+      ),
+      WatchExerciseBatchRecord.type => WatchExerciseBatchRecord.fromJson(json),
       WatchFoodCatalogRecord.type => WatchFoodCatalogRecord.fromJson(json),
+      WatchPreferencesRecord.type => WatchPreferencesRecord.fromJson(json),
+      WatchBestsRecord.type => WatchBestsRecord.fromJson(json),
+      WatchWaterRecord.type => WatchWaterRecord.fromJson(json),
+      WatchRatingPromptRecord.type => WatchRatingPromptRecord.fromJson(json),
       _ => throw FormatException('unknown watch record type: $type'),
     };
   }
@@ -751,6 +778,164 @@ final class WatchRoutineCatalogRecord extends WatchRecord {
       );
 }
 
+/// The planned sessions the phone sends down (plan 313): the plans the wrist
+/// may still start, as `planned_down` carried them.
+///
+/// The same shape of row as [WatchRoutineCatalogRecord]: it is the phone's
+/// data, the watch only reads it, and it belongs to no session — so its
+/// `sessionId` is empty. Like every other row it is append-only: a sync writes
+/// a new row and the newest one wins, so the list the user had before a sync is
+/// still readable afterwards.
+final class WatchPlannedCatalogRecord extends WatchRecord {
+  const WatchPlannedCatalogRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.generatedAt,
+    this.plans = const [],
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'planned_catalog';
+
+  /// When the phone generated this view of the plans. A message older than
+  /// the cached one is not a newer truth, so it is ignored.
+  final DateTime generatedAt;
+
+  /// The plans as `planned_down` carried them, in the phone's order.
+  final List<Map<String, Object?>> plans;
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchPlannedCatalogRecord withSequence(int sequence) =>
+      WatchPlannedCatalogRecord(
+        recordId: recordId,
+        recordedAt: recordedAt,
+        generatedAt: generatedAt,
+        plans: plans,
+        sequence: sequence,
+      );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'plans': plans,
+  };
+
+  static WatchPlannedCatalogRecord fromJson(Map<String, Object?> json) =>
+      WatchPlannedCatalogRecord(
+        recordId: json['recordId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
+        generatedAt: parseUtcIso(json['generatedAt']),
+        plans: ((json['plans'] as List?) ?? const [])
+            .map(asJsonObject)
+            .toList(growable: false),
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
+/// One batch of the phone's exercise list the wrist may log without reaching
+/// the phone (plan 312): a slice of the fallback list, keyed by the catalog
+/// version the wrist has activated.
+///
+/// The same shape of row as [WatchRoutineCatalogRecord]: it is the phone's
+/// data, the watch only reads it, and it belongs to no session — so its
+/// `sessionId` is empty. The batches carry the `catalogExercise` json the
+/// phone sent, untouched, so fields the wrist does not use yet survive the
+/// round trip.
+final class WatchExerciseBatchRecord extends WatchRecord {
+  const WatchExerciseBatchRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.catalogVersion,
+    required this.generatedAt,
+    required this.batchIndex,
+    required this.batchCount,
+    required this.totalCount,
+    this.exercises = const [],
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'exercise_batch';
+
+  /// The catalog version these batches belong to: every batch of one version
+  /// carries the same [generatedAt], and a batch of another version is stale.
+  final String catalogVersion;
+
+  /// When the phone generated this view of the exercise list.
+  final DateTime generatedAt;
+
+  /// This batch's zero-based position in the version's batches.
+  final int batchIndex;
+
+  /// How many batches the version holds in total.
+  final int batchCount;
+
+  /// How many exercises the version holds across all its batches.
+  final int totalCount;
+
+  /// This batch's exercises, the phone's `catalogExercise` json untouched.
+  final List<Map<String, Object?>> exercises;
+
+  /// The id of the [batchIndex]th batch of [catalogVersion]: re-sending a
+  /// batch re-appends the same row.
+  static String idFor(String catalogVersion, int batchIndex) =>
+      'exb-$catalogVersion-$batchIndex';
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchExerciseBatchRecord withSequence(int sequence) =>
+      WatchExerciseBatchRecord(
+        recordId: recordId,
+        recordedAt: recordedAt,
+        catalogVersion: catalogVersion,
+        generatedAt: generatedAt,
+        batchIndex: batchIndex,
+        batchCount: batchCount,
+        totalCount: totalCount,
+        exercises: exercises,
+        sequence: sequence,
+      );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'catalogVersion': catalogVersion,
+    'batchIndex': batchIndex,
+    'batchCount': batchCount,
+    'totalCount': totalCount,
+    'exercises': exercises,
+  };
+
+  static WatchExerciseBatchRecord fromJson(Map<String, Object?> json) =>
+      WatchExerciseBatchRecord(
+        recordId: json['recordId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
+        generatedAt: parseUtcIso(json['generatedAt']),
+        catalogVersion: json['catalogVersion']! as String,
+        batchIndex: json['batchIndex']! as int,
+        batchCount: json['batchCount']! as int,
+        totalCount: json['totalCount']! as int,
+        exercises: ((json['exercises'] as List?) ?? const [])
+            .map(asJsonObject)
+            .toList(growable: false),
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
 /// The reference data a `foods_down` message carries: the foods the wrist may
 /// quick-log, and the categories that order them.
 ///
@@ -819,6 +1004,279 @@ final class WatchFoodCatalogRecord extends WatchRecord {
         categories: ((json['categories'] as List?) ?? const [])
             .map(asJsonObject)
             .toList(growable: false),
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
+/// One copy of the phone's settings, as a `preferences_down` carried it (plan
+/// 283a, D-28301).
+///
+/// Reference data like the catalogs: it belongs to no session (`sessionId` is
+/// empty), a newer copy is a newer row, and the copy with the latest
+/// [generatedAt] applies. Mirrors the Apple client's `WatchPreferencesRecord`.
+final class WatchPreferencesRecord extends WatchRecord {
+  const WatchPreferencesRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.generatedAt,
+    required this.effortRatingPrompt,
+    required this.restPingSeconds,
+    this.accentColorHex,
+    this.weightUnit,
+    this.distanceUnit,
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'preferences';
+
+  /// When the phone generated this copy. An older copy that arrives late is
+  /// not a newer truth.
+  final DateTime generatedAt;
+
+  /// Whether a session the wrist ends asks for the session effort rating.
+  final bool effortRatingPrompt;
+
+  /// How often a rest pings, in whole seconds; 0 is Off.
+  final int restPingSeconds;
+
+  /// The phone's theme accent as `#RRGGBB`, or null when the copy carried none.
+  final String? accentColorHex;
+
+  /// `kg` or `lbs`, or null when the copy carried none.
+  final String? weightUnit;
+
+  /// `km` or `miles`, or null when the copy carried none.
+  final String? distanceUnit;
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchPreferencesRecord withSequence(int sequence) => WatchPreferencesRecord(
+    recordId: recordId,
+    recordedAt: recordedAt,
+    generatedAt: generatedAt,
+    effortRatingPrompt: effortRatingPrompt,
+    restPingSeconds: restPingSeconds,
+    accentColorHex: accentColorHex,
+    weightUnit: weightUnit,
+    distanceUnit: distanceUnit,
+    sequence: sequence,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'effortRatingPrompt': effortRatingPrompt,
+    'restPingSeconds': restPingSeconds,
+    // An absent key stays absent, so a later read keeps the default look and
+    // units rather than an earlier copy's.
+    'accentColorHex': ?accentColorHex,
+    'weightUnit': ?weightUnit,
+    'distanceUnit': ?distanceUnit,
+  };
+
+  static WatchPreferencesRecord fromJson(Map<String, Object?> json) =>
+  WatchPreferencesRecord(
+    recordId: json['recordId']! as String,
+    recordedAt: parseUtcIso(json['recordedAt']),
+    generatedAt: parseUtcIso(json['generatedAt']),
+    effortRatingPrompt: (json['effortRatingPrompt'] as bool?) ?? false,
+    restPingSeconds: (json['restPingSeconds'] as int?) ?? 0,
+    accentColorHex: json['accentColorHex'] as String?,
+    weightUnit: json['weightUnit'] as String?,
+    distanceUnit: json['distanceUnit'] as String?,
+    sequence: (json['sequence'] as int?) ?? 0,
+  );
+}
+
+/// One frame of the phone's standing bests, as a `bests_down` carried it (plan
+/// 288, D-28801).
+///
+/// Reference data like the catalogs: it belongs to no session (`sessionId` is
+/// empty), the frame with the latest [generatedAt] applies, and the store keeps
+/// only that one (`WatchSessionStore.pruneBests`). [entries] is the frame's
+/// `bests` array verbatim: the wrist parses it once when it arrives and never
+/// edits a number. Mirrors the Apple client's `WatchBestsRecord`.
+final class WatchBestsRecord extends WatchRecord {
+  const WatchBestsRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.generatedAt,
+    this.entries = const [],
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'bests';
+
+  /// When the phone generated this frame. An older frame that arrives late is
+  /// not a newer truth.
+  final DateTime generatedAt;
+
+  /// The frame's `bests` entries: an `exerciseId` and at least one of
+  /// `e1rmKg` and `repsBest`.
+  final List<Map<String, Object?>> entries;
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchBestsRecord withSequence(int sequence) => WatchBestsRecord(
+    recordId: recordId,
+    recordedAt: recordedAt,
+    generatedAt: generatedAt,
+    entries: entries,
+    sequence: sequence,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'entries': entries,
+  };
+
+  static WatchBestsRecord fromJson(Map<String, Object?> json) =>
+      WatchBestsRecord(
+        recordId: json['recordId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
+        generatedAt: parseUtcIso(json['generatedAt']),
+        entries: ((json['entries'] as List?) ?? const [])
+            .map(asJsonObject)
+            .toList(growable: false),
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
+/// One frame of the phone's day of water, as a `water_down` carried it (plan
+/// 290, D-29001).
+///
+/// Reference data like the bests: it belongs to no session (`sessionId` is
+/// empty), the frame with the latest [generatedAt] applies, and the store keeps
+/// only that one (`WatchSessionStore.pruneWater`). The wrist never stores a
+/// count of its own: the number it shows is computed from this frame and its
+/// own taps on every read. Mirrors the Apple client's `WatchWaterRecord`.
+final class WatchWaterRecord extends WatchRecord {
+  const WatchWaterRecord({
+    required super.recordId,
+    required super.recordedAt,
+    required this.generatedAt,
+    required this.day,
+    required this.glasses,
+    this.appliedTapIds = const [],
+    super.sequence,
+  }) : super(sessionId: '');
+
+  static const String type = 'water';
+
+  /// When the phone generated this frame. An older frame that arrives late is
+  /// not a newer truth.
+  final DateTime generatedAt;
+
+  /// The phone's local calendar day the count is for, `YYYY-MM-DD`.
+  final String day;
+
+  /// The phone's whole-glass count for [day].
+  final int glasses;
+
+  /// The ids of the wrist's glass taps that [glasses] already includes, in the
+  /// order the phone listed them.
+  final List<String> appliedTapIds;
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchWaterRecord withSequence(int sequence) => WatchWaterRecord(
+    recordId: recordId,
+    recordedAt: recordedAt,
+    generatedAt: generatedAt,
+    day: day,
+    glasses: glasses,
+    appliedTapIds: appliedTapIds,
+    sequence: sequence,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+    'generatedAt': utcIso(generatedAt),
+    'day': day,
+    'glasses': glasses,
+    'appliedTapIds': appliedTapIds,
+  };
+
+  static WatchWaterRecord fromJson(Map<String, Object?> json) =>
+      WatchWaterRecord(
+        recordId: json['recordId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
+        generatedAt: parseUtcIso(json['generatedAt']),
+        day: json['day']! as String,
+        glasses: json['glasses']! as int,
+        appliedTapIds: [
+          for (final id in (json['appliedTapIds'] as List?) ?? const [])
+            id as String,
+        ],
+        sequence: (json['sequence'] as int?) ?? 0,
+      );
+}
+
+/// The wrist's own note that its End owed a session an effort rating (plan 284,
+/// D-28402). Written when the End happens, so a kill before the answer still
+/// asks at the next launch. It is answered by the session's `effort_rating`
+/// observation, never by a second row.
+final class WatchRatingPromptRecord extends WatchRecord {
+  const WatchRatingPromptRecord({
+    required super.recordId,
+    required super.sessionId,
+    required super.recordedAt,
+    super.sequence,
+  });
+
+  static const String type = 'rating_prompt';
+
+  /// The one id a session's prompt is stored under, so noting it twice is a
+  /// store no-op.
+  static String recordIdFor(String sessionId) => 'prompt-$sessionId';
+
+  @override
+  String get recordType => type;
+
+  @override
+  WatchRatingPromptRecord withSequence(int sequence) => WatchRatingPromptRecord(
+    recordId: recordId,
+    sessionId: sessionId,
+    recordedAt: recordedAt,
+    sequence: sequence,
+  );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'recordType': type,
+    'recordId': recordId,
+    'sessionId': sessionId,
+    'recordedAt': utcIso(recordedAt),
+    'sequence': sequence,
+  };
+
+  static WatchRatingPromptRecord fromJson(Map<String, Object?> json) =>
+      WatchRatingPromptRecord(
+        recordId: json['recordId']! as String,
+        sessionId: json['sessionId']! as String,
+        recordedAt: parseUtcIso(json['recordedAt']),
         sequence: (json['sequence'] as int?) ?? 0,
       );
 }

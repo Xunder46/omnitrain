@@ -27,13 +27,18 @@ import 'dart:async';
 import 'package:flutter/services.dart' show PlatformException;
 
 import '../services/diagnostics_log.dart';
-import '../sync_protocol/wire_timestamps.dart';
 import '../../watch/start/watch_sync_orchestrator.dart';
 import '../../state/watch/live_session_mirror_state.dart';
 import 'watch_delivery.dart';
 import 'watch_link_info.dart';
 import 'watch_link_source.dart';
 import 'watch_queue_control.dart';
+
+import 'watch_request_frames.dart';
+
+/// The request frames both devices build and read, so an existing import of
+/// this file keeps reaching them (plan 280, D-28005).
+export 'watch_request_frames.dart';
 
 /// What a transport needs from the platform's watch API — the package's
 /// `WCSession` wrapper on iOS, the Wear data layer on Android, a fake in tests.
@@ -72,101 +77,6 @@ abstract interface class WatchMessageChannel {
 
 /// A frame that arrived from the peer: a protocol message, or a request.
 typedef WatchInboundHandler = Future<void> Function(Map<String, Object?> frame);
-
-/// The requests the transport carries that are not protocol messages.
-///
-/// PROTOCOL.md is explicit that a request is a transport concern: "The request
-/// is a transport concern and carries no message of its own; the answer MUST be
-/// a `session_snapshot`." Asking for the routines the same way keeps one
-/// vocabulary for both.
-abstract final class WatchTransportRequest {
-  /// Watch → phone: send the routines, optionally only what changed since.
-  static const String routines = 'routines';
-
-  /// Either direction: send your session state.
-  static const String snapshot = 'snapshot';
-
-  /// The request [frame] is, or null when it is a protocol message instead.
-  ///
-  /// One test decides which: a protocol envelope always carries `type`, and a
-  /// request never does.
-  static String? nameOf(Map<String, Object?> frame) {
-    if (frame['type'] is String) return null;
-    final request = frame['request'];
-    return request is String ? request : null;
-  }
-
-  /// The wrist's sync request frame.
-  ///
-  /// [exercisesVersion] is the version of the exercise list the wrist holds, and
-  /// is added only when it says one — a wrist holding nothing omits the key
-  /// rather than naming an empty version, the same way a first sync omits
-  /// `since` (D-3833).
-  ///
-  /// [holdsBests] says the wrist holds a bests frame, and adds `holdsBests:
-  /// true` only when it is true — a wrist holding nothing omits the key rather
-  /// than sending `false` (87c, D-2).
-  ///
-  /// [wantsWater] asks for the day's water count, and adds `wantsWater: true`
-  /// only when it is true — omitted otherwise, never `false` (plan 94, D-9).
-  static Map<String, Object?> routinesFrame({
-    DateTime? since,
-    String? exercisesVersion,
-    bool holdsBests = false,
-    bool wantsWater = false,
-  }) {
-    final stamp = since == null ? null : utcIso(since);
-    final version = exercisesVersion == null || exercisesVersion.isEmpty
-        ? null
-        : exercisesVersion;
-    return {
-      'request': routines,
-      'since': ?stamp,
-      'exercisesVersion': ?version,
-      if (holdsBests) 'holdsBests': true,
-      if (wantsWater) 'wantsWater': true,
-    };
-  }
-
-  /// The exercise-list version [frame] names, or null when it names none.
-  ///
-  /// A request from a wrist that holds no list — or one whose key is not a
-  /// non-empty string — names no version, and the phone answers with the whole
-  /// list (D-3833, D-3834).
-  static String? exercisesVersionOf(Map<String, Object?> frame) {
-    final version = frame['exercisesVersion'];
-    return version is String && version.isNotEmpty ? version : null;
-  }
-
-  /// The held-routines stamp [frame] names, or null when it names none.
-  ///
-  /// The wrist names the `generatedAt` of the routines copy it holds as
-  /// `since`; anything unreadable — absent, empty, not a string, not a date —
-  /// is "names none", and the phone answers with everything.
-  static DateTime? sinceOf(Map<String, Object?> frame) {
-    final since = frame['since'];
-    if (since is! String || since.isEmpty) return null;
-    return DateTime.tryParse(since)?.toUtc();
-  }
-
-  /// Whether [frame] says the wrist holds a bests frame.
-  ///
-  /// Only the boolean `true` counts as held: a string, a number, `false` and an
-  /// absent key are all "not held", so the phone sends the frame as it always
-  /// has (87c, D-2).
-  static bool holdsBestsOf(Map<String, Object?> frame) =>
-      frame['holdsBests'] == true;
-
-  /// Whether [frame] asks for the day's water count (`water_down`).
-  ///
-  /// Only the boolean `true` counts as asked: a string, a number, `false`, null
-  /// and an absent key are all "not asked", the [holdsBestsOf] rule (plan 94,
-  /// D-9).
-  static bool wantsWaterOf(Map<String, Object?> frame) =>
-      frame['wantsWater'] == true;
-
-  static Map<String, Object?> snapshotFrame() => const {'request': snapshot};
-}
 
 /// The transport both devices talk to: the watch's `WatchSyncTransport` and the
 /// phone's `WatchMirrorTransport` in one object, because they are one radio.
@@ -245,23 +155,28 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
   bool _phoneReachable = false;
 
   /// The frames the sender may hand the OS to carry when the peer cannot be
-  /// reached (plan 67a D-2): a receipt, owed for good, and the four workout
-  /// messages the phone sends. A timer, a request or a static frame is never
-  /// queued (D-4): it would be wrong on arrival, and is re-sent fresh.
+  /// reached (plan 67a D-2): a receipt, owed for good, the four workout
+  /// messages the phone sends, and the phone's list of startable plans (plan
+  /// 357 D-35701), which the next list replaces. A timer, a request or any
+  /// other static frame is never queued (D-4): it would be wrong on arrival,
+  /// and is re-sent fresh.
   static const Set<String> _queueable = {
     'receipt',
     'session_snapshot',
     'session_lifecycle',
     'structure_change',
     'exercise_push',
+    'planned_down',
   };
 
   /// The queued types a newer copy replaces (D-3). A receipt and an
-  /// `exercise_push` are never withdrawn.
+  /// `exercise_push` are never withdrawn. `planned_down` has no workout: its
+  /// newest copy replaces every older one (plan 357 D-35702).
   static const Set<String> _replaceable = {
     'session_snapshot',
     'session_lifecycle',
     'structure_change',
+    'planned_down',
   };
 
   /// Whether the OS may carry the frame later when the radio cannot (D-2).
@@ -349,8 +264,8 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
   /// hint, which is the UI's (D-190). An unreachable counterpart is
   /// [WatchDelivery.undelivered] without calling the channel and without a
   /// report — the caller re-offers the frame at its next trigger (D-201) —
-  /// unless the frame is [isDurable]: a receipt or one of the four workout
-  /// messages, which is handed to the OS queue and answers
+  /// unless the frame is [isDurable]: a receipt, one of the four workout
+  /// messages or the plans list, which is handed to the OS queue and answers
   /// [WatchDelivery.queued]. A radio that refuses a durable frame falls back
   /// to the same queue; a refused live frame is undelivered. A queued copy is
   /// a carrier, not a delivery: only the newest copy per workout waits, and
@@ -417,7 +332,9 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
     final type = envelope['type'];
     final sessionId = envelope['sessionId'];
     if (type is! String || !_replaceable.contains(type)) return;
-    if (sessionId is! String) return;
+    // A `planned_down` names no workout, so it matches on type alone.
+    final anyWorkout = type == 'planned_down';
+    if (sessionId is! String && !anyWorkout) return;
     String? changeId;
     if (type == 'structure_change') {
       final payload = envelope['payload'];
@@ -431,7 +348,7 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
       final replaced = <String>[
         for (final transfer in held)
           if (transfer.type == type &&
-              transfer.sessionId == sessionId &&
+              (anyWorkout || transfer.sessionId == sessionId) &&
               (changeId == null || transfer.changeId == changeId) &&
               transfer.messageId != ownId)
             transfer.messageId,
@@ -502,13 +419,54 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
     if (diagnostics == null) return;
     final name = _logName(frame);
     final session = frame['sessionId'];
+    // What a timer frame carries, per timer (`rest:clear hold:run`): the log
+    // could not tell a start from a clear, and a clear is the frame that failed.
+    final what = _timerSummary(frame);
+    final label = what.isEmpty ? name : '$name $what';
+    // Only an ordinary delivery of a chatty frame is coalesced; every failure
+    // counts (D-14303), so the refusals stay one line each.
     final ordinary = outcome == 'delivered' && _chatty.contains(name);
     diagnostics.note(
       'frame_sent',
       session: session is String ? session : null,
-      detail: '$name $outcome',
+      detail: '$label $outcome',
       coalesce: ordinary ? 'frame_sent/$name' : null,
     );
+  }
+
+  /// `rest:clear hold:run` for a `timer_state` frame: per kind, `clear` for a
+  /// null (or a stopped timer, which is how a clear travels), else `run` or
+  /// `pause`. Empty for any other frame and for a timers map it cannot read.
+  /// Kinds, states and the slot id a running timer names (`hold:run@effort-1-2`,
+  /// an opaque app id: added after a timer was adopted on the wrong
+  /// exercise); never an exercise name, a time or message text (D-14307).
+  static String _timerSummary(Map<String, Object?> frame) {
+    if (frame['type'] != 'timer_state') return '';
+    final payload = frame['payload'];
+    final timers = payload is Map ? payload['timers'] : null;
+    if (timers is! Map || timers.isEmpty) return '';
+    final parts = <String>[];
+    for (final entry in timers.entries) {
+      final value = entry.value;
+      final String state;
+      if (value == null) {
+        state = 'clear';
+      } else if (value is Map) {
+        state = switch (value['state']) {
+          'paused' => 'pause',
+          'stopped' => 'clear',
+          _ => 'run',
+        };
+      } else {
+        continue;
+      }
+      final slot = value is Map ? value['sessionExerciseId'] : null;
+      final named = state != 'clear' && slot is String && slot.isNotEmpty
+          ? '@$slot'
+          : '';
+      parts.add('${entry.key}:$state$named');
+    }
+    return parts.join(' ');
   }
 
   void _noteReceived(Map<String, Object?> frame) {
@@ -516,10 +474,13 @@ class WatchConnectivityTransport implements WatchTransport, WatchLinkSource {
     if (diagnostics == null) return;
     final name = _logName(frame);
     final session = frame['sessionId'];
+    // A received timer frame names what the watch says it runs, per timer, the
+    // way a sent one does.
+    final what = _timerSummary(frame);
     diagnostics.note(
       'frame_received',
       session: session is String ? session : null,
-      detail: name,
+      detail: what.isEmpty ? name : '$name $what',
       coalesce: _chatty.contains(name) ? 'frame_received/$name' : null,
     );
   }

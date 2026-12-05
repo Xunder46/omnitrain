@@ -540,10 +540,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Start'));
       await tester.pump();
 
-      expect(
-        find.widgetWithText(FilledButton, 'Log Interval'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(FilledButton, 'Log Interval'), findsOneWidget);
       expect(find.byIcon(Icons.pause_circle_outline), findsNothing);
       expect(find.textContaining('RUNNING'), findsNothing);
     });
@@ -581,20 +578,26 @@ void main() {
 
         // Navigate to set 2 via forward arrow while set 1 timer is running.
         final forwardBtn = find.byIcon(Icons.arrow_forward);
-        if (forwardBtn.evaluate().isNotEmpty) {
-          await tester.tap(forwardBtn.first);
-          await tester.pumpAndSettle();
+        expect(
+          forwardBtn,
+          findsWidgets,
+          reason: 'a second set exists, so the forward arrow is shown',
+        );
+        await tester.tap(forwardBtn.first);
+        await tester.pumpAndSettle();
 
-          // Now try to start a timer on set 2 via Start button.
-          final startBtn = find.widgetWithText(FilledButton, 'Start');
-          if (startBtn.evaluate().isNotEmpty) {
-            await tester.tap(startBtn.first);
-            await tester.pumpAndSettle();
+        // Now try to start a timer on set 2 via Start button.
+        final startBtn = find.widgetWithText(FilledButton, 'Start');
+        expect(
+          startBtn,
+          findsWidgets,
+          reason: 'set 2 offers its own Start button',
+        );
+        await tester.tap(startBtn.first);
+        await tester.pumpAndSettle();
 
-            // Should show SnackBar with in-progress message
-            expect(find.textContaining('still in progress'), findsOneWidget);
-          }
-        }
+        // Should show SnackBar with in-progress message
+        expect(find.textContaining('still in progress'), findsOneWidget);
       },
     );
   });
@@ -731,10 +734,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // The timer runs: the centre control offers the log action.
-      expect(
-        find.widgetWithText(FilledButton, 'Log Interval'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(FilledButton, 'Log Interval'), findsOneWidget);
 
       // Jump to set 2 and back — the set 1 timer must be untouched.
       await tester.tap(find.byIcon(Icons.arrow_forward));
@@ -747,10 +747,7 @@ void main() {
 
       // Still running: the log button is unchanged, so the round trip did not
       // stop or pause the timer.
-      expect(
-        find.widgetWithText(FilledButton, 'Log Interval'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(FilledButton, 'Log Interval'), findsOneWidget);
       // No Resume control, because nothing paused the timer.
       expect(find.widgetWithText(FilledButton, 'Resume'), findsNothing);
     });

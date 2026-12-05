@@ -3,10 +3,10 @@
 // Plan: `docs/plans/2026-07-13-07-a2-watch-wrist-logging-surfaces-plan.md`.
 // Scenario mapping:
 //   S-001 log a set (reps + load)                            → `S-001 ...`
-//   S-002 log timed work (duration, optional distance)       → `S-002 ...`
+//   S-002 log timed work (the clock, optional measured distance) → `S-002 ...`
 //   S-003 log a round                                        → `S-003 ...`
 //   S-004 log a hold / drill                                 → `S-004 ...`
-//   S-006 manual distance entry without GPS                  → `S-006 ...`
+//   S-006 the distance is the measurement, never a dial      → `S-006 ...`
 //   S-007 metric stepping                                    → watch_logging_stepping_test.dart
 //   S-008 terminology parity with the phone                  → `S-008 ...`
 //   S-062 zero still means "no load claim"                   → `S-062 ...`
@@ -37,6 +37,7 @@ import 'package:omnitrain/watch/logging/watch_timer_haptics.dart';
 import 'package:omnitrain/watch/session/in_memory_watch_session_store.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/watch/session/watch_session_engine.dart';
+import 'package:omnitrain/watch/sensors/watch_sensor_recording.dart';
 
 const String _protocolRoot = 'watch/sync_protocol';
 
@@ -97,6 +98,50 @@ class _RecordingHaptics implements WatchHaptics {
   void playRestPing() {
     restPings++;
   }
+
+  /// How many times a log asked for the record's own tap (plan 289, D-28905).
+  int personalRecords = 0;
+
+  @override
+  void playPersonalRecord() {
+    personalRecords++;
+  }
+
+  int logged = 0;
+  int nexts = 0;
+  int finishes = 0;
+
+  @override
+  void playLogged() => logged++;
+
+  @override
+  void playNext() => nexts++;
+
+  @override
+  void playFinished() => finishes++;
+
+  @override
+  void playDetent() {}
+}
+
+/// The sensor hardware, with the answers a test sets per case: location
+/// granted, both streams empty — the measured distance is seeded by hand with
+/// `engine.appendSensorSample`.
+class _FakeSensorSource implements WatchSensorSource {
+  @override
+  Future<WatchSensorPermission> heartRatePermission() async =>
+      WatchSensorPermission.granted;
+
+  @override
+  Future<WatchSensorPermission> locationPermission() async =>
+      WatchSensorPermission.granted;
+
+  @override
+  Stream<double> heartRate() => const Stream<double>.empty();
+
+  @override
+  Stream<WatchLocationFix> location() =>
+      const Stream<WatchLocationFix>.empty();
 }
 
 /// The stepping, terminology and effort-kind values both watch clients are held
@@ -116,7 +161,7 @@ SyncProtocolValidator _validator() {
   return SyncProtocolValidator({
     for (final file in root.listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.json'))
-        file.path.substring(root.path.length + 1): jsonDecode(
+        file.path.substring(root.path.length + 1).replaceAll(r'\', '/'): jsonDecode(
           file.readAsStringSync(),
         ),
   });
@@ -163,6 +208,7 @@ void main() {
     String? modality,
     Map<String, Object?> slot, {
     WatchUnitPreferences units = const WatchUnitPreferences(),
+    WatchSensorSource? sensorSource,
   }) async {
     engine = WatchSessionEngine(
       InMemoryWatchSessionStore(),
@@ -170,10 +216,19 @@ void main() {
       onEmit: emitted.add,
     );
     await engine.createSession(modality: modality, exercises: [slot]);
+    final recorder = sensorSource == null
+        ? null
+        : WatchSensorRecorder(
+            engine: engine,
+            source: sensorSource,
+            clock: clock.call,
+          );
+    if (recorder != null) await recorder.start(engine.session!);
     return WatchLoggingState(
       engine: engine,
       clock: clock.call,
       units: units,
+      sensors: recorder,
     );
   }
 
@@ -232,23 +287,32 @@ void main() {
       },
     );
 
-    test('S-001 a bodyweight set carries no load at all', () async {
-      final surface = await surfaceFor(
-        'resistance_lifting',
-        _slot('sx-pushup', ['reps', 'sets']),
-      );
+    test(
+      'S-001 a bodyweight set offers its weight and sends it only when set',
+      () async {
+        final surface = await surfaceFor(
+          'resistance_lifting',
+          _slot('sx-pushup', ['reps', 'sets']),
+        );
 
-      expect(surface.fields.map((field) => field.metricKey), [
-        WatchMetricKey.reps,
-      ]);
-      expect(fieldValue(surface, WatchMetricKey.reps), 10);
+        expect(surface.fields.map((field) => field.metricKey), [
+          WatchMetricKey.reps,
+          WatchMetricKey.weight,
+        ]);
+        expect(fieldValue(surface, WatchMetricKey.reps), 10);
+        expect(fieldValue(surface, WatchMetricKey.weight), 0);
 
-      await surface.log();
+        await surface.log();
 
-      final logged = _emittedEvent(emitted);
-      expect(logged.rejections, isEmpty);
-      expect(logged.event.containsKey('loadKg'), isFalse);
-    });
+        final logged = _emittedEvent(emitted);
+        expect(logged.rejections, isEmpty);
+        expect(
+          logged.event.containsKey('loadKg'),
+          isFalse,
+          reason: 'a weight left at 0 makes no load claim',
+        );
+      },
+    );
   });
 
   group('S-062 zero still means "no load claim"', () {
@@ -293,6 +357,7 @@ void main() {
       );
 
       surface.adjust(WatchMetricKey.extraWeight, -4);
+      await surface.startWork();
       await surface.log();
 
       final logged = _emittedEvent(emitted);
@@ -358,9 +423,9 @@ void main() {
     });
   });
 
-  group('S-002 log timed work (duration, optional distance)', () {
+  group('S-002 log timed work (the clock, optional measured distance)', () {
     test(
-      'S-002 duration is logged as a window ending when the user logged it',
+      'S-002 duration is logged as a window from Start to the Log tap',
       () async {
         final surface = await surfaceFor(
           'cardio_endurance',
@@ -368,10 +433,9 @@ void main() {
         );
 
         expect(surface.effortKind, 'timed');
-        surface.adjust(WatchMetricKey.duration, 60);
-        expect(fieldValue(surface, WatchMetricKey.duration), 300);
+        await surface.startWork();
 
-        clock.advance(const Duration(minutes: 6));
+        clock.advance(const Duration(seconds: 300));
         await surface.log();
 
         final logged = _emittedEvent(emitted);
@@ -379,27 +443,29 @@ void main() {
         expect(logged.event, containsPair('kind', 'timed'));
         expect(
           logged.event,
-          containsPair('startedAt', '2026-07-13T17:01:00.000Z'),
+          containsPair('startedAt', '2026-07-13T17:00:00.000Z'),
         );
         expect(
           logged.event,
-          containsPair('endedAt', '2026-07-13T17:06:00.000Z'),
+          containsPair('endedAt', '2026-07-13T17:05:00.000Z'),
         );
       },
     );
 
-    test('S-002 the next effort presents a fresh duration', () async {
+    test('S-002 the next effort presents no dialled rows', () async {
       final surface = await surfaceFor(
         'cardio_endurance',
         _slot('sx-run', ['time', 'distance']),
       );
 
-      surface.adjust(WatchMetricKey.duration, 60);
-      surface.adjust(WatchMetricKey.distance, 5);
+      await surface.startWork();
       await surface.log();
 
-      expect(fieldValue(surface, WatchMetricKey.duration), 0);
-      expect(fieldValue(surface, WatchMetricKey.distance), 0);
+      // A timed effort carries no length or distance dial (plan 330,
+      // D-33003): the next effort cannot open on a stale value, because the
+      // clock is its only length.
+      expect(surface.fields, isEmpty);
+      expect(surface.isAwaitingStart, isTrue);
     });
 
     test(
@@ -410,9 +476,9 @@ void main() {
           _slot('sx-row', ['time']),
         );
 
-        expect(surface.fields.map((field) => field.metricKey), [
-          WatchMetricKey.duration,
-        ]);
+        // A timed effort offers a row only while it is measured (plan 330,
+        // D-33003); there is no duration row any more.
+        expect(surface.fields, isEmpty);
       },
     );
   });
@@ -449,7 +515,8 @@ void main() {
     });
 
     test(
-      'S-003 logging a round numbers it and starts the next countdown',
+      'S-003 logging a round numbers it and follows it with a rest, '
+      'not a countdown',
       () async {
         final surface = await surfaceFor(
           'sports',
@@ -457,6 +524,7 @@ void main() {
         );
 
         expect(surface.nextRoundNumber, 1);
+        await surface.startWork();
         await surface.log();
 
         final logged = _emittedEvent(emitted);
@@ -465,9 +533,16 @@ void main() {
         expect(logged.event, containsPair('roundNumber', 1));
 
         expect(surface.nextRoundNumber, 2);
-        final countdown = engine.timerFor(WatchTimerKind.round);
-        expect(countdown, isNotNull);
-        expect(countdown!.plannedDurationMs, 180000);
+        // The next period waits for its own Start; the log opens a count-up
+        // rest with no length instead of a countdown (plan 330, D-33004).
+        expect(
+          engine.timerFor(WatchTimerKind.round)!.state,
+          WatchTimerState.stopped,
+        );
+        expect(
+          engine.timerFor(WatchTimerKind.rest)!.plannedDurationMs,
+          isNull,
+        );
       },
     );
 
@@ -479,7 +554,7 @@ void main() {
           _slot('sx-period', ['time', 'rounds']),
         );
 
-        await surface.log();
+        await surface.startWork();
         final countdown = engine.timerFor(WatchTimerKind.round)!;
         final roundEnd = countdown.startedAt.add(
           Duration(milliseconds: countdown.plannedDurationMs!),
@@ -489,34 +564,35 @@ void main() {
         clock.advance(const Duration(seconds: 200));
         await surface.log();
 
-        final second = _emittedEvent(emitted).event;
-        expect(second, containsPair('roundNumber', 2));
+        final logged = _emittedEvent(emitted).event;
+        expect(logged, containsPair('roundNumber', 1));
         expect(
-          second['endedAt'],
+          logged['endedAt'],
           utcIso(roundEnd),
           reason:
               'the round ended when its countdown did, not when it was seen',
         );
         expect(
-          second['startedAt'],
+          logged['startedAt'],
           utcIso(countdown.startedAt),
-          reason: 'round two is the countdown\'s own window',
+          reason: 'the round is the countdown\'s own window',
         );
       },
     );
   });
 
   group('S-004 log a hold / drill', () {
-    test('S-004 hold duration and extra load are logged together', () async {
+    test('S-004 the held window and the extra load are logged together', () async {
       final surface = await surfaceFor(
         'isometric_stretching',
         _slot('sx-plank', ['hold', 'time']),
       );
 
       expect(surface.effortKind, 'drill');
-      surface.adjust(WatchMetricKey.duration, 12);
       surface.adjust(WatchMetricKey.extraWeight, -4);
 
+      await surface.startWork();
+      clock.advance(const Duration(seconds: 60));
       await surface.log();
 
       final logged = _emittedEvent(emitted);
@@ -524,31 +600,81 @@ void main() {
       expect(logged.event, containsPair('kind', 'hold'));
       expect(
         logged.event,
-        containsPair('startedAt', '2026-07-13T16:59:00.000Z'),
+        containsPair('startedAt', '2026-07-13T17:00:00.000Z'),
       );
-      expect(logged.event, containsPair('endedAt', '2026-07-13T17:00:00.000Z'));
+      expect(logged.event, containsPair('endedAt', '2026-07-13T17:01:00.000Z'));
       expect(logged.event, containsPair('extraLoadKg', -10));
     });
   });
 
-  group('S-006 manual distance entry without GPS', () {
-    test(
-      'S-006 a manual distance reaches the observation with no fix needed',
-      () async {
-        final surface = await surfaceFor(
-          'cardio_endurance',
-          _slot('sx-ride', ['time', 'distance']),
-        );
+  group('S-006 the distance is the measurement, never a dial', () {
+    test('S-006 with no measurement, no distance is offered or logged',
+        () async {
+      final surface = await surfaceFor(
+        'cardio_endurance',
+        _slot('sx-ride', ['time', 'distance']),
+      );
 
-        surface.adjust(WatchMetricKey.duration, 120);
-        surface.adjust(WatchMetricKey.distance, 4);
-        await surface.log();
+      // A distance row exists only while the wrist is measuring (plan 330,
+      // D-33003); without a fix the event makes no distance claim.
+      expect(surface.fields, isEmpty);
 
-        final logged = _emittedEvent(emitted);
-        expect(logged.rejections, isEmpty);
-        expect(logged.event, containsPair('distanceMeters', 400));
-      },
-    );
+      await surface.startWork();
+      clock.advance(const Duration(minutes: 2));
+      await surface.log();
+
+      final logged = _emittedEvent(emitted);
+      expect(logged.rejections, isEmpty);
+      expect(logged.event.containsKey('distanceMeters'), isFalse);
+    });
+
+    test('S-006 the measured distance reaches the observation with its source',
+        () async {
+      final surface = await surfaceFor(
+        'cardio_endurance',
+        _slot('sx-run', ['time', 'distance']),
+        sensorSource: _FakeSensorSource(),
+      );
+      expect(surface.isMeasuringDistance, isTrue);
+
+      // The location subscription's baseline: 100 m covered before the
+      // effort began.
+      await engine.appendSensorSample(
+        kind: WatchSensorKind.gps,
+        value: 100,
+        recordedAt: clock.now.subtract(const Duration(seconds: 10)),
+      );
+      await surface.startWork();
+
+      clock.advance(const Duration(minutes: 2));
+      await engine.appendSensorSample(
+        kind: WatchSensorKind.gps,
+        value: 500,
+        recordedAt: clock.now,
+      );
+      clock.advance(const Duration(minutes: 2));
+      await engine.appendSensorSample(
+        kind: WatchSensorKind.gps,
+        value: 1200,
+        recordedAt: clock.now,
+      );
+
+      // While the clock runs, the row shows the metres of the effort's own
+      // window, read-only: 400 m after the baseline, then 700 more.
+      expect(
+        surface.fields.map((field) => field.metricKey),
+        [WatchMetricKey.distance],
+      );
+      expect(fieldValue(surface, WatchMetricKey.distance), 1100);
+
+      clock.advance(const Duration(minutes: 1));
+      await surface.log();
+
+      final logged = _emittedEvent(emitted);
+      expect(logged.rejections, isEmpty);
+      expect(logged.event, containsPair('distanceMeters', 1100.0));
+      expect(logged.event, containsPair('distanceSource', 'gps'));
+    });
 
     test('S-006 the logging layer asks no location service for anything', () {
       final sources = Directory('${Directory.current.path}/lib/watch/logging')
@@ -557,7 +683,19 @@ void main() {
           .where((file) => file.path.endsWith('.dart'));
 
       for (final source in sources) {
-        final text = source.readAsStringSync().toLowerCase();
+        // The measurement's own vocabulary is legitimate here (plan 330): the
+        // sensor kind of a stored fix, the source label a measured distance
+        // travels with, and the stored-kind word in the doc comments. A
+        // location dependency is not.
+        var text = source.readAsStringSync();
+        for (final token in const [
+          'WatchSensorKind.gps',
+          "'gps'",
+          '`gps`',
+        ]) {
+          text = text.replaceAll(token, '');
+        }
+        text = text.toLowerCase();
         for (final dependency in const [
           'geolocator',
           'location service',
@@ -777,6 +915,8 @@ void main() {
       final logged = _emittedEvent(emitted);
       expect(logged.rejections, isEmpty);
       expect(logged.event, containsPair('reps', reps.toInt()));
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('the surface reads in the phone\'s terms', (tester) async {
@@ -786,11 +926,13 @@ void main() {
         slot: _slot('sx-period', ['time', 'rounds']),
       );
 
-      expect(
-        find.text(ModalityDisplay.getRoundsLabel('sports')),
-        findsOneWidget,
-      );
-      expect(find.text('Log'), findsOneWidget);
+      // The modality's own word names the period's one row, its length
+      // (plan 330, D-33003).
+      expect(fieldOf(surface, WatchMetricKey.roundDuration).label,
+          'Period length');
+      expect(find.text('Period length'), findsOneWidget);
+      // A period is timed work: its one button starts the clock (plan 330b).
+      expect(find.text('Start'), findsOneWidget);
       expect(surface.canLog, isTrue);
     });
 
@@ -851,6 +993,8 @@ void main() {
         reason: 'a rest has no length, so there is no remaining time to show',
       );
       expect(find.text('Log'), findsOneWidget, reason: 'the surface stays up');
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('a due countdown reaches the injected haptic channel', (
@@ -862,6 +1006,10 @@ void main() {
         _slot('sx-round', ['time', 'rounds']),
       );
       final length = fieldValue(surface, WatchMetricKey.roundDuration);
+
+      // Start begins the round's countdown (plan 330, D-33001); the screen is
+      // pumped after, so the countdown runs while the screen does not.
+      await surface.startWork();
       final startedAt = clock.now;
 
       await tester.pumpWidget(
@@ -871,11 +1019,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Log'));
-      await tester.pump();
-
-      // The round countdown ran while the screen did not. Coming back is the
-      // moment its haptic is owed.
+      // Coming back is the moment its haptic is owed.
       clock.advance(const Duration(minutes: 5));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
@@ -939,7 +1083,7 @@ void main() {
         reason: 'S-226 the timer haptics owe a rest nothing',
       );
 
-      expect(find.text('sx-bench'), findsOneWidget);
+      expect(find.text('sx-bench · Set 1 done'), findsOneWidget);
       expect(find.text('1:30'), findsOneWidget);
       expect(find.text('Next'), findsOneWidget);
 

@@ -85,6 +85,18 @@
       "scenario": "S-10117"
     },
     {
+      "path": "valid/observations_up_session_end_route.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "note": "A completed wrist end carries the GPS route the wrist recorded: three points, tMs from the entry's startedAt, coordinates to 6 decimals (plan 327 D-32701)."
+    },
+    {
+      "path": "valid/observations_up_session_end_heart_rate.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "note": "A completed wrist end carries the heart-rate series the wrist recorded: four points, tMs from the entry's startedAt, bpm from 1 to 300 (plan 348 D-34801)."
+    },
+    {
       "path": "valid/session_snapshot_session_capture.json",
       "type": "session_snapshot",
       "scenario": "S-203"
@@ -996,6 +1008,110 @@
       "expectedCode": "constraint_violation",
       "expectedReasonContains": "expected at least 0, found -1",
       "note": "The schema's `minimum: 0` on `activeEnergyKcal` refuses a negative total; a zero total is never sent because the receiver treats it as absent (plan D-13460, D-13462). Both validators phrase the minimum as this message, so the reason names it verbatim."
+    },
+    {
+      "path": "invalid/observations_up_route_on_timed.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "semantic_violation",
+      "expectedReasonContains": "route is carried only by session_end entries",
+      "note": "`route` summarises a completed session, so only a `session_end` entry may carry it: on a `timed` entry it is the kind gate's refusal (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_lat_out_of_range.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at most 90, found 91",
+      "note": "A route point's `lat` is degrees from -90 to 90: 91 is not on the Earth (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_negative_time.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 0, found -1",
+      "note": "A route point's `tMs` is milliseconds after the entry's `startedAt`, so it cannot be negative (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_single_point.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 2 items, found 1",
+      "note": "A route is at least two fixes — one fix is not a path — so a one-point array trips the schema's `minItems` (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_extra_key.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "unexpected_field",
+      "expectedReasonContains": "altitude",
+      "note": "A route point carries only `tMs`, `lat` and `lon`: `altitude` is not part of the wire contract (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_route_missing_lon.json",
+      "type": "observations_up",
+      "scenario": "S-32704",
+      "expectedCode": "missing_required_field",
+      "expectedReasonContains": "lon",
+      "note": "A route point is a location: without `lon` the fix is not a fix (plan 327 D-32701)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_on_timed.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "semantic_violation",
+      "expectedReasonContains": "heartRate is carried only by session_end entries",
+      "note": "`heartRate` summarises a completed session, so only a `session_end` entry may carry it: on a `timed` entry it is the kind gate's refusal (plan 348 D-34801)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_bpm_too_high.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at most 300, found 301",
+      "note": "A heart-rate point's `bpm` is at most 300 — a reading above it is not a measurement the wrist sends (plan 348 D-34801)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_bpm_zero.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 1, found 0",
+      "note": "A heart-rate point's `bpm` is at least 1 — the minimum makes a zero-filled summary unsendable (plan 348 D-34801)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_negative_time.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 0, found -1",
+      "note": "A heart-rate point's `tMs` is milliseconds after the entry's `startedAt`, so it cannot be negative (plan 348 D-34801)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_single_point.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "constraint_violation",
+      "expectedReasonContains": "expected at least 2 items, found 1",
+      "note": "A heart-rate series is at least two readings — one reading is a summary, not a series — so a one-point array trips the schema's `minItems` (plan 348 D-34801)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_extra_key.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "unexpected_field",
+      "expectedReasonContains": "spo2",
+      "note": "A heart-rate point carries only `tMs` and `bpm`: `spo2` is not part of the wire contract (plan 348 D-34801)."
+    },
+    {
+      "path": "invalid/observations_up_heart_rate_missing_bpm.json",
+      "type": "observations_up",
+      "scenario": "S-34803",
+      "expectedCode": "missing_required_field",
+      "expectedReasonContains": "bpm",
+      "note": "A heart-rate point is a reading: without `bpm` it is not a reading (plan 348 D-34801)."
     },
     {
       "path": "invalid/exercises_down_unknown_recommended_for.json",

@@ -7,7 +7,10 @@ import 'app.dart';
 import 'app/startup_root.dart';
 import 'core/models/app_version_info.dart';
 import 'core/platform/screen_awake_channel.dart';
+import 'core/platform/watch_transport.dart';
 import 'core/services/bundled_catalog_source.dart';
+import 'core/services/backup_file_gateway.dart';
+import 'core/services/backup_service.dart';
 import 'core/services/catalog_refresh_service.dart';
 import 'core/services/exercise_library_service.dart';
 import 'core/services/active_energy_service.dart';
@@ -252,6 +255,10 @@ Future<Widget> runStartup({
   StartupAppVersionInfoLoader loadAppVersionInfo = _loadAppVersionInfo,
   StartupNonFatalIssueHandler onNonFatalStartupIssue =
       _reportNonFatalStartupIssue,
+
+  /// The wrist link. Null asks the platform (iOS and Android get the real
+  /// one); a test that does not want a wrist passes a `NoWatchTransport`.
+  WatchTransport? watchTransport,
 }) async {
   // Initialize services
   final preferencesService = createPreferencesService();
@@ -384,15 +391,15 @@ Future<Widget> runStartup({
   final sessionSummaryService = SessionSummaryService(repository);
   final exerciseLibraryService = ExerciseLibraryService(repository);
 
-  // The watch graph, when this platform has a watch to talk to. Null on web,
-  // desktop, and Android (the Wear OS client is a later plan), and null when the
-  // transport cannot be set up — a wrist that is not there is not a reason to
-  // refuse to start.
+  // The watch graph, when this platform has a watch to talk to. Null on web and
+  // desktop, and null on Android and iOS when the transport cannot be set up —
+  // a wrist that is not there is not a reason to refuse to start.
   final watchSync = await createWatchSync(
     repository: repository,
     nutritionState: nutritionState,
     foodLibraryState: foodLibraryState,
     settingsState: settingsState,
+    transport: watchTransport,
     // A wrist session that lands in history shows in the calendar's month.
     onHistoryChanged: calendarState.refresh,
     // The plan a wrist started is marked started on the calendar (plan 129,
@@ -418,9 +425,14 @@ Future<Widget> runStartup({
     // Plan 89c1 D-2: a session the wrist is running gets its Fitness workout
     // from the watch, so the phone's own end does not write a second one.
     wristRunsSession: watchSync?.mirror.wristRunsSession,
+    // Plan 307: the Apple watch saves its own workout; a Wear watch does not,
+    // so on Android the phone writes the workout for a wrist-run session.
+    wristSavesOwnWorkout: defaultTargetPlatform != TargetPlatform.android,
     // Plan 218: the phone's end of a wrist-linked workout drops its planned
     // sets behind the inbox's queued import passes.
     afterPendingWristImports: watchSync?.afterPendingImports,
+    // Plan 251: a routine workout finished anywhere completes its day's plan.
+    onSessionEnded: calendarState.completePlanFor,
     activeEnergy: activeEnergy,
     // Plan 135 (D-13522): the wrist's running energy total fills the open
     // session screen's Calories chip while the wrist reports it.
@@ -438,6 +450,9 @@ Future<Widget> runStartup({
   watchSync?.autoPush.bindWorkoutState(workoutState);
   watchSync?.timerPush.bindWorkoutState(workoutState);
   watchSync?.timerAdoption.bindWorkoutState(workoutState);
+  // Plan 357: a plan finished, made, moved or removed on this phone reaches the
+  // wrist's list at once, durably.
+  watchSync?.plannedPush.bind(Listenable.merge([calendarState, routineState]));
   // Plan 86 D-3/D-8: while the wrist is connected and mirroring this phone's
   // session it owns the rest pings; the wiring listens for the flips. With no
   // watch graph both states are null and the gate stays null.
@@ -464,6 +479,9 @@ Future<Widget> runStartup({
   // string lives in this catch block only, never reaches a widget.
   final appVersionInfo = await loadAppVersionInfo();
 
+  final backupService = BackupService(repository, appVersionInfo);
+  final backupFileGateway = PlatformBackupFileGateway();
+
   return MyApp(
     repository: repository,
     showOnboarding: showOnboarding,
@@ -484,6 +502,9 @@ Future<Widget> runStartup({
     timerAlertService: timerAlertService,
     restNotificationService: restNotificationService,
     appVersionInfo: appVersionInfo,
+    // Plan 278b D-27828: the Settings DATA section's export and import.
+    backupService: backupService,
+    backupFileGateway: backupFileGateway,
     // D-96: the phone asks the wrist for its session once per resume. Null
     // without a watch graph, so no observer is mounted at all.
     onWatchResume: watchSync?.sync,

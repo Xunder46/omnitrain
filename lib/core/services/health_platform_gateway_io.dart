@@ -78,6 +78,45 @@ HealthWorkoutActivityType pluginActivityTypeFor(
   }
 }
 
+/// The Health Connect type each name of the Wear wrist's table writes as
+/// (plan 308 D-30803). The names are the wrist's (`WatchActivityTypes`, the
+/// `wear` column); a name Health Connect has no entry for in the plugin is
+/// written as the generic type, as the phone already does for flexibility.
+const Map<String, HealthWorkoutActivityType> healthConnectTypeByWearName = {
+  'exercise_type_running': HealthWorkoutActivityType.RUNNING,
+  'exercise_type_biking': HealthWorkoutActivityType.BIKING,
+  'exercise_type_swimming': HealthWorkoutActivityType.SWIMMING_POOL,
+  'exercise_type_rowing': HealthWorkoutActivityType.ROWING,
+  'exercise_type_walking': HealthWorkoutActivityType.WALKING,
+  'exercise_type_hiking': HealthWorkoutActivityType.HIKING,
+  'exercise_type_strength_training':
+      HealthWorkoutActivityType.STRENGTH_TRAINING,
+  'exercise_type_calisthenics': HealthWorkoutActivityType.CALISTHENICS,
+  'exercise_type_yoga': HealthWorkoutActivityType.YOGA,
+  'exercise_type_boxing': HealthWorkoutActivityType.BOXING,
+  'exercise_type_martial_arts': HealthWorkoutActivityType.MARTIAL_ARTS,
+  'exercise_type_cross_training':
+      HealthWorkoutActivityType.HIGH_INTENSITY_INTERVAL_TRAINING,
+  'exercise_type_tennis': HealthWorkoutActivityType.TENNIS,
+  'exercise_type_badminton': HealthWorkoutActivityType.BADMINTON,
+  'exercise_type_table_tennis': HealthWorkoutActivityType.TABLE_TENNIS,
+  'exercise_type_squash': HealthWorkoutActivityType.SQUASH,
+  'exercise_type_volleyball': HealthWorkoutActivityType.VOLLEYBALL,
+  'exercise_type_basketball': HealthWorkoutActivityType.BASKETBALL,
+  'exercise_type_baseball': HealthWorkoutActivityType.BASEBALL,
+  'exercise_type_cricket': HealthWorkoutActivityType.CRICKET,
+  'exercise_type_golf': HealthWorkoutActivityType.GOLF,
+  'exercise_type_rugby': HealthWorkoutActivityType.RUGBY,
+  'exercise_type_american_football':
+      HealthWorkoutActivityType.AMERICAN_FOOTBALL,
+  'exercise_type_rock_climbing': HealthWorkoutActivityType.ROCK_CLIMBING,
+  // No entry in the plugin: the generic type.
+  'exercise_type_flexibility': HealthWorkoutActivityType.OTHER,
+  'exercise_type_stretching': HealthWorkoutActivityType.OTHER,
+  'exercise_type_football': HealthWorkoutActivityType.OTHER,
+  'exercise_type_other_workout': HealthWorkoutActivityType.OTHER,
+};
+
 /// One active-energy sample as the pure bucketing sees it: when it started and
 /// its kcal, or null for a value that is not numeric.
 typedef ActiveEnergyPoint = ({DateTime dateFrom, num? kcal});
@@ -136,7 +175,11 @@ const String healthEffortChannelName = 'omnitrain/health_effort';
 /// [dayQuery] overrides the plugin's per-day interval query, so the
 /// active-energy read (plan 208 D-18) is testable on the host.
 class HealthPluginPlatformService
-    implements HealthPlatformService, HealthActiveEnergySource {
+    implements
+        HealthPlatformService,
+        HealthActiveEnergySource,
+        HealthWorkoutRouteSink,
+        HealthHeartRateSink {
   HealthPluginPlatformService({
     bool? isIOS,
     MethodChannel? effortChannel,
@@ -157,7 +200,53 @@ class HealthPluginPlatformService
   @override
   Future<bool> requestWritePermission() async {
     await _invokeEffort('requestAuthorization');
-    return _requestPermission([HealthDataType.WORKOUT], write: true);
+    // Health Connect inserts the exercise session and its calories in one call
+    // (plan 307 D-30705), so the calories and distance permissions are asked
+    // with the workout's; iOS has no such type here.
+    final granted = await _requestPermission([
+      HealthDataType.WORKOUT,
+      if (!_isIOS) HealthDataType.TOTAL_CALORIES_BURNED,
+      // The measured distance of a Wear run (plan 332 D-33203), written in the
+      // same Health Connect call as the session and its calories.
+      if (!_isIOS) HealthDataType.DISTANCE_DELTA,
+    ], write: true);
+    // The route of a Wear run (plan 329 D-32902): a second, Android-only request
+    // after the workout write was granted. Its answer never decides the toggle.
+    if (granted && !_isIOS) {
+      await _requestRoutePermission();
+      // The heart-rate line of a Wear run (plan 350 D-35002): a third,
+      // Android-only request. Its answer never decides the toggle.
+      await _requestHeartRatePermission();
+    }
+    return granted;
+  }
+
+  /// Asks Health Connect for exercise routes (the plugin adds reading and
+  /// writing exercise with it). Best-effort: a denial or an error only means
+  /// the workout is written without a map.
+  Future<void> _requestRoutePermission() async {
+    try {
+      await _health.requestAuthorization(
+        [HealthDataType.WORKOUT_ROUTE],
+        permissions: [HealthDataAccess.READ_WRITE],
+      );
+    } catch (e) {
+      debugPrint('Health route permission request failed: $e');
+    }
+  }
+
+  /// Asks Health Connect for permission to write heart rate (plan 350 D-35002).
+  /// Best-effort: a denial or an error only means the workout has no heart-rate
+  /// line.
+  Future<void> _requestHeartRatePermission() async {
+    try {
+      await _health.requestAuthorization(
+        [HealthDataType.HEART_RATE],
+        permissions: [HealthDataAccess.WRITE],
+      );
+    } catch (e) {
+      debugPrint('Health heart-rate permission request failed: $e');
+    }
   }
 
   @override
@@ -218,18 +307,157 @@ class HealthPluginPlatformService
 
   @override
   Future<bool> writeWorkout(HealthWorkoutDraft workout) async {
+    final energy = workout.energyKcal;
+    final kcal = energy == null || !energy.isFinite || energy <= 0
+        ? null
+        : energy.round();
+    final metres = workout.distanceMeters;
+    // Whole metres, Android only: iOS reads the Apple watch's own workout.
+    final distance =
+        _isIOS || metres == null || !metres.isFinite || metres < 0.5
+        ? null
+        : metres.round();
+    // Health Connect writes the session, its calories and its distance in one
+    // all-or-nothing call, so a missing calories or distance permission fails
+    // the whole write; the workout is then written without them (plan 307
+    // D-30705, widened by plan 332 D-33201).
+    if ((kcal != null && kcal > 0) || distance != null) {
+      if (await _writeWorkoutOnce(workout, kcal, distance)) return true;
+    }
+    return _writeWorkoutOnce(workout, null, null);
+  }
+
+  /// The wrist's own type on Android when the draft names one the table maps
+  /// (plan 308), else the coarse kind mapping.
+  HealthWorkoutActivityType _activityTypeOf(HealthWorkoutDraft workout) {
+    final named = workout.activityTypeName;
+    if (!_isIOS && named != null) {
+      final type = healthConnectTypeByWearName[named];
+      if (type != null) return type;
+    }
+    return pluginActivityTypeFor(workout.activityKind, isIOS: Platform.isIOS);
+  }
+
+  Future<bool> _writeWorkoutOnce(
+    HealthWorkoutDraft workout,
+    int? kcal,
+    int? distance,
+  ) async {
     try {
       return await _health.writeWorkoutData(
-        activityType: pluginActivityTypeFor(
-          workout.activityKind,
-          isIOS: Platform.isIOS,
-        ),
+        activityType: _activityTypeOf(workout),
         start: workout.start,
         end: workout.end,
+        totalEnergyBurned: kcal,
+        totalDistance: distance,
         title: workout.title,
       );
     } catch (e) {
       debugPrint('Health write skipped (${workout.activityKind.name}): $e');
+      return false;
+    }
+  }
+
+  /// Attaches a route to the workout Health Connect holds for
+  /// [route.start], [route.end] (plan 329 D-32903): finds the workout's uuid by
+  /// reading the window back, then runs the plugin's route builder. Android
+  /// only; never throws.
+  @override
+  Future<bool> attachRoute(HealthRouteDraft route) async {
+    if (_isIOS || route.points.length < 2) return false;
+    String? builderId;
+    try {
+      final workouts = await _health.getHealthDataFromTypes(
+        types: [HealthDataType.WORKOUT],
+        startTime: route.start.subtract(const Duration(minutes: 1)),
+        endTime: route.end.add(const Duration(minutes: 1)),
+      );
+      const tolerance = Duration(seconds: 1);
+      HealthDataPoint? ours;
+      var bestGap = tolerance + const Duration(milliseconds: 1);
+      for (final workout in workouts) {
+        final startGap = workout.dateFrom.difference(route.start).abs();
+        final endGap = workout.dateTo.difference(route.end).abs();
+        if (startGap > tolerance || endGap > tolerance) continue;
+        if (startGap < bestGap) {
+          ours = workout;
+          bestGap = startGap;
+        }
+      }
+      if (ours == null) return false;
+
+      builderId = await _health.startWorkoutRoute();
+      final inserted = await _health.insertWorkoutRouteData(
+        builderId: builderId,
+        locations: [
+          for (final point in route.points)
+            WorkoutRouteLocation(
+              latitude: point.latitude,
+              longitude: point.longitude,
+              timestamp: point.at,
+            ),
+        ],
+      );
+      if (!inserted) throw StateError('the route builder refused the points');
+      await _health.finishWorkoutRoute(
+        builderId: builderId,
+        workoutUuid: ours.uuid,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Health route attach skipped: $e');
+      final id = builderId;
+      if (id != null) {
+        try {
+          await _health.discardWorkoutRoute(id);
+        } catch (_) {}
+      }
+      return false;
+    }
+  }
+
+  /// Writes the series, one record per reading (plan 350 D-35003): the plugin
+  /// makes a record with one sample per call, so the calls are sequential and
+  /// the first failure stops the rest. Each record spans one second from its
+  /// reading (Health Connect wants an interval record's start before its end)
+  /// and carries a deterministic client id, so writing the same series again
+  /// updates the records in place instead of duplicating them. Android only;
+  /// never throws.
+  @override
+  Future<bool> writeHeartRate(HealthHeartRateDraft draft) async {
+    if (_isIOS || draft.points.length < 2) return false;
+    try {
+      for (var i = 0; i < draft.points.length; i++) {
+        final point = draft.points[i];
+        final ok = await _health.writeHealthData(
+          value: point.bpm.round().toDouble(),
+          unit: HealthDataUnit.BEATS_PER_MINUTE,
+          type: HealthDataType.HEART_RATE,
+          startTime: point.at,
+          endTime: point.at.add(const Duration(seconds: 1)),
+          clientRecordId: 'omnitrain-hr-${draft.sessionId}-$i',
+          clientRecordVersion: 1,
+        );
+        if (!ok) return false;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Health heart-rate write skipped: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteHeartRate(DateTime start, DateTime end) async {
+    if (_isIOS) return false;
+    try {
+      return await _health.delete(
+        type: HealthDataType.HEART_RATE,
+        startTime: start,
+        endTime: end,
+      );
+    } catch (e) {
+      debugPrint('Health heart-rate delete skipped: $e');
       return false;
     }
   }
@@ -333,7 +561,12 @@ class HealthPluginPlatformService
     try {
       return await _health.requestAuthorization(
         types,
-        permissions: [write ? HealthDataAccess.WRITE : HealthDataAccess.READ],
+        // One access entry per type: the plugin refuses a list of another
+        // length (plan 307: the workout and its calories are asked together).
+        permissions: List.filled(
+          types.length,
+          write ? HealthDataAccess.WRITE : HealthDataAccess.READ,
+        ),
       );
     } catch (e) {
       debugPrint('Health permission request failed: $e');

@@ -19,16 +19,19 @@ class WatchLinkState extends ChangeNotifier {
     required WatchLinkSource source,
     required WorkoutRepository repository,
     DateTime Function()? clock,
+    TargetPlatform? platform,
     this.persistEvery = const Duration(seconds: 30),
   }) : _source = source,
        _repository = repository,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _platform = platform ?? defaultTargetPlatform;
 
   static const String lastHeardKey = 'watch_last_heard_ms';
 
   final WatchLinkSource _source;
   final WorkoutRepository _repository;
   final DateTime Function() _clock;
+  final TargetPlatform _platform;
   final Duration persistEvery;
 
   WatchLinkInfo? _info;
@@ -56,6 +59,16 @@ class WatchLinkState extends ChangeNotifier {
     WatchLinkPhase.notPaired => 'Not paired',
     WatchLinkPhase.appNotInstalled => 'Watch app not installed',
   };
+
+  /// The wrist this phone talks to, named by the phone's platform (plan 324,
+  /// D-32401): an iPhone can only pair an Apple Watch and an Android phone only
+  /// a Wear OS watch. Every platform but Android keeps the Apple wording.
+  String get wristName =>
+      _platform == TargetPlatform.android ? 'Wear OS watch' : 'Apple Watch';
+
+  /// The Settings section title for [wristName]: `WEAR OS WATCH` or
+  /// `APPLE WATCH`.
+  String get sectionTitle => wristName.toUpperCase();
 
   String lastSyncedLabel(DateTime now) {
     final heard = _lastHeard;

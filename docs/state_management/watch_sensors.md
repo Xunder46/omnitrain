@@ -14,9 +14,13 @@ summaries computed from the sensors' readings.
 
 Both watch clients run the same layer: `lib/watch/sensors/`
 and `watch/watchos/Sources/WatchSessionEngine/WatchPlatformWorkout.swift` +
-`WatchSensorRecording.swift`. The steps sensor and the summaries
-(`WatchSensorSummaries.swift`) exist only in the watchOS package:
-`lib/watch/` records no steps and computes no summaries.
+`WatchSensorRecording.swift`. The Apple steps sensor and its summaries live
+in the watchOS package; the Wear wrist records steps too and a timed entry
+carries `steps` on the wire (plan 340 group D: `test/wear_steps_test.dart`,
+with the Kotlin half guarded by `test/wear_steps_native_test.dart`), and the
+summaries were never Apple-only: the energy chain and the per-effort heart
+rate are computed in `lib/watch/` (`test/wear_calories_test.dart`,
+`test/wear_heart_rate_per_effort_test.dart`).
 
 ### Structure
 
@@ -50,8 +54,9 @@ exist only in an app target, beyond `swift test` and any Dart suite. The workout
 `WatchSensorRecorder` inside a `WatchSensorCoordinator` that the host refreshes after the workout (`ContentView.swift`;
 `WatchSensorSourceSourceTests.testS3110TheHostWiresTheSensorsAndRefreshesTheWorkoutFirst`).
 The coordinator starts the sensors with the session and stops them when it ends
-or is replaced, and the exercise screen's live heart-rate line reads the newest
-beat
+or is replaced, and the exercise screen's heart-rate readout is the newest beat;
+a beat older than 15 s shows as -- (plan 355, `WatchHeartRateStaleTests`,
+`test/watch_heart_rate_stale_test.dart`)
 (`WatchSensorCoordinatorTests.testS3100StartSubscribesAndTheFirstBeatIsStored`,
 `…testS3101EndStopsAndClearsTheRecordingSessionId`,
 `…testS3102AReplacedSessionStopsOneAndStartsTheOther`,
@@ -437,8 +442,11 @@ is a valid coordinate, its accuracy is within 0...50 m, it is not before the
 workout began, it is strictly later than the last accepted point, and it is at
 most 20 m/s from it (the first point is exempt from the speed rule). The route
 is saved when there are at least 2 accepted points and one is at least 50 m
-(exactly 50.0 counts) from the first; otherwise it is discarded — a treadmill
-run, no fix, or a single fix leaves no map. Points go to Health in batches of
+(exactly 50.0 counts) from the first; otherwise it is dropped — a treadmill
+run, no fix, or a single fix leaves no map. A route that is not kept is let go
+and never `discard()`ed through HealthKit: that call, made after the workout is
+finished, raises an uncaught exception on watchOS 27 and ended the app seconds
+after End (plan 356; guarded by `WatchRouteSourceTests` S-35601). Points go to Health in batches of
 exactly 10, with the remainder sent at close; no full route is kept in memory.
 The route reads the same raw GPS fixes the distance already uses
 (`WatchTrackedLocation.observeFixes`) and never starts the radio.
@@ -456,7 +464,7 @@ outdoor run, to Health so they count toward your activity rings."
 
 **Recovery.** A workout recovered after the app was killed gets a best-effort
 route finish; whether Apple kept the points is not documented. A workout that is
-discarded rather than saved (plan 89) discards its route too.
+discarded rather than saved (plan 89) drops its route too.
 
 Pins: package tests `WatchRouteKeeperTests` (S-9801, S-9803..S-9814),
 `WatchRouteTeeTests` (S-9810 tee arm, S-9815, S-9816); app-target source guards

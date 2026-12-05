@@ -1,0 +1,48 @@
+# Review: plan 350 (the phone writes a Wear run's heart-rate series into Health Connect) · P1-P4 + manifest · fe9fdf6f..working tree
+Verdict: APPROVE
+Counts: blocker 0 · major 0 · minor 1 · tests: 10631 passed, ~4 skipped, 0 failed (full `flutter test` via gateway, exit 0); `flutter analyze` 174 issues, 0 errors (baseline matched)
+Diff vs Predicted Files: conforms — exactly the 11 scoped files; nothing outside
+
+## Findings
+
+1. [Minor] lib/core/services/health_sync_service.dart:719-727 — `onSessionDeleted` deletes the heart-rate records without consulting `_heartRateWriting`. When a user deletes a session while an inbox-triggered `_attachHeartRate` (health_sync_service.dart:336, unawaited from watch_session_inbox.dart:586) is mid-loop, the delete runs first and the loop keeps writing the remaining points afterwards: a partial heart-rate line is left in Health Connect for a session that no longer exists, and nothing removes it later. Window is the seconds a 360-point write takes. Fix: have `onSessionDeleted` set a per-session deleted marker that `_attachHeartRate` checks between point writes (~6 lines), or record the race as accepted in D-35007. Guard: a rig test parking `writeHeartRate` on the rig's `hrWriteGate`, deleting mid-write, completing the gate and asserting no further writes.
+
+## Answers to the brief's questions
+
+1. **Gateway vs plugin.** The plugin's Kotlin source (`/Users/irinakutsenko/.pub-cache/.../health-13.3.1/`) is outside my tool reach (file tools deny outside-repo paths; the gateway exposes no read check) — not checked: `HealthDataWriter.kt`'s one-sample record shape (plan quotes 644-658), the `HEART_RATE`+WRITE → `WRITE_HEART_RATE` mapping, that `delete` removes only this app's records, and the value truncation. What the tests do verify through the real plugin Dart code over a channel mock: `writeHealthData` is called with exactly `value: point.bpm.round().toDouble()`, `unit: BEATS_PER_MINUTE`, `type: HEART_RATE`, `startTime: point.at`, `endTime: at+1 s`, `clientRecordId: 'omnitrain-hr-<sessionId>-<index>'`, `clientRecordVersion: 1` (health_platform_gateway_io.dart:427-449), and the channel carries `dataTypeKey: 'HEART_RATE'`, the rounded values 96/119/131/128, ms instants 1 s apart, the ids and version 1 (test/wear_heart_rate_health_gateway_test.dart:117-151) — so the named arguments exist in health 13.3.1 and encode as asserted. `delete` sends `HEART_RATE` + the two instants (gateway 451-463; test 232-238). The third permission ask sends `types: ['HEART_RATE'], permissions: [1]` (WRITE; gateway 241-251, test 216-222), and the manifest declares `android.permission.health.WRITE_HEART_RATE` (AndroidManifest.xml:47, whole-line source guard in the same file). Device-level acceptance of 360 one-second records remains A-1 / owner check 49.
+2. **Service.** The stored copy is deleted only after `writeHeartRate` answers true and the session is marked attached (health_sync_service.dart:343-350); a failed copy delete keeps it (349-351). `_heartRateWriting` is removed in `finally` (354-356) and the in-flight `add` check (338) serialises two back-to-back calls (tested). The clamp keeps points with `startedAtMs <= atMs <= endedAtMs` (315, inclusive per D-35005). `onSessionCompleted` attaches after `_attachRoute` inside the workout-write try (140); `onSessionDeleted` appends the HR delete after the workout delete (713-727), gated on the sink and the same end/enable guards. `_replaceWorkout` carries no hunk; "a rewrite does not write the series again" proves no re-attach (the copy is gone). No duplication path: a retry after a refusal rewrites the same deterministic ids in place. The one loss path is the Minor above.
+3. **Inbox.** `_sendHeartRateToHealth` (watch_session_inbox.dart:520-531) returns early when `_healthSync` is null and wraps the repo read plus `onHeartRateAttached` in try/catch; the service swallows its own errors. No await sits outside a try, so the `unawaited` future cannot complete with an error — no unhandled async error. Order is energy (awaited, 576) → route (awaited, 580-582) → heart rate (unawaited, 583-586), asserted by "an end carrying energy, route and series asks in that order" and by "the inbox does not wait for the write" (the parked-spy test).
+4. **Permission flow.** Three sequential Android asks (gateway 200-219): workout+calories+distance, then route, then heart rate — one more Health Connect sheet than the route's change added; that blocking is D-35002's decided design (the plan header marks it owner-to-confirm). The later answers cannot change the toggle: `granted` is bound at 205 and returned at 219; `_requestHeartRatePermission` returns void and catches its own throws (249). A denied or throwing route request still proceeds to the heart-rate ask (only the first request's grant gates them), matching D-35002. iOS untouched: the `!_isIOS` guard at 215 keeps both extra asks off; the first request's type list is unchanged.
+5. **Standards.** Nothing breaks `docs/global_conventions.md`: the diff touches no UI, no display units (bpm is a measured sensor value written to the store), no save flows; `debugPrint`-and-swallow matches the files' existing pattern; no allowlist or ratchet change. Docs naming tests: the two quoted existing test names exist verbatim (`test/wear_health_write_test.dart` "Android asks the workout and its calories with one access each, then the route", `test/health_effort_native_test.dart` "Android (not iOS) never calls the effort channel") and were adapted with only the permission-count assertions 2→3 plus the third ask's type/access assertions; the new docs-delta rows name no test, and the parity line's backing (S-35004) exists. No doc names a test that does not exist.
+
+## Assumption Log rulings
+
+- A-1 (360 one-second records accepted): ratify as stated — the code stops at the first refusal and keeps the copy (gateway 438-446; sync 343-350), and device acceptance stays with owner check 49. Speed unmeasured, as logged.
+- A-2 (plugin truncates; gateway rounds first): ratify — the gateway rounds before the plugin sees the value (gateway 431), so the assumption is moot for correctness; the plugin's own behaviour unchecked (source unreadable).
+- A-3 (scope ~200 production lines): ratify — actual production diff is 232 changed lines across the 4 lib files plus the manifest line; within "about".
+- A-4 (ids unused): ratify per the lead's 2026-11-29 grep; the ids appear only in the new plan/tests.
+- Prover evidence: the brief states a 24-mutant pass (21 killed, 1 equivalent — the already-attached early return, shadowed by the deleted copy; 2 killed by the added back-to-back and toggle-off tests). I did not re-derive it; the two tests it names exist and pass (test/wear_heart_rate_health_sync_test.dart "two calls started back to back write once", "a ledgered session writes nothing once the toggle is off").
+
+## Scenario coverage
+
+S-35001 -> test/wear_heart_rate_health_gateway_test.dart · "S-35001 writeHeartRate on Android writes one record per reading in order" (+ "the first failed write stops the rest", "fewer than two points and iOS write nothing")
+S-35002 -> test/wear_heart_rate_health_gateway_test.dart · "S-35002 deleteHeartRate on Android asks the store to delete heart-rate records of the span"
+S-35003 -> test/wear_heart_rate_health_gateway_test.dart · "S-35003 Android asks the heart rate third and never lets it decide" (+ "the manifest declares the heart-rate write")
+S-35004 -> test/wear_heart_rate_health_sync_test.dart · "a completed session writes its stored series after the workout and deletes the copy" (+ "points outside the window are dropped", "no stored series, write disabled, a failed workout write and a refusing sink …")
+S-35005 -> test/wear_heart_rate_health_sync_test.dart · "writes once for a ledgered session" (+ concurrent, back-to-back, toggle-off, not-ledgered/no-end, non-sink)
+S-35006 -> test/wear_heart_rate_health_inbox_test.dart · "a pass that stored a series calls onHeartRateAttached once" (+ same end twice, no series, energy-route-series order, does not wait, source guard)
+S-35007 -> test/wear_heart_rate_health_sync_test.dart · "deleting a session deletes the workout and its heart-rate records" (+ not-ledgered, no-end/disabled, refusing/throwing delete, rewrite)
+
+## Docs delta
+
+- docs/wear_os_app_parity_checks.md ADDED "Once plans 333b and 333c land" -> applied (line found verbatim)
+- docs/wear_os_app_sensors.md ADDED "## The heart-rate line in Health Connect (plan 350)" -> applied (landed mid-review: the section exists and every test name it quotes matches a group/test I read in the three new test files)
+- Doc edits the table does not name: none — the diff introduces no user-facing strings and no behaviour sentence outside the two rows. (Note: git status also shows `docs/watch_session_capture.md`, `docs/wear_os_app_verification.md` and the plan-333 file modified — the docs keeper's P5 work, outside my review scope.)
+
+## Open questions
+
+- None beyond what the review records above.
+
+## Resolution (lead, 2026-11-29)
+
+- Finding 1 (a session deleted while its series is being written leaves a partial line): fixed. `onSessionDeleted` marks a session whose write is still running and `_attachHeartRate` deletes the span's records once the write ends; the test `a session deleted while its series is being written leaves no partial line` holds it (both new lines mutated, both killed). The reviewer could not read the plugin's source from its sandbox: the plugin's one-sample-record shape, the `WRITE_HEART_RATE` mapping and the value truncation were read by the lead (`HealthDataWriter.kt` 644-658, `health_plugin.dart` 529 and 652) and remain unproven on a device (owner check 49). Verdict APPROVE.

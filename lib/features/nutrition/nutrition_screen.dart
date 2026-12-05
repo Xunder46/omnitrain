@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../core/constants/omni_theme.dart';
+import '../../core/utils/date_utils.dart';
 import '../../core/utils/foods_i_eat_order.dart';
+import '../../core/utils/food_helpers.dart';
 import '../../data/models/models.dart';
 import '../../state/food_library_state.dart';
 import '../../state/nutrition_state.dart';
 import '../../state/nutrition/nutrition_primer_state.dart';
 import '../../core/navigation/navigation.dart';
+import '../../widgets/buttons/omni_utility_button.dart';
 import '../../widgets/common/omni_empty_state.dart';
+import '../../widgets/feedback/omni_message.dart';
 import '../../widgets/layout/omni_card_header.dart';
 import '../../widgets/layout/omni_surface.dart';
 import 'add_food_screen.dart';
@@ -34,9 +38,16 @@ class NutritionScreen extends StatefulWidget {
 }
 
 class _NutritionScreenState extends State<NutritionScreen> {
+  /// True once the screen has shown its content. Later reloads (coming back
+  /// from Daily Targets) keep the content on screen, so the scroll position and
+  /// any amount typed in a food row survive (plan 265).
+  bool _hasShownContent = false;
+
   @override
   void initState() {
     super.initState();
+    // Every visit starts on today (plan 247); silent: the first build follows.
+    widget.nutritionState.resetDayView();
     // Load today's nutrition target, today's consumed foods, today's
     // water volume, and the food library in parallel. All four are
     // independent — each is fired and not awaited so the others are
@@ -95,6 +106,22 @@ class _NutritionScreenState extends State<NutritionScreen> {
       _loadConsumedToday();
       _loadWaterForToday();
     });
+  }
+
+  void _showPreviousDay() =>
+      unawaited(widget.nutritionState.shiftViewedDay(-1));
+
+  void _showNextDay() => unawaited(widget.nutritionState.shiftViewedDay(1));
+
+  /// `TODAY`, `YESTERDAY`, then the short date uppercased, with the year when
+  /// it is not [today]'s year (plan 247, D-24708).
+  static String dayTitle(DateTime day, DateTime today) {
+    final d = DateTime(day.year, day.month, day.day);
+    final t = DateTime(today.year, today.month, today.day);
+    if (d == t) return 'TODAY';
+    if (d == DateTime(t.year, t.month, t.day - 1)) return 'YESTERDAY';
+    final short = OmniDateUtils.formatShort(d).toUpperCase();
+    return d.year == t.year ? short : '$short, ${d.year}';
   }
 
   /// Pushes the Manage Food Library screen. The food library is already loaded
@@ -168,9 +195,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
       body: ListenableBuilder(
         listenable: widget.nutritionState,
         builder: (context, child) {
-          if (widget.nutritionState.isLoading) {
+          if (widget.nutritionState.isLoading && !_hasShownContent) {
             return const Center(child: CircularProgressIndicator());
           }
+          _hasShownContent = true;
 
           return SingleChildScrollView(
             child: Padding(
@@ -200,50 +228,75 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   // same `NutritionTargetScreen` via
                   // `_navigateToTargets()`.
                   OmniCardHeader(
-                    title: 'TODAY',
+                    leading: _DayArrow(
+                      buttonKey: const Key('nutrition_day_prev'),
+                      icon: Icons.chevron_left,
+                      tooltip: 'Previous day',
+                      onPressed: _showPreviousDay,
+                    ),
+                    trailing: _DayArrow(
+                      buttonKey: const Key('nutrition_day_next'),
+                      icon: Icons.chevron_right,
+                      tooltip: 'Next day',
+                      onPressed: widget.nutritionState.canViewNextDay
+                          ? _showNextDay
+                          : null,
+                    ),
+                    titleMinWidth: 120,
+                    title: dayTitle(
+                      DateTime.fromMillisecondsSinceEpoch(
+                        widget.nutritionState.viewedDayMs,
+                      ),
+                      DateTime.fromMillisecondsSinceEpoch(
+                        widget.nutritionState.todayDayMs,
+                      ),
+                    ),
                     actions: [
-                      Builder(
-                        builder: (context) {
-                          final target = widget.nutritionState.nutritionTarget;
-                          final hasTarget =
-                              target != null && target.calories > 0;
-                          return OutlinedButton.icon(
-                            key: const Key('nutrition_target_button'),
-                            icon: Icon(
-                              Icons.tune,
-                              size: 16,
-                              color: theme.colorScheme.primary,
-                            ),
-                            label: Text(
-                              hasTarget ? 'Change target' : 'Set target',
-                              style: TextStyle(
+                      // The target is today's: no button on an earlier day.
+                      if (widget.nutritionState.isViewingToday)
+                        Builder(
+                          builder: (context) {
+                            final target =
+                                widget.nutritionState.nutritionTarget;
+                            final hasTarget =
+                                target != null && target.calories > 0;
+                            return OutlinedButton.icon(
+                              key: const Key('nutrition_target_button'),
+                              icon: Icon(
+                                Icons.tune,
+                                size: 16,
                                 color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                                letterSpacing: 0.2,
                               ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  OmniTheme.buttonUtilityRadius,
+                              label: Text(
+                                hasTarget ? 'Change target' : 'Set target',
+                                style: TextStyle(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                  letterSpacing: 0.2,
                                 ),
                               ),
-                              side: BorderSide(
-                                color: theme.colorScheme.primary,
-                                width: 1,
+                              style: OutlinedButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    OmniTheme.buttonUtilityRadius,
+                                  ),
+                                ),
+                                side: BorderSide(
+                                  color: theme.colorScheme.primary,
+                                  width: 1,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                minimumSize: const Size(0, 36),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              minimumSize: const Size(0, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: _navigateToTargets,
-                          );
-                        },
-                      ),
+                              onPressed: _navigateToTargets,
+                            );
+                          },
+                        ),
                     ],
                   ),
                   ListenableBuilder(
@@ -281,11 +334,22 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   ),
                   OmniSurface(
                     padding: const EdgeInsets.all(16),
-                    child: _FoodLibraryBrowseSection(
-                      foodLibraryState: widget.foodLibraryState,
-                      nutritionState: widget.nutritionState,
-                      onChooseFoods: _openManageLibrary,
-                    ),
+                    // An earlier day's rows are built only once its reads have
+                    // landed, and keyed by the day, so every row starts from
+                    // that day's amounts (a row reads its amount once).
+                    child: widget.nutritionState.isViewedDayLoaded
+                        ? KeyedSubtree(
+                            key: ValueKey(widget.nutritionState.viewedDayMs),
+                            child: _FoodLibraryBrowseSection(
+                              foodLibraryState: widget.foodLibraryState,
+                              nutritionState: widget.nutritionState,
+                              onChooseFoods: _openManageLibrary,
+                            ),
+                          )
+                        : const SizedBox(
+                            height: 96,
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
                   ),
                 ],
               ),
@@ -297,12 +361,45 @@ class _NutritionScreenState extends State<NutritionScreen> {
   }
 }
 
-/// Read-only, scrollable, grouped list of foods for the Food Library card.
-///Each row is a [LogFoodRow] — the food library card now doubles as
-/// the "log a food as consumed" affordance. The per-row checkbox +
-/// amount input live in [LogFoodRow]; this section is responsible for
-/// the grouped list layout only.
-class _FoodLibraryBrowseSection extends StatelessWidget {
+/// One day-step arrow of the header (plan 247): 48 dp tap target, muted when
+/// disabled.
+class _DayArrow extends StatelessWidget {
+  final Key buttonKey;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  const _DayArrow({
+    required this.buttonKey,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IconButton(
+      key: buttonKey,
+      icon: Icon(
+        icon,
+        size: 24,
+        color: onPressed == null
+            ? OmniTheme.colors.textDisabled
+            : theme.colorScheme.primary,
+      ),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(OmniTheme.buttonIconRadius),
+        ),
+      ),
+    );
+  }
+}
+
+class _FoodLibraryBrowseSection extends StatefulWidget {
   final FoodLibraryState foodLibraryState;
   final NutritionState nutritionState;
   final VoidCallback onChooseFoods;
@@ -314,9 +411,183 @@ class _FoodLibraryBrowseSection extends StatelessWidget {
   });
 
   @override
+  State<_FoodLibraryBrowseSection> createState() =>
+      _FoodLibraryBrowseSectionState();
+}
+
+class _FoodLibraryBrowseSectionState extends State<_FoodLibraryBrowseSection> {
+  final TextEditingController _search = TextEditingController();
+  String _query = '';
+  bool _adding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Plan 256: the catalog cache is what the search offers; load it once when
+    // it is empty (the same call `AddFoodScreen` makes).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.foodLibraryState.catalogFoods.isEmpty) {
+        unawaited(widget.foodLibraryState.loadCatalogFoods());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  Widget _searchField() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        key: const Key('nutrition_search_field'),
+        controller: _search,
+        decoration: InputDecoration(
+          hintText: 'Search foods',
+          prefixIcon: const Icon(Icons.search),
+          isDense: true,
+          border: const OutlineInputBorder(),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  key: const Key('nutrition_search_clear'),
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Clear',
+                  onPressed: _clearSearch,
+                ),
+        ),
+        onChanged: (v) => setState(() => _query = v),
+      ),
+    );
+  }
+
+  /// Puts a catalog food into Foods I Eat and logs it on the day the screen
+  /// shows, with its first portion (plan 256 D-25605).
+  Future<void> _addAndLog(Food catalogFood) async {
+    if (_adding) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final theme = Theme.of(context);
+    setState(() => _adding = true);
+    var ok = false;
+    try {
+      final libraryId = await widget.foodLibraryState.addCatalogFoodToLibrary(
+        catalogFood.id,
+      );
+      Food? food;
+      for (final f in widget.foodLibraryState.foods) {
+        if (f.id == libraryId) {
+          food = f;
+          break;
+        }
+      }
+      if (food != null) {
+        final amount = food.unitType == FoodUnitType.grams
+            ? food.referenceAmount
+            : 1.0;
+        final id = await widget.nutritionState.logConsumedFoodViewed(
+          food,
+          amount,
+        );
+        ok = id != null;
+      }
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    setState(() => _adding = false);
+    if (!ok) {
+      OmniMessage.errorOn(
+        messenger,
+        theme,
+        'Could not add the food. Try again.',
+      );
+      return;
+    }
+    _clearSearch();
+    OmniMessage.showOn(messenger, theme, 'Added to Foods I Eat and logged');
+  }
+
+  /// What the typed query finds (plan 256 D-25603): the matching Foods I Eat
+  /// under their headings, then the catalog foods that match and are not in
+  /// Foods I Eat yet.
+  List<Widget> _searchResults(List<Food> foods, String query) {
+    final foodLibraryState = widget.foodLibraryState;
+    final mine = [
+      for (final f in foods)
+        if (f.name.toLowerCase().contains(query)) f,
+    ];
+    final catalog = [
+      for (final f in foodLibraryState.catalogFoods)
+        if (!f.isArchived &&
+            f.name.toLowerCase().contains(query) &&
+            !foodLibraryState.isInLibrary(f.id))
+          f,
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final shownCatalog = catalog.take(20).toList();
+    if (mine.isEmpty && shownCatalog.isEmpty) {
+      return [
+        OmniEmptyState(
+          icon: Icons.search_off,
+          title: 'No foods match "${_query.trim()}"',
+          hint: 'Try a different search.',
+        ),
+      ];
+    }
+    final sections = foodsIEatSections(
+      foods: mine,
+      groups: foodLibraryState.activeFoodGroups,
+    );
+    final theme = Theme.of(context);
+    return [
+      for (final section in sections)
+        _GroupBlock(
+          groupName: section.title,
+          foods: section.foods,
+          foodLibraryState: foodLibraryState,
+          nutritionState: widget.nutritionState,
+        ),
+      if (shownCatalog.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'From the catalog',
+                key: const Key('nutrition_search_catalog_heading'),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: OmniTheme.titleLetterSpacing,
+                  color: OmniTheme.colors.textDominant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final f in shownCatalog)
+                _CatalogMatchRow(
+                  food: f,
+                  busy: _adding,
+                  onAddAndLog: () => unawaited(_addAndLog(f)),
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final foodLibraryState = widget.foodLibraryState;
+    final nutritionState = widget.nutritionState;
     return ListenableBuilder(
-      listenable: foodLibraryState,
+      listenable: Listenable.merge([foodLibraryState, nutritionState]),
       builder: (context, _) {
         if (foodLibraryState.isLoadingGroups ||
             foodLibraryState.isLoadingFoods) {
@@ -328,28 +599,54 @@ class _FoodLibraryBrowseSection extends StatelessWidget {
 
         final foods = foodLibraryState.foods;
 
-        // Empty state: show whenever the user's Foods I Eat list is empty,
-        // regardless of category count. The presence of 0, 9, or any number of
-        // default/custom categories has no effect on this condition. The
-        // Choose foods button leads to the picker (the Library) via
-        // [onChooseFoods].
-        if (foods.isEmpty) {
-          return OmniEmptyState(
-            icon: Icons.restaurant_menu_outlined,
-            title: 'Pick the foods you eat',
-            hint: 'Choose them from the library, then tick them off each day.',
-            action: FilledButton(
-              key: const Key('foods_i_eat_choose_button'),
-              onPressed: onChooseFoods,
-              style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    OmniTheme.buttonBorderRadius,
+        // A typed query replaces the list with what it finds (plan 256).
+        final query = _query.trim().toLowerCase();
+        if (query.isNotEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [_searchField(), ..._searchResults(foods, query)],
+          );
+        }
+
+        // Foods logged on the viewed day that the library no longer holds. A
+        // logged row carries its own name and numbers, so each one can be
+        // shown and edited (plan 247).
+        final libraryIds = {for (final f in foods) f.id};
+        final removed = [
+          for (final c in nutritionState.viewedConsumed)
+            if (c.sourceFoodId == null || !libraryIds.contains(c.sourceFoodId))
+              c,
+        ]..sort((a, b) => a.loggedAtMs.compareTo(b.loggedAtMs));
+
+        // Empty state: show whenever the user's Foods I Eat list is empty and
+        // no removed foods are logged on the viewed day, regardless of category
+        // count. The Choose foods button leads to the picker (the Library) via
+        // [onChooseFoods]. The search box above it lets a new user find and
+        // log a catalog food without opening the picker (plan 256).
+        if (foods.isEmpty && removed.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _searchField(),
+              OmniEmptyState(
+                icon: Icons.restaurant_menu_outlined,
+                title: 'Pick the foods you eat',
+                hint:
+                    'Choose them from the library, then tick them off each day.',
+                action: FilledButton(
+                  key: const Key('foods_i_eat_choose_button'),
+                  onPressed: widget.onChooseFoods,
+                  style: FilledButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        OmniTheme.buttonBorderRadius,
+                      ),
+                    ),
                   ),
+                  child: const Text('Choose foods'),
                 ),
               ),
-              child: const Text('Choose foods'),
-            ),
+            ],
           );
         }
 
@@ -364,6 +661,7 @@ class _FoodLibraryBrowseSection extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _searchField(),
             for (final section in sections)
               _GroupBlock(
                 groupName: section.title,
@@ -371,9 +669,79 @@ class _FoodLibraryBrowseSection extends StatelessWidget {
                 foodLibraryState: foodLibraryState,
                 nutritionState: nutritionState,
               ),
+            if (removed.isNotEmpty)
+              _GroupBlock(
+                groupName: 'No longer in Foods I Eat',
+                foods: [for (final c in removed) foodFromConsumedSnapshot(c)],
+                removedRows: removed,
+                foodLibraryState: foodLibraryState,
+                nutritionState: nutritionState,
+              ),
           ],
         );
       },
+    );
+  }
+}
+
+/// One catalog food a search found: its name, its calories per portion and an
+/// Add & log button (plan 256 D-25604).
+class _CatalogMatchRow extends StatelessWidget {
+  final Food food;
+  final bool busy;
+  final VoidCallback onAddAndLog;
+
+  const _CatalogMatchRow({
+    required this.food,
+    required this.busy,
+    required this.onAddAndLog,
+  });
+
+  String get _caption {
+    final cal = calculateCalories(food);
+    if (food.unitType != FoodUnitType.grams) return '$cal cal each';
+    final amount = food.referenceAmount;
+    final shown = amount == amount.truncateToDouble()
+        ? amount.toStringAsFixed(0)
+        : amount.toStringAsFixed(1);
+    return '$cal cal per $shown ${foodUnitCaption(food)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  food.name,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: OmniTheme.colors.textDominant,
+                  ),
+                ),
+                Text(
+                  _caption,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: OmniTheme.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OmniUtilityButton(
+            buttonKey: Key('nutrition_search_add_${food.id}'),
+            label: 'Add & log',
+            icon: Icons.add,
+            onPressed: busy ? null : onAddAndLog,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -386,12 +754,16 @@ class _FoodLibraryBrowseSection extends StatelessWidget {
 class _GroupBlock extends StatelessWidget {
   final String groupName;
   final List<Food> foods;
+
+  /// Parallel to [foods] for the removed-foods section; null for a library group.
+  final List<ConsumedFood>? removedRows;
   final FoodLibraryState foodLibraryState;
   final NutritionState nutritionState;
 
   const _GroupBlock({
     required this.groupName,
     required this.foods,
+    this.removedRows,
     required this.foodLibraryState,
     required this.nutritionState,
   });
@@ -430,7 +802,9 @@ class _GroupBlock extends StatelessWidget {
                 thickness: 1,
               ),
             LogFoodRow(
+              key: removedRows == null ? null : ValueKey(removedRows![i].id),
               food: foods[i],
+              removedRow: removedRows?[i],
               foodLibraryState: foodLibraryState,
               nutritionState: nutritionState,
             ),

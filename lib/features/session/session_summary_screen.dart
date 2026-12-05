@@ -5,18 +5,19 @@ import '../../core/utils/date_utils.dart';
 import '../../core/constants/modality_display.dart';
 import '../../core/constants/modality_colors.dart';
 import '../../core/services/session_summary_service.dart';
+import '../../core/services/share_image_gateway.dart';
 import '../../core/models/session_summary.dart';
-import '../../core/constants/modality_config.dart';
-import '../../core/constants/effort_defaults.dart';
-import '../../core/services/routine_session_service.dart';
 import '../../core/utils/session_feeling_utils.dart';
+import '../../core/utils/share_card_content.dart';
+import '../../core/utils/share_card_new_best.dart';
 import '../../core/utils/unit_formatter.dart';
+import '../../core/utils/summary_exercise_rows.dart';
+import '../../core/utils/summary_text.dart';
 import '../../core/utils/distance_source.dart';
 import '../../state/settings/settings_state.dart';
 import '../../state/workout/workout_state.dart';
 import '../../state/routine/routine_state.dart';
 import '../../state/calendar/calendar_state.dart';
-import '../../state/period/period_state.dart';
 import '../../widgets/buttons/omni_utility_button.dart';
 import '../../widgets/layout/omni_bottom_cta.dart';
 import '../../widgets/layout/omni_back_header.dart';
@@ -25,13 +26,11 @@ import '../../widgets/layout/omni_surface.dart';
 import '../../widgets/session/effort_rating_sheet.dart';
 import '../../widgets/session/metric_crown_widget.dart';
 import '../../widgets/session/session_distance_card.dart';
-import '../exercise/exercise_picker_screen.dart';
-import '../../widgets/pickers/metric_chooser_dialog.dart';
-import '../../data/models/models.dart';
+import '../../widgets/share/session_share_sheet.dart';
 import '../../core/utils/timer_alert_service.dart';
 import '../../core/utils/rest_notification_service.dart';
-import '../calendar/calendar_screen.dart';
 import 'workout_session_screen.dart';
+import '../routine/routine_setup_screen.dart';
 import '../../core/navigation/navigation.dart';
 import '../../widgets/dialogs/confirmation_dialog.dart';
 import '../../widgets/feedback/omni_message.dart';
@@ -44,18 +43,16 @@ class SessionSummaryScreen extends StatefulWidget {
   final SettingsState settingsState;
   final TimerAlertService timerAlertService;
   final RestNotificationService restNotificationService;
+  final ShareImageGateway shareImageGateway;
 
   /// True when this summary was reached from the calendar / day-list
   /// flow (i.e. viewing a historical session). Drives:
-  ///   • The calendar grid to show the session's month, not today.
-  ///   • "Open Calendar" to pop back (one route) instead of pushing a
-  ///     fresh `CalendarScreen`.
   ///   • "Discard" to pop back to the originating calendar or day
   ///     list (after deleting the session) instead of `popUntil(isFirst)`.
   ///
   /// `false` (default) preserves the post-workout flow: the summary
   /// was reached via `pushReplacement` from `WorkoutSessionScreen`,
-  /// and Discard / Open Calendar behave as before.
+  /// and Discard behaves as before.
   final bool openedFromCalendar;
 
   /// The `CalendarState` that originated this summary. Required when
@@ -74,8 +71,10 @@ class SessionSummaryScreen extends StatefulWidget {
     RestNotificationService? restNotificationService,
     this.openedFromCalendar = false,
     this.originatingCalendarState,
+    ShareImageGateway? shareImageGateway,
   }) : restNotificationService =
-           restNotificationService ?? RestNotificationService.noop();
+           restNotificationService ?? RestNotificationService.noop(),
+       shareImageGateway = shareImageGateway ?? PlatformShareImageGateway();
 
   @override
   State<SessionSummaryScreen> createState() => _SessionSummaryScreenState();
@@ -86,6 +85,10 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   late TextEditingController _noteController;
   Timer? _noteDebounce;
   bool _isLoading = true;
+
+  /// False until the first load ends: the screen waits for its figures instead
+  /// of showing its cards in two steps (plan 259). Later reloads keep it up.
+  bool _hasLoadedOnce = false;
   bool _hasShownFeelingSheet = false;
 
   /// True only while the automatic post-workout question is on screen
@@ -94,7 +97,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   bool _autoFeelingSheetOpen = false;
 
   Map<String, GroupDelta> _groupDeltas = {};
+  ComparisonBasis? _comparisonBasis;
   Map<String, List<PRAchievement>> _prsByGroup = {};
+
+  /// The flat record list computePRs returned in the last load; the "New best" share card reads it (plan 351b D-35201).
+  List<PRAchievement> _newBestRecords = const [];
   Map<String, SessionGroupMetrics> _groupMetrics = {};
   int _restTimeMs = 0;
   ({int avgBpm, int maxBpm})? _heartRate;
@@ -102,78 +109,60 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   /// The active-energy row for the loaded session, if one is stored.
   ({int kcal, bool measured})? _energy;
   String _preferredWeightUnit = 'kg';
-  Set<int> _workoutDays = {};
-  int _daysInMonth = 30;
   late final CalendarState _calendarState;
-  late final PeriodState _periodState;
-  late final RoutineSessionService _routineSessionService;
 
-  /// The month the embedded calendar grid is currently displaying.
-  /// For a historical summary this is the session's start month; for a
-  /// post-workout summary it is the current month.
-  DateTime get _viewMonth {
-    final ms = widget.workoutState.currentSession?.startedAtMs;
-    if (ms != null) {
-      final d = OmniDateUtils.fromMs(ms);
-      return DateTime(d.year, d.month, 1);
-    }
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, 1);
-  }
-
-  /// The day-of-month to highlight as "today" in the embedded grid.
-  /// For a historical summary this is the session's day-of-month; for a
-  /// post-workout summary it is the current day-of-month.
-  int get _viewTodayDay {
-    final ms = widget.workoutState.currentSession?.startedAtMs;
-    if (ms != null) return OmniDateUtils.fromMs(ms).day;
-    return DateTime.now().day;
-  }
-
-  /// True when the summary was reached from the calendar flow (so the
-  /// embedded calendar shows a historical month and Discard / Open
-  /// Calendar should navigate back, not exit to the hub).
+  /// True when the summary was reached from the calendar flow (so
+  /// Discard should navigate back, not exit to the hub).
   bool get _isHistoricalView => widget.openedFromCalendar;
-
-  List<SessionTemplateExercise> _draftExercises = [];
 
   // ──── Modality grouping constants (presentation only) ────────────────────
 
   /// Fixed render order for modality groups on the summary screen.
   static const _groupOrder = ['strength', 'cardio', 'rounds', 'isometric'];
 
-  /// Display labels for each group (per design spec).
+  /// Display labels for each group (per design spec). The rounds group is
+  /// titled by the session's type (plan 259): Sports in a Sports session,
+  /// Rounds in any other.
   static const _groupLabels = {
     'strength': 'Strength',
     'cardio': 'Cardio',
-    'rounds': 'Sports',
     'isometric': 'Isometric',
   };
+
+  String _groupLabel(String groupKey) {
+    if (groupKey == 'rounds') {
+      return widget.workoutState.currentSession?.modality == 'sports'
+          ? 'Sports'
+          : 'Rounds';
+    }
+    return _groupLabels[groupKey] ?? groupKey;
+  }
 
   @override
   void initState() {
     super.initState();
     final repository = widget.workoutState.repository;
     _calendarState = CalendarState(repository);
-    _periodState = PeriodState(repository);
-    _routineSessionService = RoutineSessionService(repository);
     _summary = widget.workoutState.computeSessionSummary();
     _noteController = TextEditingController(
       text: widget.workoutState.currentSession?.note ?? '',
     );
-    _draftExercises = widget.workoutState.buildTemplateDraftExercises();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showFeelingSheet(context);
     });
     _notifySessionSaved();
-    widget.workoutState.wristSummary.addListener(_reloadHeartRateOnWristSummary);
+    widget.workoutState.wristSummary.addListener(
+      _reloadHeartRateOnWristSummary,
+    );
     _loadAsyncData();
   }
 
   @override
   void dispose() {
     widget.workoutState.removeListener(_closeAutoSheetOnOutsideRating);
-    widget.workoutState.wristSummary.removeListener(_reloadHeartRateOnWristSummary);
+    widget.workoutState.wristSummary.removeListener(
+      _reloadHeartRateOnWristSummary,
+    );
     final pending = _noteDebounce;
     if (pending != null && pending.isActive) {
       pending.cancel();
@@ -201,7 +190,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
 
     final currentSession = widget.workoutState.currentSession;
     if (currentSession != null) {
-      final groupDeltas = await widget.sessionSummaryService
+      final comparison = await widget.sessionSummaryService
           .compareGroupsToPreviousSession(currentSession, _summary);
       // Exclude the current session so the just-finished workout's
       // own PRs are not compared against themselves (D-3 in
@@ -231,20 +220,24 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       );
       final preferredWeightUnit = await widget.sessionSummaryService
           .getPreferredWeightUnit();
-      await _loadCalendarData();
 
       if (!mounted) return;
 
       setState(() {
-        _groupDeltas = groupDeltas;
+        _groupDeltas = comparison.deltas;
+        _comparisonBasis = comparison.basis;
         _prsByGroup = groupedPrs;
+        _newBestRecords = prs;
         _groupMetrics = groupMetrics;
         _restTimeMs = restTimeMs;
         _heartRate = heartRate;
         _energy = energy;
         _preferredWeightUnit = preferredWeightUnit;
         _isLoading = false;
+        _hasLoadedOnce = true;
       });
+    } else if (mounted) {
+      setState(() => _hasLoadedOnce = true);
     }
   }
 
@@ -270,43 +263,6 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     });
   }
 
-  Future<void> _loadCalendarData() async {
-    // The displayed month is anchored to the loaded session's start
-    // date so a historical session shows its own month (not today's).
-    final monthAnchor = _viewMonth;
-    final monthEnd = DateTime(
-      monthAnchor.year,
-      monthAnchor.month + 1,
-      0,
-      23,
-      59,
-      59,
-    );
-    _daysInMonth = DateTime(monthAnchor.year, monthAnchor.month + 1, 0).day;
-
-    final sessions = await widget.workoutState.getSessionsByDateRange(
-      monthAnchor.millisecondsSinceEpoch,
-      monthEnd.millisecondsSinceEpoch,
-    );
-
-    final days = <int>{};
-    for (final session in sessions) {
-      if (session.endedAtMs == null) continue;
-      final day = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs).day;
-      days.add(day);
-    }
-
-    final currentSession = widget.workoutState.currentSession;
-    if (currentSession != null) {
-      final currentDay = DateTime.fromMillisecondsSinceEpoch(
-        currentSession.startedAtMs,
-      ).day;
-      days.add(currentDay);
-    }
-
-    _workoutDays = days;
-  }
-
   /// Plan 238: a note still waiting in the 600 ms pause is written now, so a
   /// Done or Back inside that pause does not lose it.
   Future<void> _flushNote() async {
@@ -326,9 +282,112 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
   Future<void> _refreshSummary() async {
     setState(() {
       _summary = widget.workoutState.computeSessionSummary();
-      _draftExercises = widget.workoutState.buildTemplateDraftExercises();
     });
     await _loadAsyncData();
+  }
+
+  /// The exercise rows the EXERCISES card and the share card both draw.
+  List<SummaryExerciseRow> _exerciseRows() => buildSummaryExerciseRows(
+    widget.workoutState.getExercisesWithEntries(),
+    weightUnitLabel: UnitFormatter.weightLabel(widget.settingsState),
+    formatWeight: (kg) =>
+        UnitFormatter.formatWeightValue(kg, widget.settingsState),
+  );
+
+  /// True once the first load has ended and no reload is running.
+  bool get _figuresReady => _hasLoadedOnce && !_isLoading;
+
+  /// Done, with the Share button beside it (plan 351a D-35103): enabled only
+  /// when the figures are ready AND something was logged.
+  Widget _buildDoneBar() {
+    final hasWork = _exerciseRows().isNotEmpty;
+    return OmniBottomCTA(
+      label: 'Done',
+      onPressed: _finishAndSaveSession,
+      sideIcon: Icons.ios_share,
+      sideTooltip: _figuresReady && !hasWork
+          ? 'Nothing to share yet'
+          : 'Share workout',
+      onSidePressed: _figuresReady && hasWork ? _openShareSheet : null,
+      sideButtonKey: const Key('session_summary_share_button'),
+    );
+  }
+
+  /// The total distance of every entry the DISTANCE card lists (D-35105),
+  /// and whether any contributing entry is an estimate.
+  ({double metres, bool estimated}) _distanceTotals() {
+    var metres = 0.0;
+    var estimated = false;
+    for (final exercise in widget.workoutState.getExercisesWithEntries()) {
+      final effortId = exercise['id'] as String;
+      for (final entry in widget.workoutState.getEffortDistanceEntries(
+        effortId,
+      )) {
+        if (entry.metres <= 0) continue;
+        metres += entry.metres;
+        if (DistanceSource.isEstimated(entry.row?.valueSource)) {
+          estimated = true;
+        }
+      }
+    }
+    return (metres: metres, estimated: estimated);
+  }
+
+  /// Opens the share preview. Reads the session, writes nothing (D-35103).
+  Future<void> _openShareSheet() async {
+    final session = widget.workoutState.currentSession;
+    if (session == null) return;
+    final startedAt = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs);
+    final unit = widget.settingsState.preferredDistanceUnit;
+    final distance = _distanceTotals();
+    final content = buildShareCardContent(
+      title: session.title,
+      modality: session.modality,
+      startedAt: startedAt,
+      localizations: MaterialLocalizations.of(context),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      isRolling: widget.workoutState.isRollingSession,
+      totalDurationMs: _summary.totalDurationMs,
+      groupMetrics: _groupMetrics,
+      exerciseRows: _exerciseRows(),
+      formatWeight: _formatWeight,
+      distanceMetres: distance.metres,
+      distanceEstimated: distance.estimated,
+      metresPerUnit: UnitFormatter.metresPerUnit(unit),
+      distanceUnitLabel: UnitFormatter.distanceLabelForUnit(unit),
+      energy: _energy,
+      heartRate: _heartRate,
+    );
+    // The "New best" card exists only on the post-workout summary: computePRs
+    // compares against ALL other finished sessions, later ones too, so a
+    // summary opened from the calendar could claim a record the session no
+    // longer holds (plan 351b D-35202).
+    final newBest = _isHistoricalView
+        ? null
+        : buildNewBestContent(
+            records: _newBestRecords,
+            title: session.title,
+            modality: session.modality,
+            startedAt: startedAt,
+            localizations: MaterialLocalizations.of(context),
+            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+            isRolling: widget.workoutState.isRollingSession,
+            totalDurationMs: _summary.totalDurationMs,
+            groupMetrics: _groupMetrics,
+            formatWeight: _formatWeight,
+            energy: _energy,
+            heartRate: _heartRate,
+          );
+    String two(int n) => n.toString().padLeft(2, '0');
+    await SessionShareSheet.show(
+      context,
+      content: content,
+      newBestContent: newBest,
+      gateway: widget.shareImageGateway,
+      fileName:
+          'omnitrain-workout-${startedAt.year}-${two(startedAt.month)}-'
+          '${two(startedAt.day)}.png',
+    );
   }
 
   Future<void> _showFeelingSheet(BuildContext context) async {
@@ -548,228 +607,75 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     }
   }
 
-  Future<void> _openCalendarScreen() async {
-    if (_isHistoricalView) {
-      // Reached via the calendar flow → behave like the system back
-      // button. Popping returns the user to the originating calendar
-      // or day list instead of stacking a fresh `CalendarScreen` on
-      // top of the summary.
-      Navigator.pop(context);
+  /// Plan 267: pick a new date, then a new start time, for this workout. The
+  /// workout keeps its length; a time in the future is refused.
+  Future<void> _changeDateAndTime() async {
+    final session = widget.workoutState.currentSession;
+    if (session == null) return;
+    final current = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs);
+    final now = DateTime.now();
+
+    final day = await showDatePicker(
+      context: context,
+      initialDate: current.isAfter(now) ? now : current,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year, now.month, now.day),
+    );
+    if (day == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current),
+    );
+    if (time == null || !mounted) return;
+
+    final next = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    if (next.millisecondsSinceEpoch == session.startedAtMs) return;
+
+    final moved = await widget.workoutState.updateSessionStart(
+      next.millisecondsSinceEpoch,
+    );
+    if (!mounted) return;
+    if (!moved) {
+      OmniMessage.error(
+        context,
+        next.isAfter(DateTime.now())
+            ? 'That time is in the future.'
+            : 'Could not change the date. Try again.',
+      );
       return;
     }
-    await OmniNavigator.push(
+    setState(() {});
+    OmniMessage.show(context, 'Date and time changed');
+  }
+
+  /// Plan 279: Save as Routine opens the routine editor pre-filled from this
+  /// session, keeping its blocks and their order. Back and Save return here.
+  void _openRoutineEditorFromSession() {
+    final session = widget.workoutState.currentSession;
+    if (session == null) return;
+    final blocks = widget.workoutState.buildTemplateDraftBlocks();
+    if (blocks.isEmpty) {
+      OmniMessage.show(context, 'This workout has no exercises to save');
+      return;
+    }
+    final date = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs);
+    final draft = SessionTemplateDraft(
+      name: '${ModalityDisplay.getName(session.modality)} - ${formatSummaryDate(date)}',
+      focusModality: session.modality,
+      blocks: blocks,
+    );
+    OmniNavigator.push(
       context,
-      (_) => CalendarScreen(
-        calendarState: _calendarState,
-        periodState: _periodState,
-        workoutState: widget.workoutState,
+      (_) => RoutineSetupScreen(
         routineState: widget.routineState,
-        routineSessionService: _routineSessionService,
-        sessionSummaryService: widget.sessionSummaryService,
+        workoutState: widget.workoutState,
         settingsState: widget.settingsState,
-        timerAlertService: widget.timerAlertService,
-        restNotificationService: widget.restNotificationService,
+        fromSessionDraft: draft,
       ),
     );
   }
 
-  Future<void> _openSaveAsRoutineSheet() async {
-    final session = widget.workoutState.currentSession;
-    if (session == null) return;
-
-    final date = DateTime.fromMillisecondsSinceEpoch(session.startedAtMs);
-    final defaultName =
-        '${ModalityDisplay.getName(session.modality)} - ${_formatDate(date)}';
-    final nameController = TextEditingController(text: defaultName);
-
-    final exercises = List<SessionTemplateExercise>.from(_draftExercises);
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            Future<void> addExercise() async {
-              final modality = session.modality;
-              final selectedExercise = await OmniNavigator.push<Exercise>(
-                context,
-                (_) => ExercisePickerScreen(
-                  workoutState: widget.workoutState,
-                  sessionModality: modality,
-                ),
-              );
-
-              if (selectedExercise == null) return;
-
-              String? chosenMetric;
-              if (modality == null) {
-                chosenMetric = await showDialog<String>(
-                  context: context,
-                  builder: (context) =>
-                      MetricChooserDialog(exercise: selectedExercise),
-                );
-
-                if (chosenMetric == null) return;
-              }
-
-              final effortKind = modality != null
-                  ? ModalityConfig.forModality(modality)?.effortKind ?? 'set'
-                  : (chosenMetric != null
-                        ? ModalityConfig.effortKindFromMetric(chosenMetric)
-                        : 'set');
-
-              final defaults = EffortDefaults.getDefaultTargets(effortKind);
-              final targets = defaults.entries
-                  .map(
-                    (entry) => TemplateTargetDraft(
-                      metricId: entry.key,
-                      setIndex: 0,
-                      unitId: null,
-                      valueReal: entry.value is double
-                          ? entry.value as double
-                          : null,
-                      valueInt: entry.value is int ? entry.value as int : null,
-                      valueText: entry.value is String
-                          ? entry.value as String
-                          : null,
-                    ),
-                  )
-                  .toList();
-
-              setSheetState(() {
-                exercises.add(
-                  SessionTemplateExercise(
-                    exerciseId: selectedExercise.id,
-                    name: selectedExercise.name,
-                    effortKind: effortKind,
-                    targets: targets,
-                  ),
-                );
-              });
-            }
-
-            return SafeArea(
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
-                  ),
-                  border: Border.all(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.06),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Save as Routine',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: addExercise,
-                          icon: const Icon(Icons.add),
-                          tooltip: 'Add exercise',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      textCapitalization: TextCapitalization.words,
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Routine name',
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 320,
-                      child: ReorderableListView.builder(
-                        itemCount: exercises.length,
-                        onReorder: (oldIndex, newIndex) {
-                          setSheetState(() {
-                            if (newIndex > oldIndex) newIndex -= 1;
-                            final item = exercises.removeAt(oldIndex);
-                            exercises.insert(newIndex, item);
-                          });
-                        },
-                        itemBuilder: (context, index) {
-                          final exercise = exercises[index];
-                          return ListTile(
-                            key: ValueKey('${exercise.exerciseId}-$index'),
-                            title: Text(exercise.name),
-                            subtitle: Text(exercise.effortKind),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.close),
-                              tooltip: 'Remove exercise',
-                              onPressed: () {
-                                setSheetState(() {
-                                  exercises.removeAt(index);
-                                });
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        style: ButtonStyle(
-                          shape: WidgetStateProperty.all(
-                            RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                OmniTheme.buttonBorderRadius,
-                              ),
-                            ),
-                          ),
-                        ),
-                        onPressed: exercises.isEmpty
-                            ? null
-                            : () async {
-                                final draft = SessionTemplateDraft(
-                                  name: nameController.text.trim().isEmpty
-                                      ? defaultName
-                                      : nameController.text.trim(),
-                                  focusModality: session.modality,
-                                  exercises: exercises,
-                                );
-
-                                await widget.sessionSummaryService
-                                    .saveRoutineFromDraft(
-                                      draft,
-                                      focusModality: session.modality,
-                                    );
-
-                                await widget.routineState.loadRoutines();
-                                if (!mounted) return;
-                                Navigator.pop(context);
-                                await _finishAndSaveSession();
-                              },
-                        child: const Text('Save'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    nameController.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -790,8 +696,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 case 'edit':
                   _openEditSession();
                   break;
+                case 'when':
+                  _changeDateAndTime();
+                  break;
                 case 'save':
-                  _openSaveAsRoutineSheet();
+                  _openRoutineEditorFromSession();
                   break;
                 case 'discard':
                   _showDiscardDialog();
@@ -800,6 +709,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             },
             itemBuilder: (context) => const [
               PopupMenuItem(value: 'edit', child: Text('Edit Session')),
+              PopupMenuItem(value: 'when', child: Text('Change date & time')),
               PopupMenuItem(value: 'save', child: Text('Save as Routine')),
               PopupMenuItem(value: 'discard', child: Text('Discard')),
             ],
@@ -821,16 +731,25 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                       // a rolling session the card carries only the
                       // EFFORT row (no Duration/Rest Time row).
                       _buildSessionInfoHeader(theme),
-                      _buildSessionInfoCard(theme),
-                      ..._buildGroupCards(theme),
-                      ..._buildDistanceSection(),
-                      const SizedBox(height: 16),
-                      const OmniCardHeader(title: 'SESSION NOTE'),
-                      _buildNoteCard(theme),
-                      const SizedBox(height: 16),
-                      _buildCalendarHeader(theme),
-                      _buildCalendarCard(theme),
-                      if (_isLoading)
+                      // First open waits for its figures, then shows
+                      // everything at once (plan 259).
+                      if (!_hasLoadedOnce) ...[
+                        const SizedBox(height: 48),
+                        Center(
+                          child: CircularProgressIndicator(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ] else ...[
+                        _buildSessionInfoCard(theme),
+                        ..._buildGroupCards(theme),
+                        ..._buildExerciseSection(theme),
+                        ..._buildDistanceSection(),
+                        const SizedBox(height: 16),
+                        const OmniCardHeader(title: 'SESSION NOTE'),
+                        _buildNoteCard(theme),
+                      ],
+                      if (_isLoading && _hasLoadedOnce)
                         Padding(
                           padding: const EdgeInsets.only(top: 24.0),
                           child: Center(
@@ -850,10 +769,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: OmniBottomCTA(
-              label: 'Done',
-              onPressed: _finishAndSaveSession,
-            ),
+            child: _buildDoneBar(),
           ),
         ],
       ),
@@ -871,7 +787,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
         : DateTime.now();
     return OmniCardHeader(
       key: const Key('omni_session_info_header'),
-      title: _formatDateTime(startedAt),
+      title: formatSummaryDateTime(
+        startedAt,
+        MaterialLocalizations.of(context),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      ),
       actions: [_buildModalityChip(theme)],
     );
   }
@@ -912,7 +832,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
                 Expanded(
                   child: _StatPill(
                     label: 'Duration',
-                    value: _formatDuration(_summary.totalDurationMs),
+                    value: formatSummaryDuration(_summary.totalDurationMs),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -1026,39 +946,56 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     );
   }
 
-  /// Calendar card header: month label on the left, "Open Calendar"
-  /// button on the right. Lives above the calendar [OmniSurface].
-  Widget _buildCalendarHeader(ThemeData theme) {
-    // Use the historical session's month when viewing one, so the
-    // header label matches the grid below it.
-    final monthLabel = '${_monthName(_viewMonth.month)} ${_viewMonth.year}';
-    return OmniCardHeader(
-      title: monthLabel,
-      actions: [_buildOpenCalendarButton()],
-    );
-  }
+  // ── EXERCISES section (plan 245) ─────────────────────────────────────────
 
-  /// Compact `Open Calendar` button used in the calendar card's
-  /// [OmniCardHeader] actions slot. Extracted so the body composition
-  /// site stays compact and so the button lives outside the card
-  /// (D-2: controls pertinent to a card live in its header).
-  Widget _buildOpenCalendarButton() {
-    return FilledButton.tonalIcon(
-      onPressed: _openCalendarScreen,
-      style: ButtonStyle(
-        visualDensity: VisualDensity.compact,
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius),
-          ),
+  /// The EXERCISES header and card, or nothing at all when no exercise has
+  /// logged work. One row per exercise in the session's order: its name and,
+  /// under it, each set / hold / round that was logged.
+  List<Widget> _buildExerciseSection(ThemeData theme) {
+    final rows = _exerciseRows();
+    if (rows.isEmpty) return const [];
+
+    final themeColors = OmniTheme.colorsForTheme(OmniTheme.activeTheme);
+    return [
+      const SizedBox(height: 16),
+      const OmniCardHeader(title: 'EXERCISES'),
+      OmniSurface(
+        key: const Key('omni_session_exercise_card'),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) Divider(color: themeColors.surfaceBorder, height: 1),
+              Padding(
+                key: Key('summary_exercise_row_$i'),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(rows[i].name, style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        for (final item in rows[i].items)
+                          Text(
+                            item,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
       ),
-      icon: const Icon(Icons.open_in_new, size: 16),
-      label: const Text('Open Calendar'),
-    );
+    ];
   }
 
   // ── DISTANCE section (D-315, D-319) ──────────────────────────────────────
@@ -1173,12 +1110,37 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     setState(() {});
   }
 
+  /// The one line that says what the group figures were compared with, or null
+  /// when no figure is shown (plan 246).
+  Widget? _buildComparisonBasisLine(ThemeData theme) {
+    final basis = _comparisonBasis;
+    if (basis == null) return null;
+    final anyFigure = _groupDeltas.values.any((d) => d.delta != null);
+    if (!anyFigure) return null;
+    final date = formatSummaryDate(
+      DateTime.fromMillisecondsSinceEpoch(basis.previousStartedAtMs),
+    );
+    final what = basis.isRoutine ? basis.label : '${basis.label} session';
+    return Text(
+      'Compared with your last $what ($date)',
+      key: const Key('summary_comparison_basis'),
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+
   List<Widget> _buildGroupCards(ThemeData theme) {
     if (_groupMetrics.isEmpty) {
       return const [];
     }
 
     final widgets = <Widget>[const SizedBox(height: 16)];
+    final basisLine = _buildComparisonBasisLine(theme);
+    if (basisLine != null) {
+      widgets.add(basisLine);
+      widgets.add(const SizedBox(height: 8));
+    }
     for (final key in _groupOrder) {
       final metrics = _groupMetrics[key];
       if (metrics == null) continue;
@@ -1194,7 +1156,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     SessionGroupMetrics metrics,
     GroupDelta? delta,
   ) {
-    final label = _groupLabels[groupKey] ?? groupKey;
+    final label = _groupLabel(groupKey);
     final labelColor = ModalityColors.forSummaryGroupLabel(groupKey);
 
     final primaryLabel = metrics.primaryLabel;
@@ -1255,17 +1217,7 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  // Reps-axis (bodyweight) PRs read as
-                  // `${pr.exerciseName}: New best ${reps} reps (was ${prev} reps)`.
-                  // Weight-axis PRs read as
-                  // `${pr.exerciseName}: New best ${weight} (was ${prev})`
-                  // — the existing behaviour, preserved verbatim
-                  // for loaded exercises. The two branches
-                  // share the layout so the list reads identically
-                  // regardless of which axis fired.
-                  pr.metricLabel == 'reps'
-                      ? '${pr.exerciseName}: New best ${pr.newBest.toInt()} reps (was ${pr.previousBest.toInt()} reps)'
-                      : '${pr.exerciseName}: New best ${_formatWeight(pr.newBest)} (was ${_formatWeight(pr.previousBest)})',
+                  prLineText(pr, _formatWeight),
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
@@ -1363,110 +1315,11 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
     );
   }
 
-  Widget _buildCalendarCard(ThemeData theme) {
-    // Month label + "Open Calendar" button live in the
-    // `OmniCardHeader` above this card (see `_buildCalendarHeader`
-    // and the body composition site). The card body is content-only.
-    final workoutDays = _workoutDays.length;
-    // Plan 239: a day that has not started is not a rest day.
-    final elapsed = OmniDateUtils.daysElapsedInMonth(
-      _viewMonth,
-      DateTime.now(),
-    );
-    final restDays = (elapsed - workoutDays).clamp(0, elapsed);
-
-    return OmniSurface(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildCalendarGrid(theme),
-          const SizedBox(height: 12),
-          Text(
-            '$workoutDays workout days / $restDays rest days',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurface.withOpacity(0.7),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCalendarGrid(ThemeData theme) {
-    // The grid renders the session's start month for historical
-    // summaries and the current month for post-workout summaries.
-    final viewMonth = _viewMonth;
-    final startOfWeek = widget.settingsState.startOfWeek;
-    final firstDay = DateTime(viewMonth.year, viewMonth.month, 1);
-    // Dart weekday: 1=Mon … 7=Sun
-    final int leadingBlanks = startOfWeek == 'sunday'
-        ? firstDay.weekday %
-              7 // Sun=0, Mon=1, … Sat=6
-        : firstDay.weekday - 1; // Mon=0, Tue=1, … Sun=6
-    final daysInMonth = _daysInMonth;
-    final totalSlots = daysInMonth + leadingBlanks;
-    final rows = (totalSlots / 7).ceil();
-
-    final cells = <Widget>[];
-    final todayDay = _viewTodayDay;
-
-    for (int i = 0; i < rows * 7; i++) {
-      final dayNumber = i - leadingBlanks + 1;
-      if (dayNumber < 1 || dayNumber > daysInMonth) {
-        cells.add(const SizedBox.shrink());
-        continue;
-      }
-
-      final isWorkout = _workoutDays.contains(dayNumber);
-      final isToday = dayNumber == todayDay;
-
-      cells.add(
-        Container(
-          margin: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: isWorkout
-                ? theme.colorScheme.primary.withOpacity(0.2)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            border: isToday
-                ? Border.all(color: theme.colorScheme.primary)
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(dayNumber.toString(), style: theme.textTheme.bodySmall),
-        ),
-      );
-    }
-
-    return GridView.count(
-      crossAxisCount: 7,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      children: cells,
-    );
-  }
-
-  String _formatDuration(int durationMs) {
-    final totalSeconds = (durationMs / 1000).floor();
-    final hours = totalSeconds ~/ 3600;
-    final minutes = (totalSeconds % 3600) ~/ 60;
-    final seconds = totalSeconds % 60;
-
-    if (hours > 0) {
-      return '${hours}h ${minutes}m';
-    }
-    if (minutes > 0) {
-      return '${minutes}m ${seconds}s';
-    }
-    return '${seconds}s';
-  }
-
   String _formatDurationOrZero(int durationMs) {
     if (durationMs <= 0) {
-      return '0';
+      return '0s';
     }
-    return _formatDuration(durationMs);
+    return formatSummaryDuration(durationMs);
   }
 
   double _convertKgToPreferred(double kg) {
@@ -1485,50 +1338,6 @@ class _SessionSummaryScreenState extends State<SessionSummaryScreen> {
       return value.toStringAsFixed(0);
     }
     return value.toStringAsFixed(1);
-  }
-
-  /// Short "Mon D" date (e.g. "Sep 18").
-  static String _formatDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[date.month - 1]} ${date.day}';
-  }
-
-  String _formatDateTime(DateTime date) {
-    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
-    final minute = date.minute.toString().padLeft(2, '0');
-    final suffix = date.hour >= 12 ? 'PM' : 'AM';
-    return '${_formatDate(date)} at $hour:$minute $suffix';
-  }
-
-  String _monthName(int month) {
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return months[month - 1];
   }
 }
 
@@ -1587,11 +1396,7 @@ class _StatPill extends StatelessWidget {
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
-            children: [
-              ?leading,
-              valueText,
-              ?trailing,
-            ],
+            children: [?leading, valueText, ?trailing],
           ),
         if (caption != null) ...[
           const SizedBox(height: 4),
@@ -1607,3 +1412,12 @@ class _StatPill extends StatelessWidget {
     );
   }
 }
+
+/// The summary's record line (plan 252 D-25203): a reps-axis record reads as
+/// before, a strength record says what the number is (an estimated one-rep
+/// max, not a lifted weight).
+@visibleForTesting
+String prLineText(PRAchievement pr, String Function(double kg) formatWeight) =>
+    pr.metricLabel == 'reps'
+    ? '${pr.exerciseName}: New best ${pr.newBest.toInt()} reps (was ${pr.previousBest.toInt()} reps)'
+    : '${pr.exerciseName}: New best est. 1RM ${formatWeight(pr.newBest)} (was est. 1RM ${formatWeight(pr.previousBest)})';

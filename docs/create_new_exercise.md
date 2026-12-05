@@ -43,7 +43,7 @@ Exercise Library's header `+` passes none — the user picks the modality in the
   → `ExerciseEditorScreen(workoutState, contextModality: sessionModality)`; on a
   created exercise the picker puts its name in the search field and re-searches.
   Shown only when the filtered list is empty. Verified by
-  `test/screen_widget_test.dart` (group `ExercisePickerScreen` ·
+  `test/exercise_screens_widget_test.dart` (group `ExercisePickerScreen` ·
   `S-4108: empty results offer New Exercise; a populated list does not`,
   `S-4109: the button opens the editor with the session modality`,
   `S-4110: a saved exercise lands in the picker search field and list`); the

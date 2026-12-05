@@ -8,49 +8,50 @@ import 'package:omnitrain/state/calendar/calendar_state.dart';
 /// callback), so the first build threw
 /// `LateInitializationError: Field '_year' has not been initialized`.
 void main() {
-  test('year and month are readable before init() runs', () async {
+  // A fixed clock keeps every case independent of the date the suite runs on.
+  final today = DateTime(2026, 6, 15);
+
+  Future<MockWorkoutRepository> freshRepo() async {
     final repo = MockWorkoutRepository();
     await repo.initialize();
+    return repo;
+  }
 
-    final state = CalendarState(repo);
+  test('year and month are readable before init() runs', () async {
+    final state = CalendarState(await freshRepo(), now: () => today);
 
-    final now = DateTime.now();
-    expect(state.year, now.year);
-    expect(state.month, now.month);
+    expect(state.year, 2026);
+    expect(state.month, 6);
   });
 
   test('init() keeps the displayed month on the current month', () async {
-    final repo = MockWorkoutRepository();
-    await repo.initialize();
-
-    final state = CalendarState(repo);
+    final state = CalendarState(await freshRepo(), now: () => today);
     await state.init();
 
-    final now = DateTime.now();
-    expect(state.year, now.year);
-    expect(state.month, now.month);
+    expect(state.year, 2026);
+    expect(state.month, 6);
   });
 
-  test('month navigation still works from the constructor-set month', () async {
-    final repo = MockWorkoutRepository();
-    await repo.initialize();
-
-    final state = CalendarState(repo);
-    final startYear = state.year;
-    final startMonth = state.month;
+  test('month navigation works from the constructor-set month', () async {
+    final state = CalendarState(await freshRepo(), now: () => today);
 
     await state.goToPreviousMonth();
-
-    if (startMonth == 1) {
-      expect(state.year, startYear - 1);
-      expect(state.month, 12);
-    } else {
-      expect(state.year, startYear);
-      expect(state.month, startMonth - 1);
-    }
+    expect([state.year, state.month], [2026, 5]);
 
     await state.goToNextMonth();
-    expect(state.year, startYear);
-    expect(state.month, startMonth);
+    expect([state.year, state.month], [2026, 6]);
+  });
+
+  test('month navigation crosses the year boundary both ways', () async {
+    final state = CalendarState(
+      await freshRepo(),
+      now: () => DateTime(2026, 1, 10),
+    );
+
+    await state.goToPreviousMonth();
+    expect([state.year, state.month], [2025, 12]);
+
+    await state.goToNextMonth();
+    expect([state.year, state.month], [2026, 1]);
   });
 }

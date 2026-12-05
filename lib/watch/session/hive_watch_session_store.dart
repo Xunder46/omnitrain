@@ -50,6 +50,12 @@ class HiveWatchSessionStore implements WatchSessionStore {
     final confirmations = <WatchConfirmationRecord>[];
     final routineCatalogs = <WatchRoutineCatalogRecord>[];
     final foodCatalogs = <WatchFoodCatalogRecord>[];
+    final preferences = <WatchPreferencesRecord>[];
+    final ratingPrompts = <WatchRatingPromptRecord>[];
+    final bests = <WatchBestsRecord>[];
+    final water = <WatchWaterRecord>[];
+    final exerciseBatches = <WatchExerciseBatchRecord>[];
+    final plannedCatalogs = <WatchPlannedCatalogRecord>[];
 
     for (final row in rows) {
       switch (row) {
@@ -67,6 +73,18 @@ class HiveWatchSessionStore implements WatchSessionStore {
           routineCatalogs.add(catalog);
         case final WatchFoodCatalogRecord catalog:
           foodCatalogs.add(catalog);
+        case final WatchPreferencesRecord copy:
+          preferences.add(copy);
+        case final WatchRatingPromptRecord prompt:
+          ratingPrompts.add(prompt);
+        case final WatchBestsRecord frame:
+          bests.add(frame);
+        case final WatchWaterRecord frame:
+          water.add(frame);
+        case final WatchExerciseBatchRecord batch:
+          exerciseBatches.add(batch);
+        case final WatchPlannedCatalogRecord catalog:
+          plannedCatalogs.add(catalog);
       }
     }
 
@@ -78,6 +96,12 @@ class HiveWatchSessionStore implements WatchSessionStore {
       confirmations: confirmations,
       routineCatalogs: routineCatalogs,
       foodCatalogs: foodCatalogs,
+      preferences: preferences,
+      ratingPrompts: ratingPrompts,
+      bests: bests,
+      water: water,
+      exerciseBatches: exerciseBatches,
+      plannedCatalogs: plannedCatalogs,
     );
   }
 
@@ -94,6 +118,19 @@ class HiveWatchSessionStore implements WatchSessionStore {
       await box.deleteAll(confirmed);
     }
     return confirmed;
+  }
+
+  @override
+  Future<List<String>> pruneWaterTaps({required DateTime loggedBefore}) async {
+    final contents = await readAll();
+    final dropped = confirmedWaterTapIds(
+      contents.observations,
+      loggedBefore: loggedBefore,
+    );
+    if (dropped.isEmpty) return const [];
+    final box = await _boxFor(WatchObservationRecord.type);
+    await box.deleteAll(dropped);
+    return dropped;
   }
 
   @override
@@ -114,6 +151,105 @@ class HiveWatchSessionStore implements WatchSessionStore {
     return dropped;
   }
 
+  @override
+  Future<List<String>> pruneSettledSessions({required int keepingNewest}) async {
+    // The gate reads sessions, observations and confirmations only; the heavy
+    // sensor-sample box is decoded only when something is retiring.
+    final gate = [
+      ...await _rowsOfType(WatchSessionRecord.type),
+      ...await _rowsOfType(WatchObservationRecord.type),
+      ...await _rowsOfType(WatchConfirmationRecord.type),
+    ];
+    final retiring = retiredSessionIds(gate, keepingNewest: keepingNewest);
+    if (retiring.isEmpty) return const [];
+
+    final rows = [
+      ...gate,
+      ...await _rowsOfType(WatchTimerRecord.type),
+      ...await _rowsOfType(WatchRatingPromptRecord.type),
+      ...await _rowsOfType(WatchSensorSampleRecord.type),
+    ];
+    final dropped = retiredRows(rows, retiring: retiring);
+    if (dropped.isEmpty) return const [];
+
+    final byType = <String, List<String>>{};
+    for (final row in dropped) {
+      byType.putIfAbsent(row.recordType, () => []).add(row.recordId);
+    }
+    // The session boxes go LAST (review of plan 338): the retire rule reads
+    // session rows, so a crash between two boxes leaves a session the next
+    // launch still sees as settled and finishes retiring. Confirmations follow
+    // the observations they name, never precede them: a receipt deleted first
+    // would make a surviving observation read as unsynced.
+    for (final type in const [
+      WatchTimerRecord.type,
+      WatchRatingPromptRecord.type,
+      WatchSensorSampleRecord.type,
+      WatchObservationRecord.type,
+      WatchConfirmationRecord.type,
+      WatchSessionRecord.type,
+    ]) {
+      final ids = byType[type];
+      if (ids == null) continue;
+      final box = await _boxFor(type);
+      await box.deleteAll(ids);
+    }
+    return [for (final row in dropped) row.recordId];
+  }
+
+  @override
+  Future<List<String>> pruneBests({required String keepingRecordId}) async {
+    final box = await _boxFor(WatchBestsRecord.type);
+    if (!box.containsKey(keepingRecordId)) return const [];
+    final dropped = [
+      for (final key in box.keys)
+        if (key != keepingRecordId) key as String,
+    ];
+    if (dropped.isNotEmpty) await box.deleteAll(dropped);
+    return dropped;
+  }
+
+  @override
+  Future<List<String>> pruneWater({required String keepingRecordId}) async {
+    final box = await _boxFor(WatchWaterRecord.type);
+    if (!box.containsKey(keepingRecordId)) return const [];
+    final dropped = [
+      for (final key in box.keys)
+        if (key != keepingRecordId) key as String,
+    ];
+    if (dropped.isNotEmpty) await box.deleteAll(dropped);
+    return dropped;
+  }
+
+  @override
+  Future<List<String>> pruneExerciseBatches({
+    required String keepingVersion,
+  }) async {
+    final box = await _boxFor(WatchExerciseBatchRecord.type);
+    final rows = [
+      for (final encoded in box.values)
+        WatchRecord.fromJson(asJsonObject(jsonDecode(encoded)))
+            as WatchExerciseBatchRecord,
+    ];
+    final held = rows.any((row) => row.catalogVersion == keepingVersion);
+    if (!held) return const [];
+    final dropped = [
+      for (final row in rows)
+        if (row.catalogVersion != keepingVersion) row.recordId,
+    ];
+    if (dropped.isNotEmpty) await box.deleteAll(dropped);
+    return dropped;
+  }
+
+  /// Every stored row of one record type, decoded.
+  Future<List<WatchRecord>> _rowsOfType(String recordType) async {
+    final box = await _boxFor(recordType);
+    return [
+      for (final encoded in box.values)
+        WatchRecord.fromJson(asJsonObject(jsonDecode(encoded))),
+    ];
+  }
+
   /// Every row the store holds, in append order. Rows written in the same
   /// millisecond are ordered by the sequence the store assigned them.
   Future<List<WatchRecord>> _allRows() async {
@@ -125,7 +261,13 @@ class HiveWatchSessionStore implements WatchSessionStore {
       WatchSensorSampleRecord.type,
       WatchConfirmationRecord.type,
       WatchRoutineCatalogRecord.type,
+      WatchExerciseBatchRecord.type,
       WatchFoodCatalogRecord.type,
+      WatchPreferencesRecord.type,
+      WatchRatingPromptRecord.type,
+      WatchBestsRecord.type,
+      WatchWaterRecord.type,
+      WatchPlannedCatalogRecord.type,
     ]) {
       final box = await _boxFor(type);
       for (final encoded in box.values) {

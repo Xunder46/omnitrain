@@ -1,0 +1,42 @@
+# Review: plan 327
+
+Verdict: APPROVE
+
+Counts: blocker 0 · major 0 · minor 1 · tests: not run (brief forbids running tests; the brief's Facts state the five Dart route test files and the shared fixture test pass, and `swift test` in `watch/watchos` passed — 1,622 tests, 0 failures)
+
+Diff vs Predicted Files: conforms — all 24 changed files fall inside the phase scopes (P1 schema/fixtures/Swift, P2 validator/importer test, P3 keeper/recorder, P4 engine/wear_main/wire test, P5 PROTOCOL.md, P6 docs); nothing outside `lib test docs watch`.
+
+## Findings
+
+1. [Minor] `lib/watch/sensors/watch_route_keeper.dart:150` and `:185` — the save-verdict rule (`_points.isEmpty` → none; `length >= 2 && _farthest >= minimumSpreadMeters` → save; else discard) now exists twice: inline in `close()` and in `_verdictNow()` (used only by `peek()`). A future edit to one and not the other makes `peek` and `close` disagree, and `routeFor` would then serve a route `close` would drop. Fix: have `close()` call `_verdictNow()` for its verdict. Guard: any of the S-32602 verdict tests.
+
+Question answers behind the verdict (no findings):
+
+- Q1 — the engine cannot emit a refusable route. `routeSource` is consulted only from `_sessionEndEvent` (`watch_session_engine.dart:887`), whose only caller is `_captureSessionEnd` (sites at 722, 1135, 1752, all guarded by `_isTerminal`); a non-`completed` status short-circuits to null and `'route': ?route` drops the key. `_routeOnWire` (`:921`) drops points before `creation.startedAt` (so `tMs = difference(...).inMilliseconds` ≥ 0), rounds through `toStringAsFixed(6)` (finite in, finite out), and returns null below 2 points. The keeper's `accept` (`watch_route_keeper.dart:96`) refuses non-finite or out-of-range coordinates, pre-start fixes and non-monotonic times, so a saved or peeked route is finite, ordered and within range; the validator's `minimum`/`maximum` checks (`message_validator.dart:1070-1082`) are inclusive, matching `maximum: 90`/`180`. The 1,000 cap truly bounds both `routeFor` paths: while measuring, `peek` returns `thin(...)`; after `stop`, `_savedRoute` is `close()`'s thinned result (`watch_sensor_recording.dart:374-378`). No `routeFor` path throws. `_requireConformant` (`watch_session_engine.dart:2002`, inside `_appendObservation`) re-validates every emitted observation against the real schemas, so a hypothetical bad route would refuse the end itself, and the S-32701 rig would see no end. A point after `endedAt` is not bounded by the schema and is accepted — consistent with the plan's clock-skew statement, not a rejection risk.
+- Q2 — no order returns a foreign or stale route. `_routeSessionId` is set only when measuring opens, cleared by `start` (so a never-measuring session answers null, and a new start forgets the old id), left set after `stop` so a post-stop end capture still matches (plan fact 2), and the id check answers null for any other session. `takeRoute()` nulls `_savedRoute`, after which `routeFor` is null. `peek` on a closed keeper answers the closed verdict with no points; there is no await between `_measuringDistance = false` and `_savedRoute` being set, so the engine cannot see torn state between the two orders. `wear_main.dart:70-77` passes one recorder instance to both `engine.routeSource` and `WatchSessionSensors`, and the shell's `_syncSensors` (`wear_app.dart:356`) starts and stops that same instance via `widget.sensors`. Both stop orders and the source guard are tested (S-32705).
+- Q3 — the four surfaces agree: schema `route` (minItems 2, maxItems 1000, `$defs/routePoint` closed, `tMs` integer ≥ 0, lat ±90, lon ±180) = Dart table line `('route', ['session_end'])` (`message_validator.dart:149`) = Swift table line (`SyncProtocolValidator.swift:93`) = PROTOCOL.md field row and one `1 (amended)` 2026-11-26 history row. Each of the six invalid fixtures carries exactly one defect; the Dart fixture test walks the manifest dynamically and asserts both `expectedCode` and `expectedReasonContains` (`test/sync_protocol_fixtures_test.dart:231-250`), so the manifest names reasons the validators really produce. The `integer` check is `value is int` (`:1209`), matching the engine's `inMilliseconds`. Other readers of `session_end`: the importer parses named fields (guarded by S-32706), both validators (updated), the Apple engine (never sends the field; its validator now knows it), `watch_session_inbox.dart` and the adoption bridge (operate on staged rows, not raw payloads) — none breaks on the extra key; `wear_heart_rate_session_end_test.dart` is unchanged and the key is dropped when null.
+- Q4 — no test that cannot fail: every new test asserts values only this change produces (S-32702/S-32703 would not compile without the methods; S-32704 fixtures are refused as `unexpected_field` without the schema/table; S-32701/S-32705 assert the payload and the wiring text; S-32706 is a receiver guard, passes-before-and-after by design per the plan's mutation note). Existing-test edits are only the intended 1500→1000 thinning numbers (S-32603) and additive tests; no assertion loosened. Docs claim less than the code, not more: the phone explicitly does not store the route yet (plans 328/326c named), no device run claimed, the Apple handoff names `watch/watchos/Sources/WatchSessionEngine/WatchSensorRecording.swift` (exists), and every quoted test name was found (S-32602 `never opened or opened with no fix: none`, the S-32603 names, the generated fixture-test name `invalid/observations_up_route_on_timed.json is rejected as semantic_violation` matching the template at `sync_protocol_fixtures_test.dart:232-233`, the energy-import group `measured energy through the watch importer (${harness.name})` at `watch_energy_import_test.dart:136`, the Swift `testS32704ARouteOverOneThousandPointsIsRefused`, and all S-32701/S-32705 wire-test names).
+
+## Assumption Log rulings
+
+- A-1 (mixed versions lose the whole frame): ratify — the PROTOCOL.md history row states both ends ship together and owner check 43 carries it.
+- A-2 (6 decimals, ≤1,000 points draws a smooth line): ratify — a product-quality assumption consistent with D-32701 and the cap tests.
+- A-3 (scope): ratify — 1,159 insertions total, ~90 production lines across 6 files, matching the phase split.
+- A-4 (S-32701..S-32706 unused at seeding): ratify/superseded — the ids are now used in the tests, fixtures manifest and docs (grep counts: test 25, docs 14+16, watch 8, manifest 7).
+- A-5 (governor runs `swift test`; no xcodebuild): ratify — the brief's Facts record the `swift test` pass; no app-target file changed in the diff.
+
+## Scenario coverage
+
+S-32701 -> `test/wear_route_wire_test.dart` · group `S-32701 the engine asks the route source for a completed end` (7 tests incl. abandoned/unset/null/followed/pre-start-drop/asked-id) | present
+S-32702 -> `test/wear_route_recording_test.dart` · five new `S-32702` tests (measuring/after-stop/taken-once, wrong id, standing run, never measuring, new start forgets) | present
+S-32703 -> `test/wear_route_keeper_test.dart` · group `S-32703 peek` (6 tests incl. leave-open, after-close, over-1,000) | present
+S-32704 -> `test/sync_protocol_route_test.dart` (4 tests, 1,000/1,001/2/1/valid-fixture) + `test/sync_protocol_fixtures_test.dart` · group `S-001 fixtures` walking the 7 new manifest rows + `SyncProtocolValidatorTests.testS32704ARouteOverOneThousandPointsIsRefused` | present
+S-32705 -> `test/wear_route_wire_test.dart` · group `S-32705 the recorder and the engine wired as wear_main wires them` (both stop orders, standing run, `wear_main.dart` source guard) | present
+S-32706 -> `test/watch_energy_import_test.dart` · `S-32706 a completed end that also carries a route still imports its finish and its energy` | present
+
+## Docs delta
+
+- `docs/wear_os_app_sensors.md` MODIFIED -> applied (old marker "nothing sends, stores or shows the route." replaced by "nothing stores or shows the route." plus the new sending paragraph and expanded "Verified by").
+- `docs/watch_session_capture.md` ADDED -> applied ("**The route.**" paragraph, 2026-11-26).
+- `watch/sync_protocol/PROTOCOL.md` ADDED -> applied (field-table row `route` + one history row).
+- Doc edit the table does not name: both docs' "Doc freshness" date bumps (2026-11-14 and 2026-11-25 → 2026-11-26), and within `wear_os_app_sensors.md` the heading "The route (plan 326a)" → "(plans 326a and 327)" with the rewritten "Verified by" paragraph — all consistent with the MODIFIED row's substance, none stale.

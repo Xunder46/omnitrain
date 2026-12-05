@@ -9,6 +9,7 @@ import 'package:omnitrain/state/settings/settings_state.dart';
 import 'package:omnitrain/state/workout/workout_state.dart';
 import 'package:omnitrain/widgets/session/duration_entry_dialog.dart';
 import 'package:omnitrain/widgets/session/inline_metric_editor.dart';
+import 'package:omnitrain/widgets/session/value_stepper_row.dart';
 import 'helpers/fake_preferences_service.dart';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -229,10 +230,11 @@ void main() {
         final exercises = workoutState.allExercises;
         final roundExercise = exercises.firstWhere(
           (e) => e.capabilities.contains('rounds'),
-          orElse: () => exercises.first,
         );
 
         await routineState.addExerciseToRoutine(roundExercise, 'round');
+        await routineState.saveRoutine();
+        final templateId = routineState.currentTemplate!.id;
 
         await tester.pumpWidget(
           MaterialApp(
@@ -240,6 +242,7 @@ void main() {
               routineState: routineState,
               workoutState: workoutState,
               settingsState: settingsState,
+              templateId: templateId,
             ),
           ),
         );
@@ -249,39 +252,36 @@ void main() {
         await tester.pumpAndSettle();
         // Find exercise card tappable area.
         final exerciseNameFinder = find.text(roundExercise.name);
-        if (exerciseNameFinder.evaluate().isNotEmpty) {
-          await tester.tap(exerciseNameFinder.first);
-          await tester.pumpAndSettle();
-        }
+        expect(exerciseNameFinder, findsWidgets);
+        await tester.tap(exerciseNameFinder.first);
+        await tester.pumpAndSettle();
 
-        // Find the duration InlineMetricEditor.
-        final durationEditors = tester
-            .widgetList<InlineMetricEditor>(find.byType(InlineMetricEditor))
-            .where((e) => e.metricType == 'duration')
-            .toList();
+        // The round length row is a ValueStepperRow; its editor opens the h/m/s
+        // dialog on tap.
+        final lengthRow = find.byWidgetPredicate(
+          (w) => w is ValueStepperRow && w.metricType == 'duration',
+        );
+        expect(lengthRow, findsOneWidget, reason: 'the round length row');
+        final editor = find.descendant(
+          of: lengthRow,
+          matching: find.byType(InlineMetricEditor),
+        );
+        expect(editor, findsOneWidget);
+        await tester.tap(editor);
+        await tester.pumpAndSettle();
 
-        if (durationEditors.isNotEmpty && durationEditors.first.onTap != null) {
-          // Tap it — should invoke the h/m/s dialog via onTap.
-          final durationFinder = find.byWidgetPredicate(
-            (w) => w is InlineMetricEditor && w.metricType == 'duration',
-          );
-          await tester.tap(durationFinder.first);
-          await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        // Assert three TextFields (h/m/s), not one (showMetricEditPopup).
+        expect(find.byType(TextField), findsNWidgets(3));
 
-          if (find.byType(AlertDialog).evaluate().isNotEmpty) {
-            // Assert three TextFields (h/m/s), not one (showMetricEditPopup).
-            expect(find.byType(TextField), findsNWidgets(3));
+        // Assert exactly one 'Ok' button and no 'Cancel'.
+        expect(find.text('Ok'), findsOneWidget);
+        expect(find.text('Cancel'), findsNothing);
+        expect(find.text('Apply'), findsNothing);
 
-            // Assert exactly one 'Ok' button and no 'Cancel'.
-            expect(find.text('Ok'), findsOneWidget);
-            expect(find.text('Cancel'), findsNothing);
-            expect(find.text('Apply'), findsNothing);
-
-            // Dismiss.
-            await tester.tapAt(const Offset(10, 10));
-            await tester.pumpAndSettle();
-          }
-        }
+        // Dismiss.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
       },
     );
   });

@@ -1,0 +1,26 @@
+{
+  "protocolVersion": 1,
+  "messageId": "msg-obs-route-timed-bad",
+  "sessionId": "s-route-bad",
+  "type": "observations_up",
+  "origin": "watch",
+  "sentAt": "2026-11-25T10:56:00Z",
+  "payload": {
+    "events": [
+      {
+        "eventId": "e-bad-route-timed",
+        "entryId": "e-bad-route-timed",
+        "kind": "timed",
+        "loggedAt": "2026-11-25T10:20:00Z",
+        "sessionExerciseId": "sx-run",
+        "exerciseId": "ex-run",
+        "startedAt": "2026-11-25T10:00:00Z",
+        "endedAt": "2026-11-25T10:20:00Z",
+        "route": [
+          { "tMs": 0, "lat": 51.5, "lon": -0.1 },
+          { "tMs": 60000, "lat": 51.5009, "lon": -0.1 }
+        ]
+      }
+    ]
+  }
+}

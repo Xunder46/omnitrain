@@ -82,10 +82,10 @@ committed configuration defines `OMNITRAIN_DIAGNOSTICS`. On the phone the gate i
 it builds `MyApp`: a release build passes null and Settings shows no row. The owner can bring either
 entry back in a release build — `--dart-define=OMNITRAIN_DIAGNOSTICS=true` on the phone,
 `OMNITRAIN_DIAGNOSTICS` in the watch app target's Active Compilation Conditions (Release) or
-`OMNITRAIN_DIAGNOSTICS=1` in the scheme's run action on the watch. Until the first release both gates
-carry a pre-release switch that keeps the entry in release builds too — `kHideDiagnosticsInRelease` on
-the phone and `DiagnosticsEntryPoint.hidesInRelease` on the watch, both `false` — and setting both to
-`true` restores the shipping rule above. Verified by
+`OMNITRAIN_DIAGNOSTICS=1` in the scheme's run action on the watch. Both gates carry a pre-release
+switch: `kHideDiagnosticsInRelease` on the phone (it also gates the Wear wrist) and
+`DiagnosticsEntryPoint.hidesInRelease` on the Apple watch are both `true` from the first public release
+(2026-12-01), so the shipping rule above holds on all three. Verified by
 `WatchDiagnosticsSourceTests.testS17704TheEntryPointIsGatedThroughTheAppTargetGate`,
 `testS17705TheWatchBuildConfigurationsCarryTheRightConditions`,
 `testS17707HidingTheEntryNeverStopsTheRecording`, `test/diagnostics_entry_test.dart` (S-17701,
@@ -113,7 +113,7 @@ is built once in `lib/main.dart`, which notes `launch` (with `previous=`) and re
 `DiagnosticsLifecycleObserver` (`app_lifecycle`, every state). `WatchConnectivityTransport` notes `frame_sent`
 (`<type> delivered`, `queued`, `undelivered` or `failed: <reason>`), `frame_received`, `frame_handler_failed` and
 `link_error`, and `reachability`; a reason is the platform error's code, `timeout`, or the error's type name, never
-its message. Settings, in the APPLE WATCH section, has a `Diagnostics` row with `Copy`: it puts the header (app,
+its message. Settings, in the watch section (APPLE WATCH on iOS, WEAR OS WATCH on Android), has a `Diagnostics` row with `Copy`: it puts the header (app,
 platform, event count) and the events, oldest first, on the clipboard. Verified by `test/diagnostics_log_test.dart`,
 `test/diagnostics_watch_transport_test.dart`, `test/diagnostics_lifecycle_test.dart`,
 `test/diagnostics_wiring_source_test.dart`, `test/settings_diagnostics_test.dart`,
@@ -178,3 +178,5 @@ Verified by `WatchDiagnosticsSendTests` (`watch/watchos/Tests/WatchSessionEngine
 `test/diagnostics_merged_text_test.dart`, `test/settings_diagnostics_watch_log_test.dart`,
 `test/diagnostics_received_storage_test.dart` and `test/diagnostics_file_receive_source_test.dart`; the transfer
 itself needs a real watch and phone (QA step 40).
+
+**On a Wear watch (plan 304).** The Wear wrist has the same button and the same sentences, with a fifth, "Nothing to send." for an empty log. It is not a file transfer: the plugin's `sendDiagnostics` call puts the log text as an asset on one data item (`/omnitrain/diagnostics/watch-log`), and the Android phone's plugin writes it to the same `watch-diagnostics/watch-received.jsonl`, so everything above on the phone applies unchanged. See [wear_os_app.md](../wear_os_app.md) "The diagnostics log". Verified by `test/wear_diagnostics_send_test.dart`; the delivery itself needs a real watch and phone (wear_os_app.md owner check 21).

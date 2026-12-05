@@ -1,0 +1,206 @@
+{
+  "description": "F-POSITION-ECHO (plan 317): when the wrist applies a phone session_snapshot it keeps its OWN current exercise instead of the snapshot's position if the snapshot's position is a slot the wrist moved away from and the snapshot was sent before windowMs after that move. Shared by both wrists (Apple Swift, Wear Dart) so the two rules are checked against one table. Every case starts on the first `from` slot (or `start` when no move), applies the wrist's own `moves` at their `atMs` offsets from baseIso on the wrist's clock, then applies one phone snapshot with envelope sentAt = baseIso + snapshot.sentAtMs whose position is `positionSlot` in `snapshotLadder` (default: `ladder`). `expect` is the slot id the wrist is on afterwards. Slots are sessionExerciseId values.",
+  "baseIso": "2026-01-05T10:00:00.000Z",
+  "windowMs": 10000,
+  "ladder": [
+    "sx-a",
+    "sx-b",
+    "sx-c"
+  ],
+  "cases": [
+    {
+      "name": "S-31701 an echo of the slot just left, sent after the move, is held",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 1000,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-b"
+    },
+    {
+      "name": "S-31702 a snapshot built before the move is held",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": -5000,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-b"
+    },
+    {
+      "name": "S-31703a just inside the window the echo is held",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 9999,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-b"
+    },
+    {
+      "name": "S-31703b exactly at the window the snapshot is the phone's own decision and applies",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 10000,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-a"
+    },
+    {
+      "name": "S-31704 a snapshot naming a third slot is a real phone move and applies",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 1000,
+        "positionSlot": "sx-c"
+      },
+      "expect": "sx-c"
+    },
+    {
+      "name": "S-31705 a snapshot that has caught up with the wrist changes nothing",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 1000,
+        "positionSlot": "sx-b"
+      },
+      "expect": "sx-b"
+    },
+    {
+      "name": "S-31706 an echo of a slot left two moves ago is still held",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        },
+        {
+          "from": "sx-b",
+          "to": "sx-c",
+          "atMs": 2000
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 3000,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-c"
+    },
+    {
+      "name": "S-31707 after going back, the slot just left the second time is held",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        },
+        {
+          "from": "sx-b",
+          "to": "sx-a",
+          "atMs": 3000
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 4000,
+        "positionSlot": "sx-b"
+      },
+      "expect": "sx-a"
+    },
+    {
+      "name": "S-31708 with no wrist move the snapshot's position applies",
+      "start": "sx-a",
+      "moves": [],
+      "snapshot": {
+        "sentAtMs": 1000,
+        "positionSlot": "sx-b"
+      },
+      "expect": "sx-b"
+    },
+    {
+      "name": "S-31709 a snapshot whose ladder no longer holds the wrist's slot applies its own position",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        }
+      ],
+      "snapshotLadder": [
+        "sx-a",
+        "sx-c"
+      ],
+      "snapshot": {
+        "sentAtMs": 1000,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-a"
+    },
+    {
+      "name": "S-31716 the most recent time the slot was left is the one that counts",
+      "start": "sx-a",
+      "moves": [
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 0
+        },
+        {
+          "from": "sx-b",
+          "to": "sx-a",
+          "atMs": 3000
+        },
+        {
+          "from": "sx-a",
+          "to": "sx-b",
+          "atMs": 9000
+        }
+      ],
+      "snapshot": {
+        "sentAtMs": 12000,
+        "positionSlot": "sx-a"
+      },
+      "expect": "sx-b"
+    }
+  ]
+}

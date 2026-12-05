@@ -358,9 +358,9 @@ Used by the post-workout summary screen (not persisted):
 | `SessionGroupMetrics` | same | Per-group summary card metrics (count + effort time or volume) | **Active** — drives the group cards |
 | `ExerciseSummary` | same | Per-exercise stats | **Active** — used by the summary service. Carries `bestWeight` (volume stat), `bestE1RM` (weight-axis PR stat for loaded sets), and `bestReps` (reps-axis PR stat for bodyweight sets). `bestE1RM` and `bestReps` are populated only for `effortKind == 'set'` efforts; an exercise on the weight axis has a non-null `bestE1RM`, an exercise on the reps axis has a non-null `bestReps`, never both. See `docs/plans/stats-summary-fix-pack-plan.md` Items 1 and 2. |
 | `PRAchievement` | same | New personal records | **Active** — inline PR rows on the group cards. Weight-axis (Epley e1RM, `StatsProgressService.epley1RM`) and reps-axis (max reps in a single set, `StatsProgressService.getAllTimeBestReps`) variants both surface here, distinguished by `metricLabel` (`'e1RM'` or `'reps'`). One entry per exercise per session — duplicate rows from cloned blocks are collapsed. Shared source of truth with the in-workout toast and with the PR list in [Records & Trends](records_and_trends.md); the Stats screen renders no PRs (`test/records_and_trends_screen_test.dart`). See `docs/plans/stats-summary-fix-pack-plan.md` PR 1 + Item 2. |
-| `GroupDelta` | same | Per-group comparison chip data vs previous session | **Active** — the per-group progress chip on each group card |
+| `GroupDelta` | same | Per-group comparison chip data vs the last comparable session (same routine, else same type) | **Active** — the per-group progress chip on each group card; returned inside `GroupComparison` with its `ComparisonBasis` (`lib/core/models/session_summary.dart`) |
 | `VolumeComparison` | same | Delta vs previous session | **Retained in model, not rendered.** The earlier standalone volume-comparison surface on the summary was removed; progress feedback now lives as per-group `GroupDelta` chips (see [Session Summary](session_summary.md)). The model class is preserved because the summary service still constructs one internally and tests pin the type. |
-| `SessionTemplateDraft` | same | Draft for save-as-routine | **Active** — the "Save as Routine" flow |
+| `SessionTemplateDraft` | same | Draft handed to the routine editor: the session's blocks as `SessionTemplateBlock`s | **Active** — the "Save as Routine" flow |
 | `SessionTemplateExercise` | same | Exercise entry in draft | **Active** — paired with the draft |
 | `TemplateTargetDraft` | same | Target entry in draft | **Active** — paired with the draft |
 
@@ -417,7 +417,7 @@ A food item with macronutrient metadata. Foods exist in two collections:
 - **Library** (`isCatalog == false`): user-owned foods, the personal logging library. Catalog copies land here via the **Add** button on a catalog row.
 
 Derived getters:
-- `calories`: computed as `(protein * 4 + carbs * 4 + fat * 9).round()` — the macro math is now `double`-precision (so `0.5 g` of fat survives storage), then rounded to `int` at the display boundary because the calorie UI shows whole kcal.
+- `calories`: computed as `(protein * 4 + carbs * 4 + fat * 9).round()`, or the food's own `caloriesOverride` when it carries one (plan 253) — the macro math is now `double`-precision (so `0.5 g` of fat survives storage), then rounded to `int` at the display boundary because the calorie UI shows whole kcal.
 - `netCarbs`: computed as `(carbs - (fiber ?? 0)).round()` — same display-boundary rationale.
 - `isCatalogFood`: `true` when `isCatalog == true`
 - `isLibraryFood`: `true` when `isCatalog == false`
@@ -460,7 +460,7 @@ A frozen snapshot of a logged food for a specific day. Stores complete state at 
 
 Derived getters:
 - `caloriesConsumed`: computed as
-  `(protein * 4 + carbs * 4 + fat * 9) * (amountConsumed / referenceAmount)`,
+  `(protein * 4 + carbs * 4 + fat * 9) * (amountConsumed / referenceAmount)` (the frozen `caloriesOverride` replaces the macro sum when the row has one),
   then rounded to an int. The macros on the snapshot are stored
   per the food's reference, so the scaling factor is
   `amountConsumed / referenceAmount`. Examples:
@@ -579,97 +579,83 @@ The tap step lives in `waterStepMlFor(unit)` (`lib/core/constants/water_constant
 
 ## Watch Capture Models
 
-Covers `SensorSummary` and `WatchInboxEntry` in `lib/data/models/models.dart`,
-stored through the watch-capture methods of `WorkoutRepository` (see
-[DB Integration](db_integration.md#watch-capture-storage)). Decisions D-131 and
-D-132 of `docs/plans/2026-09-25-02-stats-pr2-watch-capture-plan.md`.
-
-### SensorSummary
-
-A heart-rate and step summary the wrist measured over one window of a wrist
-session. It attaches to exactly one target, named by its scope: the
-`TrainingSession` itself, a set block (`SegmentEffort`), a timed or hold entry
-(`TimedInstance`), or a round (`RoundInstance`). Every summary also names the
-session it belongs to, whatever its scope. The scope vocabulary is
-`SensorSummary.scopes`.
-
-Why it is its own model:
-- **Not `metric-heart-rate` observations.** A summary is an average and
-  maximum pair plus steps. An `EffortObservation` holds one value per metric
-  per entry and cannot address a session or a `RoundInstance`. Summaries are
-  measured, never entered, so they must never be read or edited as a manual
-  metric; `metric-heart-rate` stays seeded and unused.
-- **Not new columns on its targets.** `TrainingSession`, `TimedInstance` and
-  `RoundInstance` rows are rebuilt field by field in several places (for
-  example `endSession` and `updateSessionFeeling`), where a new field would be
-  silently dropped.
-
-Invariants:
-- **Refused at construction.** The constructor throws `ArgumentError` for an
-  unknown scope, a session summary aimed at another session, a heart-rate pair
-  that is not both-or-neither, a zero average or one above the maximum,
-  negative steps, steps outside a `timed_instance`, no measured value at all, a
-  reversed window, or a source other than the watch. A missing reading is
-  absence, never zero. Verified by `test/watch_capture_repository_parity_test.dart`
-  (`D-131 refuses a zero heart rate, …`), against both repositories.
-- **One per target, never rewritten.** The id derives from scope and target
-  (`SensorSummary.idFor`) and `createSensorSummary` is put-if-absent
-  (`D-131 stores put-if-absent by scope and target: …`).
-- **Deleted with its target.** A repository delete removes the summaries of
-  every row it deletes, and `deleteSession` removes all of the session's
-  (the `D-131 delete… removes …` tests).
-
-### WatchInboxEntry
-
-One thing the phone learned about a wrist session before it became history:
-a wrist event (origin `watch`), or one of the phone's own annotations on that
-session (origin `phone`): its rating, and the live corrections and deletions
-it sent for a wrist entry. The kind vocabularies are
-`WatchInboxEntry.watchKinds` and `WatchInboxEntry.phoneKinds`. The phone mints
-its annotation ids with `phoneRatingId` and `phoneChangeId`, so each is
-staged at most once.
-
-Why it exists: the wrist delivers a session's observations, rating and end in
-any order, possibly more than once, and possibly across a phone restart.
-Staging each on arrival lets the import into history be idempotent,
-independent of arrival order, and durable.
-
-Invariants:
-- **Put-if-absent by entry id.** The first copy is the record; a redelivered
-  or altered copy never replaces it (`D-132 stages put-if-absent: …`).
-- **Applied once, never deleted, with one exception.** A row keeps its first
-  applied stamp (`D-132 marks rows applied in one batch; …`). Applied rows are
-  the tombstones that keep history the user deleted from being re-created, so
-  no history delete cascades into the inbox
-  (`D-132 the inbox survives deleteSession: …`). The exception is a Discard
-  that has to recover an entry which arrived while the Edit Session screen was
-  open: the stamp is unset on exactly that entry, so the next import pass
-  re-materialises it. The repository half is `clearWatchInboxApplied`
-  (`test/watch_capture_repository_parity_test.dart`, `S-1412`); the Discard is
-  `test/watch_session_edit_restore_late_entry_test.dart` (S-1401).
-- **The payload is frozen.** The event is held as its JSON encoding; the map a
-  caller reads is a fresh copy, and a payload that is not a JSON object is
-  refused (`D-132 a staged payload is JSON, …`).
-- **Kind follows origin.** A phone kind with origin `watch`, a wrist kind with
-  origin `phone`, a kind outside both vocabularies, or a phone id not minted by
-  the helpers is refused (`D-132 WatchInboxEntry refuses a kind outside …`).
-
----
+This section moved to [data_models_watch.md](data_models_watch.md) (`## Watch Capture Models`).
 
 ## Session Energy Model
 
-`SessionEnergy` (`lib/data/models/models.dart`) is the active energy, above
-resting, that one stored session burned. One row per session, keyed by
-`sessionId`: `activeKcal` (double, unrounded), `source` (`estimated` or
-`measured`), `bodyWeightKg` (double ?); an estimate stores the body weight it
-used, required finite and above 0, a `measured` row carries none. The
-constructor refuses a source outside the two, negative or non-finite kcal, a
-`measured` row with a weight and an `estimated` row without one. Not a
-`SensorSummary`: a summary is put-if-absent per target and needs a heart rate
-or steps. A measured row is written by the watch importer from the end's
-`activeEnergyKcal`. Storage: [DB Integration](db_integration.md#session-energy-storage).
-Verified by `test/session_energy_repository_test.dart` (group
-`D-13401 SessionEnergy refuses what the contract refuses`).
+This section moved to [data_models_watch.md](data_models_watch.md) (`## Session Energy Model`).
+
+## Session Route Model
+
+`SessionRoute` (`lib/data/models/models.dart`) is the GPS route a Wear wrist
+recorded for one completed session, sent on the wrist's `session_end` entry.
+One row per session, keyed by `sessionId`: `startedAtMs` — the WRIST's start
+instant the point offsets count from, which may differ a little from the phone
+session's own start — `updatedAtMs`, and 2 to 1,000 `points` (each
+`SessionRoutePoint`: an integer `tMs` at least 0, strictly increasing; `lat`
+finite in -90..90; `lon` finite in -180..180). The constructor refuses an
+empty session id, a negative instant, a point count outside the range, a
+decreasing `tMs` and a bad coordinate. `absoluteMs(index)` is
+`startedAtMs + tMs`; `hasSameRoute` compares the session, the start and the
+points and ignores `updatedAtMs`; the points list is unmodifiable. Storage:
+[DB Integration](db_integration.md#session-route-storage). The row is
+temporary: `WorkoutRepository.deleteSessionRoute` removes it once Health
+Connect has the route, so an attached run leaves none behind (plan 341;
+`test/session_route_repository_test.dart`:
+`S-34105 deleteSessionRoute removes the stored route`). Verified by
+`test/session_route_repository_test.dart` (group
+`S-32801 SessionRoute refuses what the contract refuses`: tests
+`toMap and fromMap round-trip the route, its points and its absolute times`,
+`the points list is unmodifiable`,
+`hasSameRoute compares the session, the start and the points only`).
+
+## Session Heart Rate Model
+
+`SessionHeartRate` (`lib/data/models/models.dart`) is the heart-rate series a
+Wear wrist recorded for one completed session, sent on the wrist's
+`session_end` entry (plan 348). One row per session, keyed by `sessionId`:
+`startedAtMs` — the WRIST's start instant the offsets count from, which may
+differ a little from the phone session's own start — `updatedAtMs`, and 2 to
+360 `points` (each `SessionHeartRatePoint`: an integer `tMs` at least 0 and
+not smaller than the one before — equal times are allowed, unlike the route's
+strictly increasing ones; `bpm` finite from 1 to 300). The constructor refuses
+an empty session id, a negative instant, a point count outside the range, a
+decreasing `tMs` and a bpm outside 1..300. `absoluteMs(index)` is
+`startedAtMs + tMs`; `hasSameSeries` compares the session, the start and the
+points and ignores `updatedAtMs`. Storage:
+[DB Integration](db_integration.md#session-heart-rate-storage). The watch
+importer builds the row from the end's `startedAt` and `loggedAt`
+(`test/watch_heart_rate_import_test.dart`, group
+`the wrist's heart-rate series through the watch importer (${harness.name})`:
+`S-34904 a completed end stores the series, the energy and the route exactly
+as before`). Verified by `test/session_heart_rate_repository_test.dart`
+(group `S-34901 SessionHeartRate refuses what the contract refuses`: tests
+`the fixture series is accepted`,
+`an empty session id and negative instants are refused`,
+`fewer than two and more than 360 points are refused`,
+`point times start at zero and never decrease`,
+`equal point times are accepted`,
+`beats per minute outside 1..300 or non-finite are refused`,
+`one and 300 BPM, two points and 360 points are accepted`,
+`toMap and fromMap round-trip the series, its points and its absolute
+times`).
+
+## Backup Snapshot Model
+
+### `BackupSnapshot`
+
+**File**: `lib/data/models/backup_snapshot.dart`
+
+The user-data side of one store, in the shape the backup file carries it: three maps keyed by box
+name and stored key — `collections` (map boxes as stored), `lists` (list boxes), `meta`
+(preferences and tombstones; bool, int or String only) — plus the store's `dataVersion` and
+`catalogVersion`. The foods the user created ride in a collection of their own, `created_foods` (plan 354). Built by `WorkoutRepository.exportSnapshot`, applied by `importSnapshot`;
+allowlist, exclusions and restore rules are
+[DB Integration](db_integration.md#backup-file)'s.
+
+Verified by `test/backup_snapshot_repository_test.dart` (groups `Mock — backup snapshot`,
+`Hive — backup snapshot`: `S-27801 a snapshot restores into a fresh store, row for row`) and by
+`test/backup_codec_test.dart` (`S-27812 stored values survive the backup text exactly`).
 
 ---
 
@@ -814,4 +800,4 @@ owns the two windows, the qualification test and the card's copy builder; it tak
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-07-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.

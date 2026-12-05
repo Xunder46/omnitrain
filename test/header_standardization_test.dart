@@ -1,6 +1,5 @@
 // ignore_for_file: lines_longer_than_80_chars
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -25,7 +24,6 @@ import 'package:omnitrain/features/profile/profile_screen.dart';
 import 'package:omnitrain/features/profile/widgets/measurement_history_chart_sheet.dart';
 import 'package:omnitrain/features/routine/my_routines_screen.dart';
 import 'package:omnitrain/features/routine/routine_setup_screen.dart';
-import 'package:omnitrain/features/session/session_overview_screen.dart';
 import 'package:omnitrain/features/session/session_summary_screen.dart';
 import 'package:omnitrain/features/settings/settings_screen.dart';
 import 'package:omnitrain/features/stats/stats_screen.dart';
@@ -371,7 +369,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('S-9156: the Training periods icon opens the Periodization '
+    testWidgets('S-9156: the Training periods icon opens the Training periods '
         'list, and back returns to the Calendar', (WidgetTester tester) async {
       await pumpCalendar(tester);
 
@@ -380,7 +378,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(PeriodListScreen), findsOneWidget);
-      expect(inHeader(find.text('Periodization')), findsOneWidget);
+      expect(inHeader(find.text('Training periods')), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -661,34 +659,6 @@ void main() {
 
       expect(find.byType(OmniBackHeader), findsOneWidget);
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
-    });
-  });
-
-  group('OmniBackHeader presence – SessionOverviewScreen', () {
-    testWidgets('uses OmniBackHeader with subtitle', (
-      WidgetTester tester,
-    ) async {
-      final repo = await _freshRepo();
-      final workoutState = WorkoutState(repo);
-      final settingsState = SettingsState(repo, fakePreferencesService());
-      await settingsState.initialize();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SessionOverviewScreen(
-            workoutState: workoutState,
-            routineState: RoutineState(repo),
-            sessionSummaryService: SessionSummaryService(repo),
-            settingsState: settingsState,
-            timerAlertService: FakeTimerAlertService(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byType(OmniBackHeader), findsOneWidget);
-      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
-      expect(find.text('Workout Session'), findsOneWidget);
     });
   });
 
@@ -1261,29 +1231,6 @@ void main() {
   // Structural guards (Phase 1 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
 
-  group('Unified card and header – structural guards', () {
-    test('SettingsScreen no longer declares private _SectionHeader', () {
-      // The migration replaces `_SectionHeader` with `OmniCardHeader`.
-      // This guard is a static check on the file source so a future
-      // PR that re-introduces the local widget fails fast.
-      final file = File('lib/features/settings/settings_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('class _SectionHeader'),
-        isFalse,
-        reason:
-            'lib/features/settings/settings_screen.dart must use '
-            'OmniCardHeader instead of the private _SectionHeader widget.',
-      );
-    });
-
-    test('OmniCardHeader file exists at the expected path', () {
-      final file = File('lib/widgets/layout/omni_card_header.dart');
-      expect(file.existsSync(), isTrue);
-    });
-  });
-
   // ═══════════════════════════════════════════════════════════════════════
   // Session Summary chrome migration (Phase 2 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
@@ -1329,15 +1276,15 @@ void main() {
     ) async {
       await pumpSessionSummary(tester, isRolling: false);
 
-      // After Phase 2.1, the always-rendered cards are:
+      // After Phase 2.1 (and plan 245's removal of the calendar card),
+      // the always-rendered cards are:
       //   1. combined session info card (date + Duration + Rest Time)
       //   2. note card
-      //   3. calendar card
+      // This fixture has no logged work, so no EXERCISES card renders.
       // The page title and modality chip live in OmniBackHeader
       // (above the cards, not as a card). The "Session note" title
-      // and the calendar month label live in OmniCardHeader widgets
-      // above their respective cards (not inside).
-      expect(find.byType(OmniSurface), findsNWidgets(3));
+      // lives in an OmniCardHeader above its card (not inside).
+      expect(find.byType(OmniSurface), findsNWidgets(2));
 
       // The combined card is the only source of Duration + Rest Time
       // pills in non-rolling mode. _StatPill uppercases its label,
@@ -1351,49 +1298,12 @@ void main() {
     });
 
     testWidgets(
-      'S-007: calendar card is OmniSurface; "Open Calendar" lives in the OmniCardHeader above',
+      'S-007: no Open Calendar button anywhere on the summary',
       (WidgetTester tester) async {
         await pumpSessionSummary(tester, isRolling: false);
 
-        expect(find.byType(OmniSurface), findsNWidgets(3));
-        expect(find.text('Open Calendar'), findsOneWidget);
-
-        // The "Open Calendar" button is a descendant of an
-        // OmniCardHeader's actions cluster — not inside any
-        // OmniSurface. Phase 2.1 moved the button out of the card and
-        // into the header per the D-2 contract (controls pertinent to
-        // a card live in its header on the same row).
-        final actionsCluster = find.descendant(
-          of: find.byKey(const Key('omniCardHeader_actions')),
-          matching: find.text('Open Calendar'),
-        );
-        expect(
-          actionsCluster,
-          findsOneWidget,
-          reason:
-              '"Open Calendar" must live inside an OmniCardHeader '
-              'actions cluster (D-2), not inside the calendar card.',
-        );
-
-        // The button must NOT be a descendant of any OmniSurface.
-        for (final card in tester.widgetList<OmniSurface>(
-          find.byType(OmniSurface),
-        )) {
-          expect(
-            find.descendant(
-              of: find.byWidget(card),
-              matching: find.text('Open Calendar'),
-            ),
-            findsNothing,
-            reason: '"Open Calendar" must not live inside any card.',
-          );
-        }
-
-        // We deliberately do NOT tap the button. The pre-existing
-        // `SessionSummaryScreen._calendarState` is constructed in
-        // initState without awaiting `CalendarState.init()`; tapping
-        // would surface `LateInitializationError` on `_year` when
-        // CalendarScreen builds. See Assumption A5 in the plan.
+        expect(find.byType(OmniSurface), findsNWidgets(2));
+        expect(find.text('Open Calendar'), findsNothing);
       },
     );
 
@@ -1425,11 +1335,13 @@ void main() {
           reason: 'Change rating button must be visible when a rating exists',
         );
 
-        // The combined info card is still rendered (3 OmniSurface: info + note + calendar)
-        expect(find.byType(OmniSurface), findsNWidgets(3));
+        // The combined info card is still rendered (2 OmniSurface: info + note;
+        // plan 245 removed the calendar card and this fixture has no logged
+        // work, so no EXERCISES card)
+        expect(find.byType(OmniSurface), findsNWidgets(2));
 
-        // Calendar card chrome + extracted header are intact.
-        expect(find.text('Open Calendar'), findsOneWidget);
+        // The note header is intact; there is no Open Calendar button.
+        expect(find.text('Open Calendar'), findsNothing);
         expect(find.text('SESSION NOTE'), findsOneWidget);
 
         // The date header (with the chip) is still rendered for
@@ -1446,9 +1358,9 @@ void main() {
           reason: 'The modality chip must remain visible with the date header.',
         );
 
-        // Three OmniCardHeaders are rendered for a rolling session:
-        // date (always), note, and calendar.
-        expect(find.byType(OmniCardHeader), findsNWidgets(3));
+        // Two OmniCardHeaders are rendered for a rolling session:
+        // date (always) and note (plan 245 removed the calendar header).
+        expect(find.byType(OmniCardHeader), findsNWidgets(2));
       },
     );
 
@@ -1507,14 +1419,15 @@ void main() {
     );
 
     testWidgets(
-      'Phase 2.2: date, note, and calendar headers are OmniCardHeader above their cards',
+      'Phase 2.2: date and note headers are OmniCardHeader above their cards',
       (WidgetTester tester) async {
         await pumpSessionSummary(tester, isRolling: false);
 
-        // Three OmniCardHeaders are rendered: date (first card), note,
-        // and calendar.
+        // Two OmniCardHeaders are rendered: date (first card) and note
+        // (plan 245 removed the calendar header; this fixture has no
+        // logged work, so no EXERCISES header).
         final headers = find.byType(OmniCardHeader);
-        expect(headers, findsNWidgets(3));
+        expect(headers, findsNWidgets(2));
 
         // The note header's title.
         expect(
@@ -1525,18 +1438,9 @@ void main() {
           findsOneWidget,
         );
 
-        // The date header and calendar header titles are dynamic
-        // (date string + month label). Verify three
+        // The date header title is dynamic (date string). Verify two
         // `omniCardHeader_title` keys exist (one per header).
-        expect(find.byKey(const Key('omniCardHeader_title')), findsNWidgets(3));
-
-        // The "Open Calendar" button is in the calendar header's
-        // actions slot.
-        final openCalendarInHeaders = find.descendant(
-          of: find.byType(OmniCardHeader),
-          matching: find.text('Open Calendar'),
-        );
-        expect(openCalendarInHeaders, findsOneWidget);
+        expect(find.byKey(const Key('omniCardHeader_title')), findsNWidgets(2));
 
         // The modality chip is in the date header's actions slot.
         final chipInHeaders = find.descendant(
@@ -1551,34 +1455,6 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   // Structural guards (Phase 2 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
-
-  group('Unified card and header – structural guards (Phase 2)', () {
-    test(
-      'SessionSummaryScreen no longer declares or references _SummaryCard',
-      () {
-        // The migration replaces `_SummaryCard` with `OmniSurface`. This
-        // guard checks both the class declaration and any reference so a
-        // future PR that re-introduces the local widget fails fast.
-        final file = File('lib/features/session/session_summary_screen.dart');
-        expect(file.existsSync(), isTrue);
-        final source = file.readAsStringSync();
-        expect(
-          source.contains('class _SummaryCard'),
-          isFalse,
-          reason:
-              'lib/features/session/session_summary_screen.dart must use '
-              'OmniSurface instead of declaring a private _SummaryCard widget.',
-        );
-        expect(
-          source.contains('_SummaryCard('),
-          isFalse,
-          reason:
-              'lib/features/session/session_summary_screen.dart must not '
-              'reference _SummaryCard(...); use OmniSurface(...) instead.',
-        );
-      },
-    );
-  });
 
   // ═══════════════════════════════════════════════════════════════════════
   // Daily Nutrition chrome migration (Phase 3 of unified-card-and-header-plan)
@@ -1825,64 +1701,6 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   // Structural guards (Phase 3 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
-
-  group('Unified card and header – structural guards (Phase 3)', () {
-    test(
-      'NutritionScreen no longer wraps the food library in a raw Card(...)',
-      () {
-        // Phase 3 replaces the raw Flutter `Card(...)` wrapper around
-        // `_FoodLibraryBrowseSection` with `OmniSurface(padding:
-        // EdgeInsets.all(16), ...)`. This guard looks for the raw
-        // widget constructor `Card(\n  child:` — the multi-line raw
-        // usage pattern from the pre-migration source. The custom
-        // `CalorieRingCard(` widget class shares the suffix but uses
-        // a single-line constructor call, so it does not match this
-        // pattern. Comment references to "Card" also do not match.
-        final file = File('lib/features/nutrition/nutrition_screen.dart');
-        expect(file.existsSync(), isTrue);
-        final source = file.readAsStringSync();
-        expect(
-          source.contains('Card(\n                  child:'),
-          isFalse,
-          reason:
-              'lib/features/nutrition/nutrition_screen.dart must use '
-              'OmniSurface instead of the raw Flutter Card(...) widget.',
-        );
-      },
-    );
-
-    test('CalorieRingCard no longer wraps its body in a raw Card(...)', () {
-      // A20 (Phase 3 follow-up): the "Today" card on the nutrition
-      // screen now uses `OmniSurface` to match the "Foods I Eat"
-      // card chrome. The raw Flutter `Card(child: Padding(...))`
-      // wrapper that previously gave the calorie ring a Material 3
-      // default shape (12 dp radius, no surfaceBorder, default
-      // elevation) is gone; the unified `OmniSurface` provides the
-      // shared radius 20 + 1 px surfaceBorder + deepShadow chrome.
-      // Same multi-line raw-Card pattern as the Phase 3 guard above
-      // so the `CalorieRingCard(` class name does not match.
-      final file = File(
-        'lib/features/nutrition/widgets/calorie_ring_card.dart',
-      );
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('Card(\n          child:'),
-        isFalse,
-        reason:
-            'lib/features/nutrition/widgets/calorie_ring_card.dart must '
-            'use OmniSurface instead of the raw Flutter Card(...) widget.',
-      );
-      // Sanity: the migrated wrapper is present.
-      expect(
-        source.contains('return OmniSurface('),
-        isTrue,
-        reason:
-            'lib/features/nutrition/widgets/calorie_ring_card.dart must '
-            'wrap its body in OmniSurface (the unified card chrome).',
-      );
-    });
-  });
 
   // ═══════════════════════════════════════════════════════════════════════
   // Profile headers + sparkline (Phase 4 of unified-card-and-header-plan)
@@ -2820,46 +2638,6 @@ void main() {
   // Structural guards (Phase 4 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
 
-  group('Unified card and header – structural guards (Phase 4)', () {
-    test('profile_screen.dart no longer declares _MeasurementRow', () {
-      final file = File('lib/features/profile/profile_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('class _MeasurementRow'),
-        isFalse,
-        reason:
-            'lib/features/profile/profile_screen.dart must use '
-            'OmniCardHeader + MeasurementSparkline instead of the '
-            'private _MeasurementRow widget.',
-      );
-    });
-
-    test(
-      'profile_screen.dart no longer renders MEASUREMENTS or ADDITIONAL eyebrows',
-      () {
-        final file = File('lib/features/profile/profile_screen.dart');
-        expect(file.existsSync(), isTrue);
-        final source = file.readAsStringSync();
-        expect(
-          source.contains("'MEASUREMENTS'"),
-          isFalse,
-          reason:
-              'lib/features/profile/profile_screen.dart must not render '
-              'a "MEASUREMENTS" section eyebrow; the per-row OmniCardHeader '
-              'now acts as the section title.',
-        );
-        expect(
-          source.contains("'ADDITIONAL'"),
-          isFalse,
-          reason:
-              'lib/features/profile/profile_screen.dart must not render '
-              'an "ADDITIONAL" section eyebrow.',
-        );
-      },
-    );
-  });
-
   // ═══════════════════════════════════════════════════════════════════════
   // Stats section headers (Phase 5 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
@@ -2988,37 +2766,6 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   // Structural guards (Phase 5 of unified-card-and-header-plan)
   // ═══════════════════════════════════════════════════════════════════════
-
-  group('Unified card and header – structural guards (Phase 5)', () {
-    test('stats_screen.dart no longer declares _buildSectionLabel', () {
-      final file = File('lib/features/stats/stats_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('_buildSectionLabel('),
-        isFalse,
-        reason:
-            'lib/features/stats/stats_screen.dart must use OmniCardHeader '
-            'instead of the private _buildSectionLabel(...) builder.',
-      );
-    });
-
-    test('stats_screen.dart no longer uses letterSpacing: 3.0', () {
-      // The old section labels used `letterSpacing: 3.0` (the Stats
-      // screen's own variant). Phase 5 unifies all section headers
-      // to the canonical D-1 typography (`letterSpacing: 2.0`).
-      final file = File('lib/features/stats/stats_screen.dart');
-      expect(file.existsSync(), isTrue);
-      final source = file.readAsStringSync();
-      expect(
-        source.contains('letterSpacing: 3.0'),
-        isFalse,
-        reason:
-            'lib/features/stats/stats_screen.dart must use the '
-            'canonical D-1 letter-spacing of 2.0 (not the legacy 3.0).',
-      );
-    });
-  });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -1,15 +1,19 @@
 /// The one file that imports the watch link package.
 ///
 /// Plan: `docs/plans/2026-10-21-47a-watch-link-plugin-plan/2026-10-21-47a-watch-link-plugin-plan.md`
-/// (D-4, D-5). `omnitrain_watch_link` wraps `WCSession` on iOS and is this
-/// repository's own plugin; keeping it here means a swap — a different package,
-/// or the Wear APIs on Android — is a change to this file and nothing else (see
-/// `WatchMessageChannel`). It also exposes the OS queue: listing the transfers
-/// the OS still holds and cancelling them by id (`WatchQueueControl`).
+/// (D-4, D-5), extended to Android by plan 280 (D-28004). `omnitrain_watch_link`
+/// is this repository's own plugin: `WCSession` on iOS, the Wear OS data layer
+/// on Android, one `WatchLink` API over both. Keeping it here means a swap — a
+/// different package, or another platform's watch APIs — is a change to this
+/// file and nothing else (see `WatchMessageChannel`). It also exposes the OS
+/// queue: listing the transfers the OS still holds and cancelling them by id
+/// (`WatchQueueControl`).
 library;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:omnitrain_watch_link/omnitrain_watch_link.dart';
 
+import 'watch_frame_wire.dart';
 import 'watch_link_info.dart';
 import 'watch_queue_control.dart';
 import 'watch_transport.dart';
@@ -55,14 +59,27 @@ class WatchConnectivityChannel
       .where((event) => event is WatchLinkReachability)
       .map((event) => (event as WatchLinkReachability).reachable);
 
+  /// The plugin's refusal is rethrown as the platform's own exception, so the
+  /// transport can log the radio's code (`send_failed`, `not_reachable`) and
+  /// never knows the plugin's type.
   @override
-  Future<void> send(Map<String, Object?> frame) => _link.sendMessage(frame);
+  Future<void> send(Map<String, Object?> frame) async {
+    try {
+      await _link.sendMessage(wireSafeFrame(frame));
+    } on WatchLinkException catch (error) {
+      throw PlatformException(code: error.code, message: error.message);
+    }
+  }
 
   /// The plugin answers `queued` or `already_queued`; both mean the OS holds
   /// the frame, which is the whole answer the transport needs.
   @override
   Future<void> queue(Map<String, Object?> frame) async {
-    await _link.transferUserInfo(frame);
+    try {
+      await _link.transferUserInfo(wireSafeFrame(frame));
+    } on WatchLinkException catch (error) {
+      throw PlatformException(code: error.code, message: error.message);
+    }
   }
 
   @override

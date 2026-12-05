@@ -62,7 +62,7 @@ SyncProtocolValidator _validator() {
   return SyncProtocolValidator({
     for (final file in root.listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.json'))
-        file.path.substring(root.path.length + 1): jsonDecode(
+        file.path.substring(root.path.length + 1).replaceAll(r'\', '/'): jsonDecode(
           file.readAsStringSync(),
         ),
   });
@@ -1118,12 +1118,18 @@ void main() {
       final surface = WatchLoggingState(engine: engine, clock: () => _now);
 
       // Plank carries `time` and `hold`, which the capability rule reads as a
-      // hold. The routine declared `timed`, and the routine is what the user set
-      // up: the wrist shows the duration the plan asks for, not a hold timer.
+      // hold. The routine declared `timed`, and the routine is what the user
+      // set up: the wrist keeps the kind, and the effort's length is its own
+      // clock — a timed effort carries no dialled duration row any more
+      // (plan 330).
       expect(surface.effortKind, WatchEffortKind.timed);
+      expect(surface.isTimedWork, isTrue);
       expect(
         surface.fields.map((field) => field.metricKey),
-        contains(WatchMetricKey.duration),
+        isEmpty,
+        reason:
+            'a timed effort has no value rows (plan 330): the distance row '
+            'exists only while the running window measures movement',
       );
     });
 

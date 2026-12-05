@@ -74,22 +74,18 @@ Exercise _pickExercise(List<Exercise> exercises, String effortKind) {
             e.capabilities.contains('sets') &&
             e.capabilities.contains('load') &&
             e.capabilities.contains('reps'),
-        orElse: () => exercises.first,
       );
     case 'timed':
       return exercises.firstWhere(
         (e) => e.capabilities.contains('time'),
-        orElse: () => exercises.first,
       );
     case 'round':
       return exercises.firstWhere(
         (e) => e.capabilities.contains('rounds'),
-        orElse: () => exercises.first,
       );
     case 'drill':
       return exercises.firstWhere(
         (e) => e.capabilities.contains('hold'),
-        orElse: () => exercises.first,
       );
     default:
       return exercises.first;

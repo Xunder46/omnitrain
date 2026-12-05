@@ -5,6 +5,8 @@ import '../../core/services/routine_session_service.dart';
 import '../../core/services/session_summary_service.dart';
 import '../../core/models/app_version_info.dart';
 import '../../core/services/diagnostics_log.dart';
+import '../../core/services/backup_file_gateway.dart';
+import '../../core/services/backup_service.dart';
 import '../../state/workout/workout_state.dart';
 import '../../state/home/home_state.dart';
 import '../../state/routine/routine_state.dart';
@@ -22,6 +24,7 @@ import '../routine/my_routines_screen.dart';
 import '../calendar/calendar_screen.dart';
 import '../profile/profile_screen.dart';
 import '../settings/settings_screen.dart';
+import '../../app/startup_root.dart';
 import '../stats/stats_screen.dart';
 import '../exercise/exercise_library_screen.dart';
 import 'widgets/nutrition_summary_card.dart';
@@ -107,6 +110,11 @@ class HomeScreen extends StatefulWidget {
   /// Null without a log, and Settings then carries no Diagnostics row.
   final DiagnosticsLog? diagnostics;
 
+  /// Backup service and file gateway, handed on to Settings (plan 278b
+  /// D-27828). Null without either, and Settings then carries no DATA section.
+  final BackupService? backupService;
+  final BackupFileGateway? backupFileGateway;
+
   HomeScreen({
     super.key,
     required this.workoutState,
@@ -127,6 +135,8 @@ class HomeScreen extends StatefulWidget {
     this.appVersionInfo,
     this.watchLinkState,
     this.diagnostics,
+    this.backupService,
+    this.backupFileGateway,
     RestNotificationService? restNotificationService,
   }) : restNotificationService =
            restNotificationService ?? RestNotificationService.noop();
@@ -137,6 +147,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  /// Wakes once at the next midnight (plan 272).
+  Timer? _midnightTimer;
+
   static const double _minSheetExtent = 0.0;
   double _maxSheetExtent = 0.9;
 
@@ -177,6 +190,7 @@ class _HomeScreenState extends State<HomeScreen>
     // The future is fire-and-forget; the loads run in the
     // background and notify listeners when complete.
     unawaited(_runInitialLoad());
+    _scheduleMidnightRollover();
 
     // Silent session restoration logic
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -223,6 +237,7 @@ class _HomeScreenState extends State<HomeScreen>
     _sheetExtent.removeListener(_onSheetExtentChanged);
     _sheetExtent.dispose();
     _hintController.dispose();
+    _midnightTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -257,7 +272,24 @@ class _HomeScreenState extends State<HomeScreen>
     // Plan 237: a resume after midnight must show the new day, not yesterday's.
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(widget.nutritionState.rolloverIfDayChanged());
+      // The clock or time zone may have moved while away.
+      _scheduleMidnightRollover();
     }
+  }
+
+  /// Plan 272: the app left open on Home while midnight passes. One timer
+  /// sleeps until just after the next midnight (it does not poll), asks for the
+  /// rollover, and sets the next one. A phone that was asleep at midnight runs
+  /// it on resume instead (above).
+  void _scheduleMidnightRollover() {
+    _midnightTimer?.cancel();
+    final wait =
+        widget.nutritionState.untilNextDay() + const Duration(seconds: 1);
+    _midnightTimer = Timer(wait, () async {
+      if (!mounted) return;
+      await widget.nutritionState.rolloverIfDayChanged();
+      if (mounted) _scheduleMidnightRollover();
+    });
   }
 
   void _onSheetExtentChanged() {
@@ -1117,7 +1149,7 @@ class _HomeScreenState extends State<HomeScreen>
         icon: Icons.tune,
         onTap: () => OmniNavigator.push(
           context,
-          (_) => SettingsScreen(
+          (ctx) => SettingsScreen(
             settingsState: widget.settingsState,
             timerAlertService: widget.timerAlertService,
             restNotificationService: widget.restNotificationService,
@@ -1127,6 +1159,9 @@ class _HomeScreenState extends State<HomeScreen>
                 const AppVersionInfo(version: '0.0.0', build: '0'),
             watchLinkState: widget.watchLinkState,
             diagnostics: widget.diagnostics,
+            backupService: widget.backupService,
+            backupFileGateway: widget.backupFileGateway,
+            onDataRestored: AppRestart.maybeOf(ctx)?.showRestartRequired,
           ),
         ),
       ),

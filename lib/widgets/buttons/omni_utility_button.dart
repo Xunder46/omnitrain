@@ -64,10 +64,11 @@ class OmniUtilityButton extends StatelessWidget {
 /// on the session summary).
 ///
 /// A bare icon does not read as a control, so the piece always draws the
-/// outline; it is [OmniTheme.buttonUtilityRadius] on a square of [size], which
-/// is also the smallest tap target the app allows. [tooltip] is both the
-/// tooltip and the screen-reader label and is required, so an icon-only button
-/// can never ship unnamed. `test/omni_utility_button_test.dart` pins the look.
+/// outline; it is [OmniTheme.buttonUtilityRadius] on a square of [dimension],
+/// which defaults to the smallest tap target the app allows. [tooltip] is both
+/// the tooltip and the screen-reader label and is required, so an icon-only
+/// button can never ship unnamed. `test/omni_utility_button_test.dart` pins
+/// the look.
 class OmniUtilityIconButton extends StatelessWidget {
   /// Icon drawn in the middle of the square.
   final IconData icon;
@@ -81,12 +82,16 @@ class OmniUtilityIconButton extends StatelessWidget {
   /// Key placed on the inner [OutlinedButton].
   final Key? buttonKey;
 
+  /// Side of the square; 48 unless a host needs Done's height.
+  final double dimension;
+
   const OmniUtilityIconButton({
     super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
     this.buttonKey,
+    this.dimension = size,
   });
 
   /// Side of the square, which is the minimum tap target.
@@ -110,8 +115,8 @@ class OmniUtilityIconButton extends StatelessWidget {
               ),
             ),
           ),
-          fixedSize: const WidgetStatePropertyAll(Size.square(size)),
-          minimumSize: const WidgetStatePropertyAll(Size.square(size)),
+          fixedSize: WidgetStatePropertyAll(Size.square(dimension)),
+          minimumSize: WidgetStatePropertyAll(Size.square(dimension)),
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),
         ),
         child: Icon(icon, size: iconSize, semanticLabel: tooltip),

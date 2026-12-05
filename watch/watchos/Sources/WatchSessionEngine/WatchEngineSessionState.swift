@@ -80,6 +80,35 @@ final class WatchEngineSessionState {
         return appliedChangeIds.insert(changeId).inserted
     }
 
+    /// Plan 317 (D-31703): the instants the wrist itself left slots, in memory
+    /// only — the last 8, bound to the held session id and dropped when the
+    /// session changes. `fill(...)` (a relaunch) deliberately touches nothing
+    /// here: a relaunch builds a new box, so the memory is empty by construction
+    /// and a snapshot arriving after it applies as today (S-31713).
+    private var wristMoves: [(leftSlotId: String, at: Date)] = []
+    private var wristMovesSession: String?
+
+    /// Remembers that the wrist left `leftSlotId` at `at` while on `sessionId`
+    /// (plan 317, D-31703): the last 8, dropped when the session changes.
+    func noteMove(sessionId: String, leftSlotId: String, at: Date) {
+        lock.lock()
+        defer { lock.unlock() }
+        if wristMovesSession != sessionId {
+            wristMoves = []
+            wristMovesSession = sessionId
+        }
+        wristMoves.append((leftSlotId, at))
+        if wristMoves.count > 8 { wristMoves.removeFirst() }
+    }
+
+    /// The most recent instant the wrist left `slotId` on `sessionId`, or nil.
+    func latestLeave(sessionId: String, slotId: String) -> Date? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard wristMovesSession == sessionId else { return nil }
+        return wristMoves.last(where: { $0.leftSlotId == slotId })?.at
+    }
+
     /// The `sentAt` of the newest snapshot applied, or nil when none has been.
     func snapshotWatermark() -> Date? {
         lock.lock()

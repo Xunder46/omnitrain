@@ -275,6 +275,17 @@ void main() {
 
         final deps = await _buildDeps(modality: 'resistance_lifting');
         await _addSetExerciseWithOpenRest(deps);
+        // More exercises than one 360x640 screen holds, so the list scrolls and
+        // its tail really sits under the strip's reach.
+        final repsExercise = (await deps.repo.getExercises()).firstWhere(
+          (e) => e.capabilities.contains('reps'),
+        );
+        for (var i = 0; i < 4; i++) {
+          await deps.workoutState.addExerciseToSession(
+            repsExercise,
+            chosenMetric: 'reps',
+          );
+        }
 
         await tester.pumpWidget(_buildSessionScreen(deps));
         await _dismissPickerIfOpen(tester);
@@ -285,36 +296,26 @@ void main() {
         expect(listFinder, findsOneWidget);
         final state = tester.state<ScrollableState>(listFinder);
         final maxScroll = state.position.maxScrollExtent;
+        expect(maxScroll, greaterThan(0), reason: 'the list must scroll');
         state.position.jumpTo(maxScroll);
         await tester.pumpAndSettle();
 
         final stripRect = tester.getRect(_strip());
-        final addBar = find.byWidgetPredicate(
-          (w) =>
-              w is Padding &&
-              w.child is Row &&
-              // _buildAddExerciseAndBlockBar builds a Row with text
-              // labels including "Add Exercise" / "Add Block".
-              find
-                  .descendant(
-                    of: find.byWidgetPredicate((e) => e == w),
-                    matching: find.byType(Text),
-                  )
-                  .evaluate()
-                  .any(
-                    (e) => (e.widget as Text).data?.contains('Add ') ?? false,
-                  ),
+        // The bar's last control is the Add Block button.
+        final addBar = find.byKey(const Key('add-block'));
+        expect(
+          addBar,
+          findsOneWidget,
+          reason: 'the Add Exercise/Block bar must exist at the list tail',
         );
-        if (addBar.evaluate().isNotEmpty) {
-          final addBarRect = tester.getRect(addBar);
-          expect(
-            addBarRect.bottom <= stripRect.top,
-            isTrue,
-            reason:
-                'the final list item (Add Exercise/Block bar) must be '
-                'fully above the strip — not covered',
-          );
-        }
+        final addBarRect = tester.getRect(addBar);
+        expect(
+          addBarRect.bottom <= stripRect.top,
+          isTrue,
+          reason:
+              'the final list item (Add Exercise/Block bar) must be '
+              'fully above the strip — not covered',
+        );
       },
     );
   });

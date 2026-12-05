@@ -13,6 +13,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnitrain/core/models/exercise_metric.dart';
+import 'package:omnitrain/core/models/session_summary.dart';
 import 'package:omnitrain/core/services/stats_progress_service.dart';
 import 'package:omnitrain/data/models/models.dart';
 import 'package:omnitrain/data/repositories/workout_repository.dart';
@@ -187,6 +188,12 @@ Future<SessionSummaryBuilder> builderFor(
           await repo.getRoundInstances(effort.id),
         );
       }
+      if (effort.effortKind == 'timed' || effort.effortKind == 'drill') {
+        timerManager.setTimedInstances(
+          effort.id,
+          await repo.getTimedInstances(effort.id),
+        );
+      }
     }
   }
   return SessionSummaryBuilder(
@@ -334,6 +341,44 @@ void main() {
         expect(carry.best.metric, NativeMetric.reps);
         expect(carry.best.value, 30);
         expect(carry.best.addedWeightKg, 10);
+      });
+
+      test('S-904f a tie on the best reps keeps the larger added weight, '
+          'whichever set came later', () async {
+        await seedExercise(repo, id: 'ex-dip', name: 'Dip');
+        await seedSession(repo, sessionId: 's-904f', daysAgo: 1);
+        await addSetEffort(
+          repo,
+          segmentId: 'seg-s-904f',
+          effortId: 'eff-904f-dip',
+          exerciseId: 'ex-dip',
+        );
+        // The heavier set comes first; the equal-rep set after it is lighter.
+        await seedSetEntry(
+          repo,
+          effortId: 'eff-904f-dip',
+          number: 0,
+          reps: 10,
+          weightKg: 0,
+          addedWeightKg: 5,
+        );
+        await seedSetEntry(
+          repo,
+          effortId: 'eff-904f-dip',
+          number: 1,
+          reps: 10,
+          weightKg: 0,
+          addedWeightKg: 2,
+        );
+
+        final metrics = await StatsProgressService(
+          repo,
+        ).computeExerciseMetrics();
+
+        final dip = summaryOf(metrics, 'ex-dip');
+        expect(dip.best.metric, NativeMetric.reps);
+        expect(dip.best.value, 10);
+        expect(dip.best.addedWeightKg, 5);
       });
 
       test(
@@ -636,6 +681,84 @@ void main() {
           's-908',
         )).buildSessionSummary(session!);
         expect(summary.totalRounds, bjj.best.value);
+      });
+
+      test('the session summary totals finished interval and hold time and '
+          'counts only finished entries', () async {
+        await seedExercise(repo, id: 'ex-run', name: 'Easy Run');
+        await seedExercise(repo, id: 'ex-hold', name: 'Plank');
+        await seedSession(
+          repo,
+          sessionId: 's-912',
+          modality: 'cardio_endurance',
+        );
+        await addTimedEffort(
+          repo,
+          segmentId: 'seg-s-912',
+          effortId: 'eff-912-run',
+          exerciseId: 'ex-run',
+        );
+        await seedTimedEntry(
+          repo,
+          effortId: 'eff-912-run',
+          entryIndex: 0,
+          durationSecs: 60,
+        );
+        await seedTimedEntry(
+          repo,
+          effortId: 'eff-912-run',
+          entryIndex: 1,
+          durationSecs: 90,
+        );
+        await repo.createTimedInstance(
+          timedInstance(
+            'eff-912-run',
+            2,
+            durationSecs: 30,
+            entryIndex: 2,
+            state: TimedState.notStarted,
+          ),
+        );
+        await seedHolds(
+          repo,
+          segmentId: 'seg-s-912',
+          effortId: 'eff-912-hold',
+          exerciseId: 'ex-hold',
+          holdSecs: [30, 45],
+          addedWeightKg: [0, 0],
+        );
+        await repo.createTimedInstance(
+          timedInstance(
+            'eff-912-hold',
+            2,
+            durationSecs: 20,
+            entryIndex: 2,
+            state: TimedState.notStarted,
+          ),
+        );
+
+        final session = await repo.getSession('s-912');
+        final summary = (await builderFor(
+          repo,
+          's-912',
+        )).buildSessionSummary(session!);
+
+        expect(summary.totalCardioDurationMs, 150000);
+        expect(summary.totalDrillDurationMs, 75000);
+        ExerciseSummary of(String id) =>
+            summary.exercises.singleWhere((e) => e.exerciseId == id);
+        expect(
+          of('ex-run').setsCompleted,
+          2,
+          reason: 'the unstarted one is not done',
+        );
+        expect(
+          of('ex-hold').setsCompleted,
+          2,
+          reason: 'the unstarted hold is not done',
+        );
+        expect(of('ex-run').totalDurationMs, 150000);
+        expect(of('ex-hold').totalDurationMs, 75000);
       });
 
       test('S-909 an exercise with exactly one session', () async {

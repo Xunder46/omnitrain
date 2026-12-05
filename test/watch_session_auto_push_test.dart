@@ -4364,8 +4364,8 @@ void main() {
 
   group('S-9400 an edit the phone has not pushed survives a wrist frame', () {
     test(
-      'S-9401 the phone\'s own set, logged before the wrist\'s frame, rides '
-      'the snapshot sent after the frame is handled',
+      'S-9401 / S-9406a the phone\'s own set, logged before the wrist\'s '
+      'frame, rides the snapshot sent after the frame is handled',
       () async {
         await wristStartsSession();
         graph.autoPush.bindWorkoutState(phoneState);
@@ -4537,43 +4537,6 @@ void main() {
           reason:
               'S-9405 the state owed from the failed push is an unsent change: '
               'the wrist\'s frame proves the radio works, so it goes out now',
-        );
-        expect(failures, isEmpty);
-      },
-    );
-
-    test(
-      'S-9406a a phone set logged before the frame rides the snapshot after '
-      'it, beside the deletion arm',
-      () async {
-        await wristStartsSession();
-        graph.autoPush.bindWorkoutState(phoneState);
-        await logSet(
-          _firstSlot,
-          previousValues: <String, dynamic>{'reps': 8, 'weight': 62.5},
-        );
-        expect(radio.ofType('session_snapshot'), isEmpty);
-        await engine.appendObservation(<String, Object?>{
-          'entryId': 'bbbbbbbb-3b4a-4c5d-8e6f-7a8b9c0d1e2f',
-          'eventId': 'bbbbbbbb-3b4a-4c5d-8e6f-7a8b9c0d1e2f',
-          'kind': 'set',
-          'loggedAt': _atIso(2),
-          'sessionExerciseId': _secondSlot,
-          'exerciseId': 'ex-bench',
-          'reps': 5,
-          'loadKg': 40.0,
-        });
-        await radio.fromWrist(wristFrames.last);
-        await _settle();
-        await graph.autoPush.flush();
-        final carried = [
-          for (final f in radio.ofType('session_snapshot'))
-            ..._entryIds(_payload(f)),
-        ];
-        expect(
-          carried,
-          contains('entry-$_firstSlot-1'),
-          reason: 'the phone\'s own set never reached the wrist',
         );
         expect(failures, isEmpty);
       },

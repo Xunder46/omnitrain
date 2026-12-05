@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/omni_theme.dart';
+import '../buttons/omni_utility_button.dart';
 
 /// Shared full-width bottom call-to-action used by screens with a
 /// single persistent footer action.
@@ -69,6 +70,20 @@ class OmniBottomCTA extends StatelessWidget {
   /// Optional `Key` forwarded to the secondary `OutlinedButton`.
   final Key? secondaryButtonKey;
 
+  /// Icon of the optional side action: an icon-only square button to the
+  /// right of the primary button, for an action that belongs with it (e.g.
+  /// Share beside Done). Given together with [sideTooltip] or not at all.
+  final IconData? sideIcon;
+
+  /// Tooltip and screen-reader label of the side action, e.g. `Share workout`.
+  final String? sideTooltip;
+
+  /// Tap handler of the side action. `null` disables only the side button.
+  final VoidCallback? onSidePressed;
+
+  /// Optional `Key` forwarded to the side action's inner [OutlinedButton].
+  final Key? sideButtonKey;
+
   const OmniBottomCTA({
     super.key,
     required this.label,
@@ -79,7 +94,14 @@ class OmniBottomCTA extends StatelessWidget {
     this.onSecondaryPressed,
     this.isSecondaryDestructive = false,
     this.secondaryButtonKey,
-  });
+    this.sideIcon,
+    this.sideTooltip,
+    this.onSidePressed,
+    this.sideButtonKey,
+  }) : assert(
+         (sideIcon == null) == (sideTooltip == null),
+         'sideIcon and sideTooltip are given together',
+       );
 
   @override
   Widget build(BuildContext context) {
@@ -130,12 +152,34 @@ class OmniBottomCTA extends StatelessWidget {
                   _buildSecondary(theme),
                   const SizedBox(height: OmniTheme.bottomCTASecondaryGap),
                 ],
-                _buildPrimary(theme, backgroundColor, foregroundColor),
+                _buildPrimaryRow(theme, backgroundColor, foregroundColor),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPrimaryRow(
+    ThemeData theme,
+    Color backgroundColor,
+    Color foregroundColor,
+  ) {
+    final primary = _buildPrimary(theme, backgroundColor, foregroundColor);
+    if (sideIcon == null) return primary;
+    return Row(
+      children: [
+        Expanded(child: primary),
+        const SizedBox(width: OmniTheme.bottomCTASecondaryGap),
+        OmniUtilityIconButton(
+          buttonKey: sideButtonKey,
+          icon: sideIcon!,
+          tooltip: sideTooltip!,
+          onPressed: onSidePressed,
+          dimension: OmniTheme.buttonPrimaryHeight,
+        ),
+      ],
     );
   }
 

@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/omni_theme.dart';
+import '../../core/utils/date_utils.dart';
 import '../../core/utils/modality_color_utils.dart';
 import '../../state/period/period_state.dart';
 import '../../core/constants/modality.dart';
 import '../../data/models/models.dart';
 import '../../widgets/dialogs/confirmation_dialog.dart';
+import '../../widgets/feedback/omni_message.dart';
 import '../../widgets/layout/omni_bottom_cta.dart';
 import '../../widgets/layout/omni_back_header.dart';
 
@@ -414,10 +416,15 @@ class _CreatePeriodScreenState extends State<CreatePeriodScreen> {
       );
     }
 
+    if (!mounted) return;
     setState(() => _isSaving = false);
 
-    if (success && mounted) {
+    if (success) {
       Navigator.of(context).pop(true);
+    } else {
+      // Validation already passed above, so this is a failed write: stay on
+      // the form with Save back on (plan 266).
+      OmniMessage.error(context, 'Could not save. Try again.');
     }
   }
 }
@@ -438,9 +445,7 @@ class _DateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = value != null
-        ? '${value!.day.toString().padLeft(2, '0')}/'
-              '${value!.month.toString().padLeft(2, '0')}/'
-              '${value!.year}'
+        ? OmniDateUtils.formatDay(value!, DateTime.now())
         : 'Select';
 
     return GestureDetector(

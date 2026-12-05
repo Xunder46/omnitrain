@@ -87,6 +87,15 @@ abstract final class WatchMetricStepping {
   /// Counts move by one.
   static const double countPerDetent = 1;
 
+  /// What one rotary turn moves: one unit of the digit the value is read in,
+  /// finer than the quick step the minus and plus buttons take (Apple
+  /// `fineKilogramsPerDetent` and friends, plan 340 D-34003). Weight moves a
+  /// kilogram or a pound, a duration a second; counts and distance already move
+  /// by one digit and keep their step.
+  static const double fineKilogramsPerDetent = 1;
+  static const double finePoundsPerDetent = 1;
+  static const double fineSecondsPerDetent = 1;
+
   /// The canonical change one detent applies to [metricKey].
   static double stepFor(
     String metricKey, {
@@ -115,16 +124,46 @@ abstract final class WatchMetricStepping {
     }
   }
 
+  /// The canonical change one rotary turn applies to [metricKey]: the fine step
+  /// where there is one, [stepFor] otherwise.
+  static double fineStepFor(
+    String metricKey, {
+    WatchUnitPreferences units = const WatchUnitPreferences(),
+  }) {
+    switch (metricKey) {
+      case WatchMetricKey.weight:
+      case WatchMetricKey.extraWeight:
+        return UnitFormatter.toKilograms(
+          UnitFormatter.normalizeWeightUnit(units.weightUnit) == 'lbs'
+              ? finePoundsPerDetent
+              : fineKilogramsPerDetent,
+          units.weightUnit,
+        );
+      case WatchMetricKey.duration:
+      case WatchMetricKey.roundDuration:
+        return fineSecondsPerDetent;
+      default:
+        return stepFor(metricKey, units: units);
+    }
+  }
+
   /// [value] after [detents] rotations of the crown — positive is clockwise.
   static double adjust(
     double value, {
     required String metricKey,
     required double detents,
     WatchUnitPreferences units = const WatchUnitPreferences(),
+    bool fine = false,
   }) {
     return clampTo(
       metricKey,
-      _quantize(value + detents * stepFor(metricKey, units: units)),
+      _quantize(
+        value +
+            detents *
+                (fine
+                    ? fineStepFor(metricKey, units: units)
+                    : stepFor(metricKey, units: units)),
+      ),
     );
   }
 

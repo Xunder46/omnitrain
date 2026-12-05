@@ -46,6 +46,11 @@ minimal edits and check with `.github/copilot/scripts/macos/gateway.sh git-diff 
 a diff bigger than your edit means undo and report. Create no scratch files. Run formatters only on
 files you created, by explicit path.
 
+Every `edit` call carries BOTH `old_str` (the exact existing text, copied from the file you just read)
+and `new_str`. A call refused with `old_str is required` is a malformed call, not a missing file: build
+it again from the lines you read, and after two refusals on one file stop and report (plan 355: three
+runs looped 100-200 times on this refusal and ended with half their items done).
+
 Tests: no real-clock thresholds. While working, run only the test files you touched (by path or
 `--plain-name`); widget tests Mock-first (`--plain-name "Mock"`). A test group over 3 minutes is a hang:
 stop and report. Run the full `.github/copilot/scripts/macos/gateway.sh test` once, at the end, unless

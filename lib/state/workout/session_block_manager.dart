@@ -191,17 +191,20 @@ class SessionBlockManager {
         if (index == -1) continue;
 
         final effort = effortList[index];
-        effortList[index] = SegmentEffort(
-          id: effort.id,
-          segmentId: effort.segmentId,
-          orderIndex: effort.orderIndex,
-          effortKind: effort.effortKind,
-          exerciseId: effort.exerciseId,
-          note: effort.note,
-          blockId: blockId,
-          createdAtMs: effort.createdAtMs,
-          updatedAtMs: nowMs,
-        );
+        final stored = await _storedEffort(effort.segmentId, effortId);
+        effortList[index] =
+            stored ??
+            SegmentEffort(
+              id: effort.id,
+              segmentId: effort.segmentId,
+              orderIndex: effort.orderIndex,
+              effortKind: effort.effortKind,
+              exerciseId: effort.exerciseId,
+              note: effort.note,
+              blockId: blockId,
+              createdAtMs: effort.createdAtMs,
+              updatedAtMs: nowMs,
+            );
         break;
       }
 
@@ -220,6 +223,20 @@ class SessionBlockManager {
 
   void clearAll() {
     _sessionBlocks.clear();
+  }
+
+  /// The effort as the store holds it now (plan 344), so the cache carries the
+  /// indexes the store assigned; null when it cannot be read.
+  Future<SegmentEffort?> _storedEffort(
+    String segmentId,
+    String effortId,
+  ) async {
+    try {
+      for (final e in await _repository.getSegmentEfforts(segmentId)) {
+        if (e.id == effortId) return e;
+      }
+    } catch (_) {}
+    return null;
   }
 
   void _setError(String message) => _setErrorCallback(message);

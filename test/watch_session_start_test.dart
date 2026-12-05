@@ -98,7 +98,7 @@ SyncProtocolValidator _validator() {
   return SyncProtocolValidator({
     for (final file in root.listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.json'))
-        file.path.substring(root.path.length + 1): jsonDecode(
+        file.path.substring(root.path.length + 1).replaceAll(r'\', '/'): jsonDecode(
           file.readAsStringSync(),
         ),
   });
@@ -342,6 +342,7 @@ void main() {
           recents: _objects(
             fallback['recents'],
           ).map((json) => WatchCatalogExercise.fromJson(json)).toList(),
+          catalog: const [],
           syncedFallback: sent.fallbackExercises,
           routines: sent.routines,
         );
@@ -1422,7 +1423,7 @@ void main() {
     });
 
     testWidgets(
-      'free workout opens the picker, which offers exactly the fallback list',
+      'the Cardio button opens the picker, which offers exactly the fallback list',
       (tester) async {
         watch = await harness.launch();
         await syncFirstMessage();
@@ -1437,7 +1438,7 @@ void main() {
           ),
         );
 
-        await tester.tap(find.text('Free workout'));
+        await tester.tap(find.text('Cardio'));
         await tester.pumpAndSettle();
 
         expect(
@@ -1464,8 +1465,10 @@ void main() {
         expect(started, isNotNull);
         expect(started!.exercises, hasLength(1));
         expect(started!.exercises.first['exerciseId'], 'ex-plank');
+        expect(started!.modality, 'cardio_endurance');
+        expect(started!.exercises.first['effortKind'], 'timed');
         expect(
-          find.text('Free workout'),
+          find.text('Cardio'),
           findsOneWidget,
           reason: 'the list dismisses itself: a pick is the whole request',
         );

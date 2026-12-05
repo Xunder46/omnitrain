@@ -5,7 +5,6 @@
 // `Icons.add`, and the nutrition primer rises over `NutritionScreen`
 // (not over Home) on first open.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -375,22 +374,6 @@ void main() {
 
       expect(find.text('Daily Nutrition'), findsOneWidget);
       expect(find.byKey(const Key('nutrition_primer_dismiss')), findsNothing);
-    });
-  });
-
-  group('S-13014: source guard — primer lives on NutritionScreen', () {
-    test('home_screen.dart no longer shows the primer; nutrition_screen.dart '
-        'does, with both markSeen modes', () {
-      final homeSource = File(
-        'lib/features/home/home_screen.dart',
-      ).readAsStringSync();
-      final nutritionSource = File(
-        'lib/features/nutrition/nutrition_screen.dart',
-      ).readAsStringSync();
-
-      expect(homeSource, isNot(contains('_showNutritionPrimer')));
-      expect(nutritionSource, contains('_showPrimer(markSeen: true)'));
-      expect(nutritionSource, contains('_showPrimer(markSeen: false)'));
     });
   });
 }

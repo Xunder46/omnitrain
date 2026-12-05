@@ -64,7 +64,11 @@ and `test/records_nutrition_entry_test.dart`.
 
 ### `NutritionScreen`
 
-Today's view, and the only screen that fires the feature's loads. It starts four
+Today's view by default, with arrows to any earlier day, and the only screen that fires the feature's loads.
+(verified by
+`test/nutrition_day_switcher_screen_test.dart`, group
+`plan 247: nutrition day switcher screen`:
+`S-24722: prev shows yesterday then D-2, next walks back`). It starts four
 independent loads — today's target, today's consumed foods, today's water and the
 food library — and none gates another, so a slow library does not delay the
 calorie ring. The body renders a loading state while `NutritionState` reports
@@ -117,6 +121,38 @@ Verified by `test/first_run_path_test.dart` (`S-12910`) and
 Verified by `test/nutrition_test.dart`, `test/nutrition_primer_test.dart`,
 `test/home_nutrition_summary_card_test.dart`.
 
+Coming back from Daily Targets reloads the screen's data without replacing the screen: the scroll position and
+any amount typed in a food row stay (only the first load shows a spinner). Tapping the carbs slice of the ring
+always reads `Carbs` with total carbs (fibre included, the same number the carbs target counts), with or
+without a target. A food row's amount error (`Amount must be greater than 0`, `Enter a number`) shows under the
+row at full width and turns the amount box red (plan 265, `test/nutrition_polish_test.dart`,
+`test/daily_targets_display_test.dart`).
+
+### Earlier days
+
+The `nutrition_day_prev` / `nutrition_day_next` arrows step back and forward and the title
+reads `TODAY`, `YESTERDAY` or the uppercased date (`test/nutrition_day_switcher_screen_test.dart`,
+group `plan 247: nutrition day switcher screen`: `S-24721: opens on today with prev enabled and
+next disabled`, `S-24722: prev shows yesterday then D-2, next walks back`). Edits — tick, untick,
+amount, water — write to the viewed day only, never today's caches (same group: `S-24724: ticking
+a food on yesterday writes that day only`, `S-24726: an amount change on yesterday edits that row
+only`); the target button shows on today only (`S-24723`) and reopening starts on today
+(`S-24728`). A food no longer in Foods I Eat keeps its own editable named row under `No longer in
+Foods I Eat`, never creating a library food (`S-24727`; state: group `Mock: viewed day` ·
+`S-24709 editing a removed-food row on yesterday never writes a library food`).
+
+### Search
+
+A `nutrition_search_field` box sits on top of the Foods I Eat list, above the "Pick the foods you
+eat" prompt too, so a new user can search at once (`test/nutrition_search_screen_test.dart`,
+`S-25608`). Typing filters Foods I Eat by name, case-insensitive and trimmed, keeping the category
+headings (`S-25602`, `S-25603`); below them `From the catalog` lists the catalog foods that match
+and are not in Foods I Eat yet (at most 20, alphabetical, each with its calories per portion and an
+`Add & log` button; a catalog food already in the list is not offered twice, `S-25604`). `Add & log`
+puts the food into Foods I Eat and logs it on the day the screen shows with its first portion (a
+grams food its reference amount, a count food 1; `S-25606`, `S-25607`, `S-25610`), clears the search
+and says `Added to Foods I Eat and logged`. No match shows `No foods match "x"` (`S-25605`).
+
 ### `AddFoodScreen`
 
 Two tabs — Library and Categories. The old My Foods tab is gone: everything it
@@ -127,7 +163,7 @@ screen: on the Library tab the header "+" (`OmniHeaderAddButton`, read aloud
 Categories tab the same header "+" reads `New Category` (`new_group_button`).
 There is no bottom button. The form it opens is the shared label-like
 `FoodForm`: macro boxes blank with a faint `0`, printed in package order,
-a live `= <N> cal` line, the photo below the name and a quiet duplicate-name
+a Calories (kcal) box that follows the macros, the photo below the name and a quiet duplicate-name
 note that never blocks Save (see
 [`widget_catalog/nutrition_widgets.md`](widget_catalog/nutrition_widgets.md),
 section `FoodForm`). Verified by `test/food_form_label_test.dart`
@@ -202,7 +238,7 @@ S-12710..S-12717)`: `S-12710: row tap adds a not-in-list food to the library`,
 and unlogs today`, `S-12712: the in-list row carries the primary outline; the
 not-in-list row has none`, `S-12714: the pencil does not toggle the row`,
 `S-12715: the row macro line reads the copy after an edit`), by
-`test/screen_widget_test.dart` (`Library row tap adds the food; its pencil
+`test/food_library_edit_widget_test.dart` (`Library row tap adds the food; its pencil
 opens EditFoodScreen (S-001)`), and by `test/nutrition_test.dart` (group
 `ManageFoodLibrary – add/remove toggle`: `tapping Remove asks first, and Cancel
 keeps the food in the library (S-2903)`; the Library add/remove groups also
@@ -305,8 +341,8 @@ The macro boxes and the duplicate-name note are the form's label-like block
 (see [`widget_catalog/nutrition_widgets.md`](widget_catalog/nutrition_widgets.md),
 section `FoodForm`): Fat, Carbs, Fiber, Protein, Sodium in package order, a
 blank box showing a faint `0`, blank Protein/Carbs/Fat saving as `0` and blank
-Fiber/Sodium saving as unset, a live `= <N> cal` line from
-`caloriesFromMacros`, and a note when
+Fiber/Sodium saving as unset, a Calories (kcal) box that follows
+`caloriesFromMacros` until the user types their own number, and a note when
 the typed name already exists — name-only, ignoring the food being edited and
 its catalog/library twin, and never blocking Save. Verified by
 `test/food_form_label_test.dart` (`S-92c.2: the macros run top to bottom in
@@ -550,6 +586,15 @@ Verified by `test/nutrition_primer_test.dart`.
 adds is the snapshot rule from the overview: `ConsumedFood` is frozen at log time
 and is never re-derived from its source food.
 
+**Calories override (plan 253).** A `Food` can carry an optional `caloriesOverride` (kcal per its
+reference amount, stored as `calories_override`). When it is set it replaces the macro sum
+(`protein x 4 + carbs x 4 + fat x 9`) in `Food.calories`, `calculateCalories`, the watch food list
+(`caloriesPerServing`) and, frozen into the logged row at log time, in `ConsumedFood.caloriesConsumed`,
+which the day ring, the trend and the Stats nutrition numbers all add up. A row logged before the
+override existed, or from a food without one, keeps the macro sum. Macros, sodium and the macro
+donut never change because of it. The food form's Calories (kcal) box sets it: the box follows the macros until the user types a number of their own (a number that rounds to the macro sum, or a blank box, stores none), and a quiet `Macros give N cal` line with a `Use macros` button brings the computed value back (plan 254). Verified by
+`test/calories_override_test.dart` (`S-25301` to `S-25310`) and, for the box, `test/calories_field_form_test.dart` (`S-25406` to `S-25415`) and `test/calories_field_state_test.dart` (`S-25401` to `S-25405`, `S-25414`).
+
 Verified by `test/models_test.dart`, `test/nutrition_data_audit_test.dart`.
 
 ### Foods I Eat ordering
@@ -628,6 +673,12 @@ actuals.
 The target line is empty when no target has ever been saved or nothing has been
 logged, and the screen omits the line in that case rather than drawing a flat
 zero.
+
+When the earliest logged day is older than the first saved target, the line starts on the first
+day that has a target and nothing is drawn before it, on both the Calories and Macros charts; a
+day with no target is never filled in with a later one (plan 263,
+`test/nutrition_target_line_late_target_test.dart`, `test/nutrition_trend_card_late_target_test.dart`).
+The Daily Nutrition ring follows the same rule: a day before the first saved target shows no target.
 
 Verified by `test/stats_progress_test.dart`, `test/nutrition_trend_screen_test.dart`.
 
@@ -749,7 +800,7 @@ contract, not a live persistence path.
 | Foods I Eat ordering is shared with the watch quick-log | `test/watch_nutrition_quick_log_test.dart` |
 | Catalog rows load identically on every platform | `test/food_catalog_load_test.dart`, `test/bundled_food_asset_contract_test.dart` |
 | A library copy shows the shipped photograph | `test/food_photo_service_test.dart`, `test/bundled_food_photographs_test.dart` |
-| A Library row tap toggles the food in the library (add, or remove after asking) | `test/library_row_toggle_test.dart`, `test/screen_widget_test.dart` |
+| A Library row tap toggles the food in the library (add, or remove after asking) | `test/library_row_toggle_test.dart`, `test/food_library_edit_widget_test.dart` |
 | A default food's edit saves as a new food of the user's own (`Save as your own food?`); the bundled row stays untouched | `test/edit_default_food_test.dart`, `test/food_library_own_copy_test.dart`, `test/library_row_toggle_test.dart` |
 | Trend days are summed and rounded once per day, gaps skipped | `test/stats_progress_test.dart` |
 | The target line steps at each saved target change | `test/stats_progress_test.dart`, `test/nutrition_trend_screen_test.dart` |

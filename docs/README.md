@@ -55,13 +55,13 @@ non-overlapping training periods).
 | Document | Description |
 |----------|-------------|
 | [Modality Tracking](modality_tracking.md) | How exercise capabilities, modalities, and effort kinds work together — the core differentiator |
-| [Modality-Based Exercise UI](modality_based_exercise_ui.md) | The adaptive workout session screen — per-modality controls, timer management, swipe gestures |
+| [Modality-Based Exercise UI](modality_based_exercise_ui.md) | The adaptive workout session screen — per-modality controls, timer management, swipe gestures. Set navigation and the list/detail toggle: [part page](modality_based_exercise_ui/set_navigation_and_list_view.md) |
 | [Exercise Info & Notes](exercise_info_and_notes.md) | Workout session detail header sheets: exercise info reference and persistent per-exercise notes |
 | [Exercise Ranking](exercise_ranking.md) | How exercises are scored and sorted for the exercise picker |
 | [Create New Exercise](create_new_exercise.md) | Modality-aware custom exercise creation and editing |
 | [My Routines](my_routines.md) | Reusable workout template system — CRUD, template-to-session conversion, UI |
 | [Calendar & Periods](calendar_periods.md) | Month calendar planning, day-session management, and non-overlapping training periods |
-| [Session Summary](session_summary.md) | Post-workout analytics — per-group comparison vs the previous session, inline PRs, session effort rating (automatic prompt + EFFORT row), save-as-routine. (The earlier standalone "volume comparison" surface was removed; progress is shown as per-group delta chips.) |
+| [Session Summary](session_summary.md) | Post-workout analytics — per-group comparison vs the last comparable session, inline PRs, session effort rating (automatic prompt + EFFORT row), save-as-routine. (The earlier standalone "volume comparison" surface was removed; progress is shown as per-group delta chips.) |
 | [Distance Source & Pairing](distance_source.md) | Where a stored distance's value came from (GPS, entered, estimated), which entry a distance row belongs to, and the one write that changes a distance |
 | [Profile & Measurements](profile_and_measurements.md) | Profile identity, avatar flow, body measurement logging, and history chart behavior |
 | [Theme & Settings](theme_and_settings.md) | Theme system, measurement/calendar preferences, timer alerts, workout toggles, and Settings screen behavior |
@@ -86,14 +86,24 @@ non-overlapping training periods).
 | Document | Description |
 |----------|-------------|
 | [Navigation & Screens](navigation_and_screens.md) | Complete screen map, navigation flow, dependency injection pattern |
-| [State Management & Services](state_management.md) | **Index** — ChangeNotifier classes, service classes, dependency graph. Split into [Workout](state_management/workout_state.md), [Nutrition](state_management/nutrition_state.md), [Routine/Calendar/Home/Profile/Settings](state_management/app_state.md), [Services & Utilities](state_management/services_and_utils.md), [The Watch Surface](state_management/watch_surface.md), [The Watch Surface — the Wrist's Half](state_management/watch_surface_wrist.md) (including the sync progress spinner), [The Watch Surface — the Wrist's Logging Session](state_management/watch_surface_wrist_logging.md), [The Watch Surface — the Wrist's Exercise Pager](state_management/watch_surface_wrist_pager.md), [The Watch Surface — Nutrition and Water](state_management/watch_surface_nutrition.md), [The Watch Surface — the Transport and the Link](state_management/watch_surface_transport.md), [The Watch Diagnostics Log](state_management/watch_diagnostics.md), [The Watch Sensors and the Platform Workout](state_management/watch_sensors.md), and [The Watch's Reference Data](state_management/watch_reference_data.md) |
-| [Data Models](data_models.md) | All domain models — sessions, exercises, templates, measurements, relationships |
+| [State Management & Services](state_management.md) | **Index** — ChangeNotifier classes, service classes, dependency graph. Split into [Workout](state_management/workout_state.md), [Nutrition](state_management/nutrition_state.md), [Routine/Calendar/Home/Profile/Settings](state_management/app_state.md), [Services & Utilities](state_management/services_and_utils.md), [`StatsProgressService`](state_management/stats_progress_service.md), [The Watch Surface](state_management/watch_surface.md), [The Watch Surface — the Wrist's Half](state_management/watch_surface_wrist.md) (including the sync progress spinner), [The Watch Surface — the Wrist's Logging Session](state_management/watch_surface_wrist_logging.md), [The Watch Surface — the Wrist's Exercise Pager](state_management/watch_surface_wrist_pager.md), [The Watch Surface — Nutrition and Water](state_management/watch_surface_nutrition.md), [The Watch Surface — the Transport and the Link](state_management/watch_surface_transport.md), [The Watch Diagnostics Log](state_management/watch_diagnostics.md), [The Watch Sensors and the Platform Workout](state_management/watch_sensors.md), and [The Watch's Reference Data](state_management/watch_reference_data.md) |
+| [Data Models](data_models.md) | All domain models — sessions, exercises, templates, measurements, relationships Watch capture and session energy models are in [part page](data_models_watch.md) |
 | [Constants & Configuration](constants_reference.md) | Modalities, capabilities, metrics, effort kinds, intents, design tokens |
-| [DB Integration](db_integration.md) | Database setup, schema, seed data, dual-backend strategy |
+| [DB Integration](db_integration.md) | Database setup, schema, seed data, dual-backend strategy Water log and food library storage are in [part page](db_integration_nutrition.md); the backup file format is a section of the main page |
 | [Widget Catalog](widget_catalog.md) | **Index** — reusable UI components. Split into [Layout & Inputs](widget_catalog/layout_and_inputs.md), [Home & Nutrition Cards](widget_catalog/home_screen.md), [Session/Pickers](widget_catalog/session_widgets.md), [Nutrition Widgets](widget_catalog/nutrition_widgets.md), and [Routine/Profile/Brand](widget_catalog/feature_primitives.md) |
 | [Rest Tracking](rest_tracking.md) | Wall-clock rest tracking architecture, EntryRest model, Hive-backed rest records between sets, and the rest-is-a-count-up rule on both devices |
 | [Watch Session Capture](watch_session_capture.md) | How a session run on the watch becomes phone history — what the wrist sends (session end, effort rating, heart-rate and step summaries, the preferences it asks by), the watch session inbox, the import, rating precedence, the phone-ended rating question, tombstones, receipts, history liveness |
 | [Watch Session Sync](watch_session_sync.md) | The one-session model across the two devices — which session becomes the phone's, both directions of ending, the conflict rule, and what does not sync |
+| [The Wear OS App](wear_os_app.md) | The Android wrist app — its flavor and entry point, the shell that hosts the wrist surfaces, the radio over the Wear data layer, and what is verified without a watch |
+| [The Wear OS App: the exercise menu](wear_os_app_exercise_menu.md) | The Wear wrist's session menu: its rows and current-exercise mark, the jump to an exercise, the End and Discard questions, adding an exercise, and the QA harness that shows the menu on a desktop |
+| [The Wear OS App: the Start screen](wear_os_app_start.md) | The Wear wrist's Start screen: its layout on a small watch, the planned-workout button, and the four modality start buttons with the cancel rule |
+| [The Wear OS App on a round watch](wear_os_app_round.md) | How the Wear wrist fits a round face: the Start diamond, the primary buttons and rest line pulled inside the circle, and the round room around lists and fitted screens |
+| [The Wear OS App: the phone's settings](wear_os_app_phone_settings.md) | The Wear wrist's reading of the phone's weight and distance units, Rest Ping, effort-rating setting and accent colour, the effort-rating prompt, and the colour theme |
+| [The Wear OS App: sensors](wear_os_app_sensors.md) | The Wear wrist's sensors: the Dart seam and its channels, the heart rate, the distance, the platform workout and its foreground service, and the watch-face chip |
+| [The Wear OS App: owner checks for the Apple-parity series](wear_os_app_parity_checks.md) | The numbered checks (44 onwards) a person with a real Wear OS watch makes for the plans that bring the wrist level with the Apple Watch |
+| [The Wear OS App: the personal bests and the water count](wear_os_app_water_and_bests.md) | The Wear wrist's reading of the phone's standing bests and the new-PR banner, and the day's water: the water bar, its taps and how they reach the phone |
+| [The Wear OS App: calories](wear_os_app_calories.md) | The Wear wrist's calorie count: the optional energy source, the stored `energy` samples, the live `energy_live` frame and its rule, the `kcal burned` line on the rest screen, the session total on `session_end`, and the contract the native half implements |
+| [The Wear OS App: how it is verified](wear_os_app_verification.md) | The test files that prove the Wear wrist without a watch, grouped by what they cover: transport, queue, router, stores, screens, sensors |
 | [Navigation Contract](navigation_contract.md) | The single source of truth for screen-level navigation. Enforced by `test/navigation_contract_enforcement_test.dart`; raw `MaterialPageRoute` / `PageRouteBuilder` outside `lib/core/navigation/` is a build break. The historical migration audit lives under [history/route-migration-audit.md](history/route-migration-audit.md). |
 
 ---
@@ -130,7 +140,7 @@ lib/
 │   ├── period/           # PeriodListScreen, CreatePeriodScreen
 │   ├── profile/          # ProfileScreen + widgets/
 │   ├── routine/          # MyRoutinesScreen, RoutineSetupScreen + widgets/
-│   ├── session/          # SessionOverviewScreen, WorkoutSessionScreen, SessionSummaryScreen
+│   ├── session/          # WorkoutSessionScreen, SessionSummaryScreen
 │   ├── settings/         # SettingsScreen
 │   ├── splash/           # OmniSplashScreen (disabled)
 │   ├── startup/          # StartupFailureScreen

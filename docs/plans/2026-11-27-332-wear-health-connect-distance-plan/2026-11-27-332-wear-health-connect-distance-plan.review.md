@@ -1,0 +1,43 @@
+# Review: plan 332
+
+Verdict: APPROVE
+
+Counts: blocker 0 · major 0 · minor 2 · tests: not run (the brief forbids running tests; it records that the full suite passed before the last test adaptations and the focused files pass now, and the lead's mutation pass killed all 11 mutants)
+
+Diff vs Predicted Files: conforms — `lib/core/services/health_platform_service.dart`, `health_platform_gateway_io.dart`, `health_sync_service.dart`, new `test/wear_health_distance_test.dart`, adapted `test/wear_health_write_test.dart` and `test/wear_route_health_gateway_test.dart`, `android/app/src/main/AndroidManifest.xml` (2 added lines, endings untouched), the three docs and the plan's own status/docs-delta bookkeeping. `test/day_key_repair_test.dart` is in the stat but the brief says it is the owner's; not reviewed. No file outside the plan's scope.
+
+## Findings
+
+1. [Minor] `lib/core/services/health_sync_service.dart:185` — a measured distance whose rows arrive after the workout was written (the same late end-entry flow plan 307 built `onEnergyAttached` for) is picked up only when measured energy also arrives and differs, because `onEnergyAttached` returns before `_replaceWorkout` when `energyKcal == null`. A wrist run whose summary carries no measured energy keeps a distance-less workout in Health Connect until another rewrite trigger (a moved end). Not a defect against D-33202 — which reads the distance "where the energy is read" — and the calories paragraph does not claim a distance-only trigger, but a user can see it. Fix: smallest is an owner-documented limitation beside check 48, or a follow-up plan widening the trigger; a test would need a late-distance-no-energy fixture the real importer can produce. Guard: none today (S-33203 covers the energy-carrying path only).
+2. [Minor] `lib/core/services/health_sync_service.dart:302-304` — `_measuredDistanceMeters` builds three whole-store maps (`getSegmentsBySession`, `getEffortsBySegment`, `getObservationsByEffort`) per completion and per rewrite; the cost grows with the store, not the session. It matches the existing reads `_wristTypeNameOf` already does on the same paths, so no regression, and the plan's load-cost bullet is about per-tick work. Fix if it ever shows in profiling: per-session repository queries.
+
+## Rulings on the brief's four questions
+
+1. Distance rule — right. `_measuredDistanceMeters` (health_sync_service.dart:296-324) sums only `metric-distance` rows with `valueSource == 'gps'` (`EffortObservation.sourceGps`, models.dart:567), so an `entered` row, an `estimated` row and a sourceless row are never written; the wrist-run gate (`_wasRanOnWrist`) and the `> 0` guard are tested (S-33202's four tests). The writer side matches the reader: the watch importer stores the wire's `distanceMeters` in metres with the wire's source, defaulting a sourceless dial to `entered` (watch_session_importer.dart:1702-1710 → LoggedEntryRows.timedObservations, logged_entry_rows.dart:83-102, `unitId: MetricIds.unitMeters`), so a `gps` row is exactly what the wrist measured. `_wasRanOnWrist` (health_sync_service.dart:439-448) is the extracted `_wristTypeNameOf` logic verbatim (caller flag or remembered set, else a watch-origin inbox row); behaviour kept. No measured distance is lost on a rewrite: `rewriteWorkout` and `onEnergyAttached` both route through `_replaceWorkout`, which recomputes the distance from the repository each time (health_sync_service.dart:337); `_restorePreviousSpan` writes the bare previous span as before (deliberate, per the brief). The late-arrival gap is finding 1.
+2. Gateway — right. Whole metres via `round()` with the half-metre floor (`metres < 0.5 → null`, health_platform_gateway_io.dart:294-301; the service already rounds, so the floor only bites on drafts built elsewhere — both halves tested: 5000.4 → 5000 in S-33204, 5000.7 → 5001 in S-33201); iOS excluded (`_isIOS` in the distance gate and the permission list); the retry drops both in one fallback write, matching the widened D-33201 rule and the plugin's single all-or-nothing insert (brief's established fact); `DISTANCE_DELTA` is asked with write access (`permissions: [1,1,1]`, asserted in S-33205 and both adapted guards). The route request that follows (health_platform_gateway_io.dart:215-228) is a separate `requestAuthorization` for `WORKOUT_ROUTE` READ_WRITE and is unchanged — it still runs only when the first sheet was granted, exactly as for calories; `requestActiveEnergyReadPermission` (read-only `ACTIVE_ENERGY_BURNED`) is untouched. Plugin mapping: judged against the brief's established facts; the plugin source in the pub cache was not readable this run (see Open questions).
+3. Manifest — right. `WRITE_DISTANCE` at android/app/src/main/AndroidManifest.xml:36 beside `WRITE_TOTAL_CALORIES_BURNED` (:34), 2 added lines, CRLF intact, no other change. No other place lists the phone's Health Connect write permissions: `WRITE_TOTAL_CALORIES_BURNED` appears only in that manifest (grep over `android/` and `lib/`); the only other health-permission listing is the wear-side manifest and `WearSensors.kt` (`READ_HEART_RATE`, the watch sensor side — not a Health Connect writer). S-33206 guards the line's presence and order.
+4. Tests and docs — strong and true. `test/wear_health_distance_test.dart` covers S-33201..S-33206 with plain `test()` over `MockWorkoutRepository`, a recording platform fake and the `flutter_health` channel mock (Mock-first, no Hive harness): the sum with rounding, the inbox-origin wrist row, entered/estimated/sourceless/no-wrist/zero/lift exclusions, both rewrite paths, whole metres + unit + one retry without both, the Android/iOS permission split, and a manifest source guard. The adapted guards keep their strength: `wear_health_write_test.dart` updates both the source guard (new retry signature and order) and the permission expectation to `[1,1,1]`, still asserting the second (route) request; `wear_route_health_gateway_test.dart` likewise. Docs: the calories.md paragraph (:35) is true sentence by sentence (rule, sources, permission, manifest, retry, the off-and-on permission refresh, iOS, rewrites) and names the test; check 48 is true to the code (a lift's drill rows carry no distance, a no-GPS run has no `gps` rows, a typed distance is `entered`) and slots into the file's numbering; the verification entry names the file and summarizes all six scenarios accurately. Every doc-claimed symbol or test above was seen in code this run.
+
+## Docs delta
+
+- `docs/wear_os_app_parity_checks.md` ADDED (check 48) -> applied
+- `docs/wear_os_app_calories.md` ADDED (distance paragraph) -> applied
+- `docs/wear_os_app_verification.md` ADDED (distance test entry) -> applied
+
+Doc edits the table does not name: none (the plan's own status/progress/docs-delta edit is the plan's bookkeeping). Stale-term sweep over `docs/` found no remaining "the workout carries no distance" claim; `docs/wear_os_app_sensors.md`'s distance content is about the wrist's own tracker, not the Health Connect workout. Docs the change implicates beyond these (navigation_and_screens.md, state_management.md, widget_catalog.md): none — no screen or widget changed.
+
+## Assumption Log rulings
+
+- A-1 ratify (nothing in OmniTrain shows the distance; no screen changed).
+- A-2 ratify (one total at the end, written at completion/rewrite).
+- A-3 ratify on the brief's established fact (plugin single insert, HealthDataWriter.kt 217-290); not re-verified against the plugin source this run.
+- A-4 ratify (the S-/D- IDs appear only where this review names them).
+
+## Scenario coverage
+
+S-33201 -> test/wear_health_distance_test.dart · 'the gps distances of its efforts add up, in whole metres' and 'a session the phone holds a watch row for learns it from the inbox'
+S-33202 -> test/wear_health_distance_test.dart · 'an entered, an estimated and a sourceless distance add nothing', 'a measured and an entered distance: only the measured one', 'a session no wrist ran carries none, even with a gps row', 'a lift (no distance rows) and a zero distance carry none'
+S-33203 -> test/wear_health_distance_test.dart · 'a moved end replaces the workout with the distance kept', 'energy arriving later replaces the workout with the distance kept'
+S-33204 -> test/wear_health_distance_test.dart · the S-33204 group: whole metres + calories in one call, retry once without both, distance alone written and retried, none for no-distance/half-metre/iOS
+S-33205 -> test/wear_health_distance_test.dart · 'Android: workout, calories and distance with one write access each', 'iOS asks only the workout'
+S-33206 -> test/wear_health_distance_test.dart · 'S-33206 the manifest declares the distance write beside the calories'

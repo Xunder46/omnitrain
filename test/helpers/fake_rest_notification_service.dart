@@ -29,6 +29,19 @@ class FakeRestNotificationService extends RestNotificationService {
     return permissionGranted;
   }
 
+  /// What the Android "Alarms & reminders" switch reads as; defaults to the
+  /// non-Android answer so existing tests never see the exact-alarm UI.
+  ExactAlarmStatus exactStatus = ExactAlarmStatus.notApplicable;
+  int openExactAlarmSettingsCallCount = 0;
+
+  @override
+  Future<ExactAlarmStatus> exactAlarmStatus() async => exactStatus;
+
+  @override
+  Future<void> openExactAlarmSettings() async {
+    openExactAlarmSettingsCallCount++;
+  }
+
   @override
   Future<void> scheduleRestPings({
     required int restStartMs,

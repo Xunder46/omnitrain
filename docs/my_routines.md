@@ -26,6 +26,8 @@ A **template system** that lets users design a workout once and replay it as man
 
 Tapping a routine card body opens `RoutineSetupScreen` without creating a session. The card's play control is the only path that builds the manifest and starts an active session. The card renders no overflow menu; the destructive delete action lives in the editor header.
 
+The editor can open pre-filled from a finished session: Save as Routine on the session summary pushes `RoutineSetupScreen` with `fromSessionDraft`, holding the session's name, focus modality, blocks and order. Verified by `test/save_as_routine_blocks_test.dart` (group `Mock — save-as-routine draft blocks` · `S-27901 named session blocks become routine blocks in the session's order`) and by `test/save_as_routine_flow_test.dart` (`S-27910 save-as-routine opens the editor and Save returns to the summary with the routine stored`).
+
 Header back, system back, and bottom Cancel all funnel through the same
 `_attemptExit` guard. The guard compares the working state against the
 `RoutineSnapshot` baseline captured at editor entry (or at the last
@@ -102,10 +104,12 @@ The template hierarchy cascades on delete: removing a template removes its segme
 | Category | Methods |
 |----------|---------|
 | **CRUD** | `loadRoutines()`, `createNewRoutine(name)`, `updateRoutineName(name)`, `saveRoutine()`, `deleteRoutine(id)`, `loadRoutineForEditing(id)` |
-| **Exercises** | `addExerciseToRoutine(exercise, effortKind)`, `removeExerciseFromRoutine(id)`, `reorderExercises(old, new)`, `updateEffortKind(id, kind)` |
+| **Exercises** | `addExerciseToRoutine(exercise, effortKind)`, `removeExerciseFromRoutine(id)`, `reorderExercises(old, new)`, `moveExerciseToSegment(effortId, blockId)`, `updateEffortKind(id, kind)` |
 | **Targets** | `setTargetValue(...)`, `getEffortTargets(id)`, `addSetForEffort(id, kind)`, `removeLastSetForEffort(id)` |
 
 `saveRoutine()` also deletes the stored blocks, exercises and targets the user removed while editing, so a reopened routine matches what was saved.
+
+Each block is its own reorderable list, so dragging only reorders inside a block. To put an exercise in another block, its `⋮` menu has one `Move to <block name>` item for each other block (none when the routine has a single block): it moves the exercise, with its sets and targets, to the end of that block (plan 271, `test/move_exercise_to_block_test.dart`).
 
 **Note**: Session creation (`startRoutineAsSession`) was removed in Phase 1 refactoring (Feb 15, 2026). This responsibility is now handled by `RoutineSessionService` (see Service Layer section below).
 
@@ -255,7 +259,7 @@ HomeScreen
 
 ### MyRoutinesScreen (`lib/features/routine/my_routines_screen.dart`)
 
-- **Empty state**: the shared `OmniEmptyState` (title `No Routines Yet`, hint `Create your first routine to get started`). Verified by `test/screen_widget_test.dart` (group `MyRoutinesScreen`: `empty list renders the shared OmniEmptyState (S-2802)`).
+- **Empty state**: the shared `OmniEmptyState` (title `No Routines Yet`, hint `Create your first routine to get started`). Verified by `test/routine_screens_widget_test.dart` (group `MyRoutinesScreen`: `empty list renders the shared OmniEmptyState (S-2802)`).
 - **List state**: `ListView.builder` with `Card` widgets per routine
   - Each card shows: exercise icon, routine name, creation date (relative: "today", "3 days ago")
   - Built-in demo routines carry a subtle "Demo" badge (via `DemoRoutineBadge`) sourced from `OmniTheme` typography + `colorScheme.primary` tokens. The badge is purely informational; demo rows are still editable, startable, and deletable like user rows.
@@ -330,7 +334,7 @@ Which rows the body shows depends on effort kind:
   weight label reads `LBS`. Verified by `test/routine_detail_screen_test.dart`
   (group `S-4504 resistance rows (A3)` · `the reps and weight rows read and
   write the shown set`; group `S-4505 user unit (A3)` · `a lbs lifter steps
-  5 lb and the kg target follows`) and `test/screen_widget_test.dart` (group
+  5 lb and the kg target follows`) and `test/routine_screens_widget_test.dart` (group
   `RoutineSetupScreen` · `uses preferred lbs label for routine load editors`).
 - **`timed` (cardio interval)**: one boxed weight row writing the
   `extraWeight` target — no reps row and no duration target (plan 39 D-5
@@ -338,7 +342,7 @@ Which rows the body shows depends on effort kind:
   `extraWeight` targets of old routines come back and are editable. Verified
   by `test/routine_detail_screen_test.dart` (group `S-4507 interval (A5,
   restored by plan 39 D-5)` · `the interval row reads the stored target and
-  steps it`) and `test/screen_widget_test.dart` (group `RoutineSetupScreen`
+  steps it`) and `test/routine_screens_widget_test.dart` (group `RoutineSetupScreen`
   · `timed effort detail shows the weight row and leaves the stored
   extra-weight target untouched (plan 39, D-5)`, `timed effort with no
   extra-weight target still shows its weight row`,
@@ -346,7 +350,7 @@ Which rows the body shows depends on effort kind:
 - **`drill` (isometric hold)**: one boxed weight row writing the
   `extraWeight` target — no reps row and no hold-time target. Verified by
   `test/routine_detail_screen_test.dart` (group `S-4506 hold rows (A4)` ·
-  `a hold has a weight row and no reps row`) and `test/screen_widget_test.dart`
+  `a hold has a weight row and no reps row`) and `test/routine_screens_widget_test.dart`
   (group `RoutineSetupScreen` · `drill effort detail view shows no hold-time
   editor`).
 - **`round` / `period`**: one boxed `ROUND LENGTH` `ValueStepperRow` in its
@@ -357,7 +361,7 @@ Which rows the body shows depends on effort kind:
   `test/routine_detail_screen_test.dart` (group `S-4508 round length (A6)` ·
   `the round row reads 03:00 and writes duration plus one round`; group
   `S-4509 round floor and the duration dialog (A6)` · `15 s is the floor and
-  the number opens the h/m/s dialog`), `test/screen_widget_test.dart` (group
+  the number opens the h/m/s dialog`), `test/routine_screens_widget_test.dart` (group
   `RoutineSetupScreen` · `round effort detail view still renders
   round-duration editor`) and `test/sports_emphasis_redesign_test.dart`
   (group `Sports effort emphasis redesign` · `S-005 theme parity across
@@ -376,7 +380,7 @@ otherwise it is disabled — never a dialog. The buttons carry the keys
 `a new set takes the focus and is the only focused segment`,
 `at the cap the add button is disabled with its tooltip`; `S-4511 remove set
 (A7)` · `only the focused last set can be removed`, `a one-set effort cannot
-lose its set`) and `test/screen_widget_test.dart` (group
+lose its set`) and `test/routine_screens_widget_test.dart` (group
 `RoutineSetupScreen` · `sets can be added in detail view`,
 `tapping exercise card opens detail view`).
 

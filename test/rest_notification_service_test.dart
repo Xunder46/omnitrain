@@ -209,12 +209,6 @@ void main() {
       },
     );
 
-    test('withPlugin constructor is available for tests', () {
-      final plugin = FlutterLocalNotificationsPlugin();
-      final service = RestNotificationService.withPlugin(plugin, isWeb: true);
-      expect(service, isNotNull);
-    });
-
     test('web mode permission methods return false', () async {
       final plugin = FlutterLocalNotificationsPlugin();
       final service = RestNotificationService.withPlugin(plugin, isWeb: true);

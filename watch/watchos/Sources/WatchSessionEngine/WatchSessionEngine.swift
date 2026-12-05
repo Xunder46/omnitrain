@@ -73,6 +73,15 @@ public final class WatchSessionEngine: ObservableObject {
     static let timerPrefix = "tms-"
     static let lifecyclePrefix = "life-"
 
+    /// Plan 317 (D-31701, D-31702): how long a phone snapshot may still echo
+    /// the slot the wrist itself left and be held back from moving the position
+    /// there — the one comparison in the snapshot protocol that spans the two
+    /// devices' clocks (the snapshot's `sentAt` is the phone's, the remembered
+    /// move the wrist's). Bounded by the window and by the echo's landing on the
+    /// slot the wrist left, so skew can only ever decide an echo, never a real
+    /// phone move.
+    public static let positionEchoWindowMs = 10_000
+
     /// The session the watch is on and the rows it holds, behind one lock
     /// (`WatchEngineSessionState`): the gated writers and `restore` write them
     /// while every screen and prompt reads them on whatever thread the caller
@@ -706,9 +715,12 @@ public final class WatchSessionEngine: ObservableObject {
                 modality: existing?.modality ?? snapshotFocus,
                 source: existing?.source ?? "phone",
                 status: rowStatus,
-                currentExerciseIndex: Self.clampIndex(
-                    (payload["currentExerciseIndex"] as? NSNumber)?.intValue ?? 0,
-                    exercises.count
+                currentExerciseIndex: positionAfterEcho(
+                    held: existing,
+                    ladder: exercises,
+                    snapshotIndex: (payload["currentExerciseIndex"] as? NSNumber)?.intValue ?? 0,
+                    sentAt: sentAt,
+                    sessionId: sessionId
                 ),
                 exercises: exercises,
                 revision: (payload["revision"] as? NSNumber)?.intValue ?? 0
@@ -738,6 +750,31 @@ public final class WatchSessionEngine: ObservableObject {
         // the state forward in `WatchEffortRatingState` redraws an open prompt.
         objectWillChange.send()
         return adopted
+    }
+
+    /// The position a snapshot is applied with: its own, unless it echoes the
+    /// slot the wrist just left (plan 317, D-31701) inside the echo window —
+    /// then the wrist keeps its own slot, looked up in the snapshot's ladder.
+    /// Everything else about the snapshot applies exactly as today. Notes a held
+    /// position once (D-31704).
+    private func positionAfterEcho(
+        held: WatchSessionRecord?,
+        ladder: [[String: Any]],
+        snapshotIndex: Int,
+        sentAt: Date,
+        sessionId: String
+    ) -> Int {
+        let own = Self.clampIndex(snapshotIndex, ladder.count)
+        guard let held,
+              let echoed = Self.slotId(in: ladder, at: own),
+              let mine = Self.slotId(in: held.exercises, at: held.currentExerciseIndex),
+              echoed != mine,
+              let leftAt = state.latestLeave(sessionId: sessionId, slotId: echoed),
+              wholeMilliseconds(sentAt) - wholeMilliseconds(leftAt) < Int64(Self.positionEchoWindowMs),
+              let kept = ladder.firstIndex(where: { ($0["sessionExerciseId"] as? String) == mine })
+        else { return own }
+        diagnostics?.note("position_kept", session: sessionId, detail: "kept=\(mine) echo=\(echoed)")
+        return kept
     }
 
     /// Merges the entries of a snapshot whose session the wrist does not hold but
@@ -1656,9 +1693,33 @@ public final class WatchSessionEngine: ObservableObject {
         let carried = carryingLens(row)
         let stored = await store.append(.session(carried))
         let live = mirrored(stored.sessionRow ?? carried)
+        noteWristMove(before: session, after: live, at: now)
         await releaseReadingsOfAnEndedSession(live)
         if let lifecycle { emitLifecycle(live, state: lifecycle) }
         return live
+    }
+
+    /// Remembers that the wrist left a slot (plan 317, D-31703): every change of
+    /// position the wrist makes through `transitionToExclusive` is noted here,
+    /// never a snapshot, a phone lifecycle or a phone structure change — those
+    /// write their rows through `storeSessionRow` and never reach this call. A
+    /// re-index that leaves the wrist on the same slot (a push landing above it)
+    /// names the same slot id on both rows and is not a move.
+    private func noteWristMove(before: WatchSessionRecord, after: WatchSessionRecord, at: Date) {
+        guard let left = Self.slotId(in: before.exercises, at: before.currentExerciseIndex),
+              let now = Self.slotId(in: after.exercises, at: after.currentExerciseIndex),
+              left != now
+        else { return }
+        state.noteMove(sessionId: before.sessionId, leftSlotId: left, at: at)
+    }
+
+    /// The slot id a ladder names at `index`, or nil when the index or the id
+    /// says nothing.
+    private static func slotId(in ladder: [[String: Any]], at index: Int) -> String? {
+        guard index >= 0, index < ladder.count,
+              let id = ladder[index]["sessionExerciseId"] as? String, !id.isEmpty
+        else { return nil }
+        return id
     }
 
     /// Records a stored session row in the in-memory mirror retention reads,

@@ -106,7 +106,10 @@ length stepping one unit per click while the buttons keep the quick step,
 pounds moving the display by one, and a field without a fine step borrowing its
 step). How a click *feels* — the rotation one step needs at the chosen
 sensitivity — is checked on a device, not in the package tests: the simulator
-has no Crown.
+has no Crown. On the Wear wrist the drag and rotary turn on a value row takes
+the same fine step while the buttons keep the quick step (plan 340, D-34003),
+held by `test/wear_dial_fine_step_test.dart` (`S-34004 a turn on the weight
+row moves one kilogram, the buttons move 2.5`).
 
 **Each exercise keeps its own dialled numbers.** `WatchLoggingState.dialled` is
 keyed by the slot's `sessionExerciseId` (Dart mirror `_dialled` in
@@ -114,6 +117,77 @@ keyed by the slot's `sessionExerciseId` (Dart mirror `_dialled` in
 exercise's own numbers and a Log clears only the logged exercise's. Verified by
 `WatchDialledPerExerciseTests.swift` (S-6410..S-6413) and
 `test/watch_dialled_per_exercise_test.dart` (groups S-6410..S-6413).
+
+## The work clock on the Wear wrist (plan 330)
+
+`WatchLoggingState` runs timed (cardio), held (isometric) and round (period)
+efforts against a work clock stored as an engine timer (`elapsed`, `hold`,
+`round`), the Dart wrist's port of Apple's plan 21 and its later amendments
+(`test/wear_work_clock_test.dart`, a Dart twin of the package's
+`WatchTimedWorkTests`; groups S-33001..S-33013). `isTimedWork` and
+`workTimer` read the stored timer row: a phone message's clock belongs to the
+slot it names, and a clock the wrist started survives a jump to another
+exercise (group `S-33007 a phone clock belongs to its slot`, tests
+`S-33007 testS6004A: another slot's phone clock is not this one` and
+`S-33007 testS6004A: a clock the wrist started survives a jump`).
+`isWorkRunning`, `workElapsedSeconds` and `workRemainingSeconds` read it for
+the screen, a period counting down from its length (groups `S-33004 a period
+counts down and Log is not a round button` and `S-33010 the period's length`).
+
+`startWork()` is the only way timed work begins, and it ends a running rest at
+the Start instant; it is a no-op for a set and when a clock already runs
+(group `S-33005 Start ends a rest; every effort starts a rest`, tests
+`S-33005 testS1305: Start ends the rest at its own instant` and
+`S-33006 a second Start while the clock runs changes nothing`).
+`primaryTitle` reads `Start` until the clock runs, then `Log`, and always
+`Log` for a set (tests `S-33001 testS1300: Start 10:00:00, Log 10:12:34` and
+`S-33006 a set has no clock: Log, no readout, Start does nothing`); the big
+readout is `workReadout`, and the period line reads `Period 2`, `Interval 2`
+or `Round 2` in the modality's word (tests
+`S-33004 testS1303: the period line in sports` and its cardio, lifting and
+free-training twins). Log needs the running clock and throws without one,
+storing nothing (group `S-33002 Log before Start stores nothing`); it logs
+the window Start to Log — a period that ran past zero ends at zero (tests
+`S-33001 testS1300: Start 10:00:00, Log 10:12:34` and
+`S-33004 testS1304: a late log ends where the countdown did`) — and stops the
+clock. A timed entry's distance is the metres the stored `gps` samples add
+inside that window, always with `distanceSource` `gps`, and a hold carries
+`extraLoadKg` (tests `S-33009: the distance is the effort's own window, with
+its source` and `S-33003 testS1302A: -4 detents, Start, Log`). The rows per
+kind: a set keeps reps and weight, a timed effort has none (a read-only
+distance only while GPS measured movement in the window), a hold has Extra
+load, and a period has its length row only before Start (tests
+`S-33009 testS3408: the rows each kind keeps` and
+`S-33004 testS1303: preset 3:00, early log, no next countdown`, whose running
+period keeps no length row). A period's length is the wrist's dial for the
+slot, else the slot's `roundDurationSecs` from the phone — the catalog
+exercise carries it, and a routine effort's `targets.durationMs` becomes it —
+else the 3:00 preset, never below a second (tests
+`S-33010 testS3405: the phone's number, then the wrist's dial`,
+`S-33010 testS3407: a length never falls below one second` and
+`S-33010: the catalog carries the number only for a round`). Every logged
+effort — set, timed, hold, period — starts a count-up rest with no length, and
+a logged period no longer starts the next countdown (tests
+`S-33005 testS3502/3503: a set starts a count-up rest` and its timed, hold
+and period twins, and the source guard
+`S-33012: the dialled window and the round follow-on are removed`). The wire,
+the engine rules and the phone's `EffortDefaults` are unchanged by the plan.
+
+The screen half of the work clock (plan 330b, `WatchLoggingScreen`) draws it.
+One button reads `Start` until the clock runs and then `Log`; Start is silent
+(no haptic: Start is silent) and a set keeps `Log`. A
+large tabular-figure readout (`m:ss`, `h:mm:ss` past an hour) replaces the
+value rows of a run, a hold and a running period: a hold keeps its Extra load
+row, a period shows its length row only before Start, and a run has no row. The
+header names the next period (`Period 2`; on a round watch it leads the one
+merged status line, on a roomy screen it has its own line), and the small
+`left` line goes while the readout is up (a set still shows it for a countdown
+running from another exercise). The menu's Finish logs a running effort first
+and then finishes (`WatchMenuState.hasRunningEffort`, which the shell feeds
+from the logging state), so `finish()` never takes its discard path while a
+clock runs (the Discard Session row still abandons, as before).
+Tests: `test/wear_work_clock_screen_test.dart` (`S-33021` to `S-33028`) and
+`S-33027` in `test/wear_menu_screen_test.dart` for the shell arm.
 
 **A timed effort shows a Distance tile only while GPS measures it (plan 93).**
 On an exercise with the distance capability, `WatchLoggingState.fields` holds a
@@ -246,8 +320,11 @@ the phone
 `WatchTimedWorkTests.testS3502ATimedEntryStartAndLogLeavesTheRestRunning`,
 `…testS3503AHoldStartsARestAfterItsLog`,
 `…testS3503BAPeriodStartsARestAfterItsLog`;
-`test/watch_session_engine_test.dart`, S-320). The Wear client's Dart twin still
-starts a rest after a set alone (documented divergence, plan 23b D-3502); the
+`test/watch_session_engine_test.dart`, S-320). Since plan 330 the Dart twin
+starts that same count-up rest after every logged effort, not after a set
+alone — the divergence plan 23b recorded as D-3502 is closed
+(`test/wear_work_clock_test.dart`, group
+`S-33005 Start ends a rest; every effort starts a rest`); the
 rest screen is captioned
 "Rest" (`WatchTimedWorkTests.testS3409TheRestSurfaceNamesItself`), and its clock
 is the same scale as the logging screen's work readouts
@@ -427,8 +504,10 @@ view's redraw: the host owns one `WatchRestPingScheduler` (`restPings`) whose
 `arm()` asks the rule once — so a boundary crossed while nobody was looking is
 caught up with one tap — and then sleeps to just after the next boundary of
 the persisted rest row (`nextWait` adds a 50 ms margin so the wake never lands
-before the boundary), repeating until the rest closes or the interval is Off.
-The host arms it on every `revision` bump (every rest start/end, frame
+before the boundary), repeating until the rest closes or the interval is
+Off — or until the rest has run 30 minutes, when the host stops pinging 30 minutes into a rest and the loop ends, as on Wear
+(`WatchRestPingSchedulerTests`, S-33613: at and past the limit `step()`
+returns nil and taps nothing). The host arms it on every `revision` bump (every rest start/end, frame
 receipt, interval change) and when the app becomes active
 (`catchUpOnActivation`); the workout session is what keeps the app running
 with the wrist down. The rest view only shows the clock: dimmed (Always On,
@@ -439,8 +518,10 @@ wait table, `step()` at and around a boundary, a gap taps once, Off and a
 mid-rest interval, the arm loop, disarm and re-arm, no rest, the dimmed clock)
 and the source guards `WatchRestPingWiringSourceTests` (S-9109: the view shows
 the dimmed clock and asks no ping; the host owns the scheduler and arms it on
-every rest change). The Dart twin `lib/watch` has no scheduler and is
-unchanged.
+every rest change). The Dart twin `lib/watch` carries its own wrist-down
+path since plan 336: the shell keeps `WatchRestAlarm` in step with the
+running rest and the rest screen's ping is the fallback
+(`docs/wear_os_app_sensors.md`, the plan 336 section).
 
 **Food is reachable with or without a workout, and the phone's rest arrives.**
 The watch app builds one `WatchNutritionState` for its life — `WatchAppHost`'s
@@ -565,3 +646,20 @@ still shows the owed question by
 a re-stated entry holds the phone's new value only until the process ends, and
 the stored first value shows again until the next Sync re-states it (D-50,
 `WatchFileStoreTests.testD50ARestatedSetShowsItsFirstValueAfterARelaunchUntilTheNextSync`).
+
+## The Wear wrist's taps (plan 337)
+
+The Wear wrist taps where the Apple wrist does, through the `WatchHaptics`
+interface that `SystemWatchHaptics` plays over Flutter's haptic calls: a
+logged effort plays one tap, the record tap for a personal best and the
+logged tap otherwise, never both (`S-33701 the log cue rule`); Next on the
+rest screen and the confirmed Finish in the menu each play their own tap
+while a Discard plays none (`S-33702 which taps play`); a round end, a hold
+end and a target countdown each end with their own pattern and an unknown
+kind one medium tap (`S-33703, S-33705 and S-33707 the platform patterns`,
+`S-33707 logged = heavy@0, light@80`); a countdown is announced once under
+the key session, kind and start, so a pause or stop adds no second tap
+while the next round's countdown still announces (`S-33704 the countdown
+key`); the rest ping is seven light taps 100 ms apart (`S-33705 the rest
+ping is seven light taps 100 ms apart`); and Start on a timed effort stays
+silent (`S-33708 Start is silent`). How each tap feels is owner check 55.

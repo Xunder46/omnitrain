@@ -180,8 +180,8 @@ Every section / card header in the app routes through `OmniCardHeader`. The widg
 | Screen | Headers |
 |--------|---------|
 | **Settings** | `PREFERENCES`, `SOUNDS & ALERTS`, `WORKOUT`, `APPEARANCE` |
-| **Session Summary** | Date (with the modality chip in actions), `DISTANCE`, `SESSION NOTE` (note card), month label (with `Open Calendar` in actions) |
-| **Daily Nutrition** | `TODAY` (with `nutrition_target_button` labelled `OutlinedButton.icon` in actions), `Foods I Eat` (with `food_library_manage_pencil` in actions) |
+| **Session Summary** | Date (with the modality chip in actions), `DISTANCE`, `EXERCISES`, `SESSION NOTE` (note card) |
+| **Daily Nutrition** | day-title header (`TODAY`, `YESTERDAY` or the date) sitting between the `nutrition_day_prev` and `nutrition_day_next` arrows, with `nutrition_target_button` (labelled `OutlinedButton.icon`, shown on today only) in actions, `Foods I Eat` (with `food_library_manage_pencil` in actions). Verified by `test/nutrition_day_switcher_screen_test.dart` (group `plan 247: nutrition day switcher screen`: `S-24721: opens on today with prev enabled and next disabled`, `S-24723: the target button shows on today only`). |
 | **Records & Trends** | `ALL TIME`; `RECENT PRS` (via `RecentPRList`); `NUTRITION`; the per-kind list labels in uppercase (`RESISTANCE`, `CARDIO`, `ISOMETRIC`, `SPORTS`). Verified by `test/stats_heading_consistency_screen_test.dart` (group `S-18713 R&T headings are uppercase in the enum order`), `test/records_and_trends_screen_test.dart` (group `Records & Trends / Exercise Progress — ${harness.name}`) and `test/ui_standards_widget_test.dart` (group `Mock S-2605a RecentPRList`). |
 | **Exercise Progress** | `ALL TIME`, `TREND`, `RECENT SESSIONS`. Verified by `test/records_and_trends_screen_test.dart` (group `Records & Trends / Exercise Progress — ${harness.name}`). |
 | **Day session list (calendar)** | `COMPLETED`, `PLANNED`, `IN PROGRESS` group labels. Verified by `test/ui_standards_widget_test.dart` (group `Mock S-2605b DaySessionListScreen headers`). |
@@ -385,7 +385,7 @@ The two-tier classification serves the UX goal of drawing the eye to potentially
 
 ### Dialog Buttons
 
-`TextButton` is acceptable inside `AlertDialog` for Cancel/Dismiss. It must still set `shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius))`. Do not use `OutlinedButton` inside dialogs. Both `ConfirmationDialog` shapes build their action buttons from one shared style helper in `confirmation_dialog.dart`; a new dialog shape must reuse that helper rather than hand-rolling its own `ButtonStyle`.
+`TextButton` is acceptable inside `AlertDialog` for Cancel/Dismiss. It must still set `shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(OmniTheme.buttonUtilityRadius))`. Do not use `OutlinedButton` inside dialogs. Every `ConfirmationDialog` shape builds its action buttons from one shared style helper in `confirmation_dialog.dart`; a new dialog shape must reuse that helper rather than hand-rolling its own `ButtonStyle`.
 
 ### OmniTheme Tokens
 
@@ -428,8 +428,11 @@ body or above the footer. It renders an outlined button directly above the
 primary one with the same height (`OmniTheme.buttonPrimaryHeight`), width,
 margins, radius (`OmniTheme.buttonBorderRadius`) and vertical anchor, separated
 by `OmniTheme.bottomCTASecondaryGap`; `isSecondaryDestructive` swaps the primary accent for the error colour,
-and `secondaryButtonKey` forwards a test key. A screen has at most one
-secondary action.
+and `secondaryButtonKey` forwards a test key. A side action right of the
+primary button (Share beside Done) is the `sideIcon` / `sideTooltip` /
+`onSidePressed` trio: an icon-only square `OmniUtilityIconButton` at
+`OmniTheme.buttonPrimaryHeight`. A screen has at most one secondary action and
+at most one side action.
 
 * ❌ `OutlinedButton(...)` with its own padding / `SizedBox` placed above a screen's `OmniBottomCTA`
 
@@ -437,7 +440,8 @@ secondary action.
 `S-93.1..3`: `S-93.2: the secondary button has the primary height, width and
 radius, and sits directly above it`) and, for the food editor, by
 `test/edit_food_save_test.dart` (`S-92a.9: Reset and Delete remain above Save`,
-which also pins Delete food to Save's size).
+which also pins Delete food to Save's size). The side action is *Guarded* by
+`test/omni_bottom_cta_side_action_test.dart`; the at-most-one rule is `unguarded`.
 
 **Per-screen hosts** that need a stable test target (e.g. the
 food library `Key('food_form_save')`) use the `buttonKey` prop on
@@ -540,6 +544,8 @@ pattern.
 | Job | Shared piece | Where |
 |---|---|---|
 | Card surface | `OmniSurface` | `lib/widgets/layout/omni_surface.dart` |
+| Exercise row card | `OmniExerciseRow` | `lib/widgets/exercise/omni_exercise_row.dart` |
+| Block card | `OmniBlockCard` | `lib/widgets/layout/omni_block_card.dart` |
 | Section / card label | `OmniCardHeader` | `lib/widgets/layout/omni_card_header.dart` |
 | Screen header | `OmniBackHeader` | `lib/widgets/layout/omni_back_header.dart` |
 | Primary bottom action | `OmniBottomCTA` | `lib/widgets/layout/omni_bottom_cta.dart` |
@@ -555,6 +561,13 @@ pattern.
 | Countdown ring | `TimerRing` | `lib/widgets/session/timer_ring.dart` |
 | Text-entry dialog | none yet — hand-built `AlertDialog`s | — |
 | Bottom sheet | none yet — hand-built | — |
+
+An exercise card is drawn with `OmniExerciseRow` and a block with
+`OmniBlockCard`; the session list (live workout and Edit Session) and the
+routine editor share them (`test/omni_exercise_row_test.dart`,
+`test/omni_block_card_test.dart`, `test/session_routine_card_width_test.dart` ·
+`S-34203 the block-to-row inset is the same on both screens and equals 12 +
+the surface border width`).
 
 A new use of a "none yet" job must not grow the number of hand-built copies.
 Both hand-built populations are ratcheted: `test/ui_standards_contract_test.dart`
@@ -659,7 +672,8 @@ call to act, not a message.
 Verified by `test/ui_standards_contract_test.dart` (group `S-2804 one
 empty-state composition` · "only one empty-state class is declared in lib/"),
 `test/omni_empty_state_test.dart` (group `S-2801 OmniEmptyState`), the
-per-screen empty cases in `test/screen_widget_test.dart` and
+per-screen empty cases in `test/period_screens_widget_test.dart`,
+`test/routine_screens_widget_test.dart`, `test/calendar_screens_widget_test.dart` and
 `test/pr8_exercise_library_test.dart` ("empty … renders the shared
 OmniEmptyState (S-2802)"), and `test/nutrition_trend_screen_test.dart` (group
 `no food logged` · "shows the empty state, never an all-zero chart").
@@ -672,7 +686,7 @@ live session, where nothing is unsaved by design; the food editors are not an
 exception — New Food, Edit Food and the legacy library edit shim all carry the
 guard.
 
-Verified by `test/screen_widget_test.dart` (group `CreatePeriodScreen unsaved
+Verified by `test/period_screens_widget_test.dart` (group `CreatePeriodScreen unsaved
 changes guard (S-2901)`) and `test/nutrition_test.dart` (groups
 `NutritionTargetScreen — unsaved changes guard (S-2902)`, `AddFoodScreen — New
 Food form unsaved guard (S-2902)`, `AddFoodScreen — legacy edit shim unsaved
@@ -727,8 +741,9 @@ the same file (group `S-18712 non-heading text keeps its case`).
 ### Bottom actions
 
 A screen's primary bottom action is one of three cases: the shared
-`OmniBottomCTA` (which also carries the optional secondary action, see
-"Primary Bottom CTA"); the Cancel + Save pair in the routine editor (a named
+`OmniBottomCTA` (which also carries the optional secondary action and the
+optional side action, see "Primary Bottom CTA"); the Cancel + Save pair in the
+routine editor (a named
 exception — the pair is the screen's content, not a single anchored action);
 or an inline button on a first-run or startup screen, where there is no screen
 to anchor to.
@@ -743,7 +758,7 @@ colour, press shrink and spoken label everywhere; the Exercise Library and
 Manage Food Library use it). A header action that goes somewhere else uses an icon that reads as that
 place, never a "+" — the Calendar's Training periods icon is the example.
 Bottom buttons stay where adding is the screen's main job (the day session
-list, Periodization, My Routines).
+list, Training periods, My Routines).
 
 Verified by `test/ui_standards_contract_test.dart` (group `S-9158 header
 plus` · "S-9159: no header in lib/ builds a raw +") and

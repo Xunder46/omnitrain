@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import '../core/constants/bundled_food_ids.dart';
 import '../core/constants/catalog_version.dart';
 import '../core/constants/shipped_food_groups.dart';
 import '../core/models/food_draft.dart';
@@ -31,6 +32,19 @@ class ShippedFoodGroupError extends StateError {
 
   ShippedFoodGroupError({required this.groupId, required this.groupName})
     : super('Cannot remove shipped category "$groupName" ($groupId).');
+}
+
+/// Thrown by [FoodLibraryState.createFoodGroup] and
+/// [FoodLibraryState.renameFoodGroup] when another active category already
+/// carries the name (compared trimmed and case-insensitively). Nothing is
+/// written (plan 303): two same-name categories list two headings and cannot be
+/// told apart in the category picker.
+class DuplicateFoodGroupNameError extends StateError {
+  /// The name the caller tried to use, trimmed.
+  final String name;
+
+  DuplicateFoodGroupNameError(this.name)
+    : super('A category called "$name" already exists.');
 }
 
 class FoodLibraryState extends ChangeNotifier {
@@ -199,7 +213,11 @@ class FoodLibraryState extends ChangeNotifier {
   /// Create a new food group with the given name and optional color.
   ///
   /// Persists to repository, adds to cache, and notifies listeners.
+  ///
+  /// Throws [DuplicateFoodGroupNameError] (nothing written) when another
+  /// active category already has the name.
   Future<String> createFoodGroup(String name, {String? color}) async {
+    await _refuseDuplicateName(name, exceptId: null);
     final now = DateTime.now().millisecondsSinceEpoch;
     final id = _generateId('group');
 
@@ -285,6 +303,7 @@ class FoodLibraryState extends ChangeNotifier {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return;
     if (trimmed == group.name) return;
+    await _refuseDuplicateName(trimmed, exceptId: id);
     final updated = FoodGroup(
       id: group.id,
       name: trimmed,
@@ -296,6 +315,32 @@ class FoodLibraryState extends ChangeNotifier {
     await _repository.updateFoodGroup(updated);
     _foodGroups[id] = updated;
     notifyListeners();
+  }
+
+  /// Throws [DuplicateFoodGroupNameError] when an active category other than
+  /// [exceptId] already has [name]. Reads the repository, not the cache, so a
+  /// cold cache cannot let a duplicate through.
+  Future<void> _refuseDuplicateName(String name, {String? exceptId}) async {
+    final key = name.trim().toLowerCase();
+    for (final g in await _repository.getFoodGroups()) {
+      if (g.id == exceptId) continue;
+      if (g.name.trim().toLowerCase() == key) {
+        throw DuplicateFoodGroupNameError(name.trim());
+      }
+    }
+  }
+
+  /// [base] when no active category has that name, otherwise [base] followed
+  /// by the first free number ("New Category", "New Category 2", ...).
+  String freeGroupName(String base) {
+    final taken = {
+      for (final g in activeFoodGroups) g.name.trim().toLowerCase(),
+    };
+    if (!taken.contains(base.toLowerCase())) return base;
+    for (var n = 2; ; n++) {
+      final candidate = '$base $n';
+      if (!taken.contains(candidate.toLowerCase())) return candidate;
+    }
   }
 
   /// Delete (archive) a group, reassigning its foods to [toGroupId]
@@ -472,6 +517,7 @@ class FoodLibraryState extends ChangeNotifier {
       fiber: food.fiber,
       fat: food.fat,
       sodium: food.sodium,
+      caloriesOverride: food.caloriesOverride,
       isArchived: false,
       notes: food.notes,
       imagePath: food.imagePath,
@@ -1008,6 +1054,7 @@ class FoodLibraryState extends ChangeNotifier {
       fiber: draft.fiber,
       fat: draft.fat,
       sodium: draft.sodium,
+      caloriesOverride: draft.caloriesOverride,
       notes: draft.notes,
       imagePath: draft.imagePath,
       updatedAtMs: now,
@@ -1087,6 +1134,7 @@ class FoodLibraryState extends ChangeNotifier {
       fiber: draft.fiber,
       fat: draft.fat,
       sodium: draft.sodium,
+      caloriesOverride: draft.caloriesOverride,
       notes: draft.notes,
       imagePath: draft.imagePath,
       createdAtMs: now,
@@ -1156,6 +1204,7 @@ class FoodLibraryState extends ChangeNotifier {
           fiber: draft.fiber,
           fat: draft.fat,
           sodium: draft.sodium,
+          caloriesOverride: draft.caloriesOverride,
           notes: draft.notes,
           imagePath: imagePath,
         ),
@@ -1284,6 +1333,7 @@ class FoodLibraryState extends ChangeNotifier {
     double? fiber,
     required double fat,
     double? sodium,
+    double? caloriesOverride,
     String? notes,
     String? imagePath,
   }) async {
@@ -1303,6 +1353,7 @@ class FoodLibraryState extends ChangeNotifier {
       fiber: fiber,
       fat: fat,
       sodium: sodium,
+      caloriesOverride: caloriesOverride,
       notes: notes,
       imagePath: imagePath,
       createdAtMs: now,
@@ -1338,6 +1389,7 @@ class FoodLibraryState extends ChangeNotifier {
       fiber: draft.fiber,
       fat: draft.fat,
       sodium: draft.sodium,
+      caloriesOverride: draft.caloriesOverride,
       notes: draft.notes,
       imagePath: draft.imagePath,
     );
@@ -1376,6 +1428,7 @@ class FoodLibraryState extends ChangeNotifier {
     double? fiber,
     required double fat,
     double? sodium,
+    double? caloriesOverride,
     String? notes,
     required String? imagePath,
   }) async {
@@ -1408,6 +1461,7 @@ class FoodLibraryState extends ChangeNotifier {
       fiber: fiber,
       fat: fat,
       sodium: sodium,
+      caloriesOverride: caloriesOverride,
       isArchived: existing.isArchived,
       notes: notes,
       imagePath: imagePath,
@@ -1441,185 +1495,10 @@ class FoodLibraryState extends ChangeNotifier {
     return '$prefix-$timestamp-$counter';
   }
 
-  /// Known IDs of bundled catalog foods (from assets/data/food_catalog.json).
-  /// These foods cannot be hard-deleted - only removed from user's library.
-  /// User-created catalog foods have generated IDs and can be hard-deleted.
-  static const Set<String> _bundledCatalogFoodIds = {
-    'almond_butter',
-    'almond_milk',
-    'almonds',
-    'apple',
-    'asparagus',
-    'avocado',
-    'bacon',
-    'bagel',
-    'banana',
-    'bbq_sauce',
-    'beef_jerky',
-    'beef_patty',
-    'beer_regular',
-    'bell_pepper',
-    'black_beans',
-    'blueberries',
-    'blueberry_muffin',
-    'breakfast_cereal',
-    'broccoli',
-    'brown_rice',
-    'brussels_sprouts',
-    'butter',
-    'cabbage',
-    'california_roll',
-    'cantaloupe',
-    'carrots',
-    'cashews',
-    'cauliflower',
-    'celery',
-    'cheddar_cheese',
-    'cherries',
-    'chia_seeds',
-    'chicken_breast',
-    'chicken_thigh',
-    'chicken_thigh_skin_on',
-    'chicken_wing',
-    'chickpeas',
-    'chocolate_chip_cookie',
-    'coconut_oil',
-    'cod',
-    'coffee',
-    'cola',
-    'corn_tortilla',
-    'cottage_cheese',
-    'couscous',
-    'crackers',
-    'cream_cheese',
-    'croissant',
-    'cucumber',
-    'dark_chocolate',
-    'dates',
-    'diet_cola',
-    'donut_glazed',
-    'edamame',
-    'egg',
-    'egg_white',
-    'english_muffin',
-    'feta_cheese',
-    'flax_seeds',
-    'flour_tortilla',
-    'french_fries',
-    'granola_bar',
-    'grapes',
-    'greek_yogurt',
-    'green_beans',
-    'green_onion',
-    'green_peas',
-    'green_tea',
-    'ground_beef',
-    'ground_beef_2',
-    'ground_chicken',
-    'ground_turkey',
-    'guacamole',
-    'half_and_half',
-    'ham',
-    'honey',
-    'hot_sauce',
-    'hummus',
-    'ice_cream_vanilla',
-    'jalapeno',
-    'kale',
-    'ketchup',
-    'kidney_beans',
-    'kiwi',
-    'latte',
-    'lentils',
-    'mango',
-    'maple_syrup',
-    'marinara_sauce',
-    'mayonnaise',
-    'milk_2pct',
-    'mozzarella_cheese',
-    'mushrooms',
-    'mustard',
-    'oat_milk',
-    'oats',
-    'olive_oil',
-    'onion',
-    'orange',
-    'orange_juice',
-    'pancake',
-    'parmesan_cheese',
-    'pasta',
-    'peach',
-    'peanut_butter',
-    'peanuts',
-    'pear',
-    'pineapple',
-    'pistachios',
-    'pita_bread',
-    'pizza_pepperoni_slice',
-    'pizza_slice',
-    'popcorn',
-    'pork_chop',
-    'pork_sausage_link',
-    'pork_tenderloin',
-    'potato',
-    'potato_chips',
-    'pretzels',
-    'protein_bar',
-    'pumpkin_seeds',
-    'quinoa',
-    'raisins',
-    'ramen_prepared',
-    'ranch_dressing',
-    'raspberries',
-    'red_wine',
-    'rice_cake',
-    'roast_beef_deli',
-    'romaine_lettuce',
-    'salmon',
-    'salmon_raw',
-    'salsa',
-    'sardines_oil',
-    'shrimp',
-    'sirloin_steak',
-    'skim_milk',
-    'sour_cream',
-    'sourdough_bread',
-    'soy_sauce',
-    'spinach',
-    'sports_drink',
-    'strawberries',
-    'string_cheese',
-    'sugar_granulated',
-    'sunflower_seeds',
-    'sweet_corn',
-    'sweet_potato',
-    'swiss_cheese',
-    'tempeh',
-    'tilapia',
-    'tofu',
-    'tomato',
-    'tortilla_chips',
-    'trail_mix',
-    'tuna',
-    'tuna_raw',
-    'turkey_breast',
-    'waffle',
-    'walnuts',
-    'watermelon',
-    'whey_protein',
-    'whipped_cream',
-    'white_bread',
-    'white_rice',
-    'whole_milk',
-    'whole_wheat_bread',
-    'yogurt',
-    'zucchini',
-  };
-
   /// Returns true if this catalog food is a bundled/default food that
   /// cannot be hard-deleted. User-created catalog foods can be deleted.
   bool isBundledCatalogFood(String catalogFoodId) {
-    return _bundledCatalogFoodIds.contains(catalogFoodId);
+    return bundledCatalogFoodIds.contains(catalogFoodId);
   }
 
   /// True when [food] is a **default food** (plan 133 D-13310): a

@@ -9,7 +9,7 @@ OmniTrain's Settings screen is fully implemented. It owns persisted preferences 
 - measurement units (`Weight`, `Distance`, `Height`): there is no separate Volume setting and no Volume row in Preferences — the water control's unit follows the Weight preference (weight `lbs` shows the water total and step in fl oz, `kg` shows ml) — verified by `test/utils_test.dart` (group `UnitFormatter volume (S-13201, S-13202, S-13203)`: `volumeUnitForWeightUnit follows the weight unit (S-13217)`), `test/state_test.dart` (group `NutritionState volume unit`: `S-13218 the water unit follows the weight setting: lbs flips to floz, kg back to ml; the distance unit is silent (plan 132 Rev 1)`), and `test/interaction_flow_test.dart` (group `SettingsScreen interactions`: `S-13219 the Settings screen has no Volume row`)
 - timer alert behavior (`Effort Timer Sound`, `Rest Ping`, `Rest Ping Sound`): the rest ping is a count-up nudge about the open rest, never a rest timer and never an end-of-rest alarm, and the one Rest Ping setting drives it on the phone and a haptic tap on the watch with no sound there, while Rest Ping Sound stays phone-only — round and hold timer alerts are unchanged ([Global Conventions](global_conventions.md), "Rest rule: rest is a count-up"; `WatchLoggingTimersTests.testS164ARestIsNeverOwedAnAlert`, `WatchRestPingTests.testS241AnIntervalTapsAtItsMultiplesAndNowhereElse`)
 - notification permission copy that covers both rest reminders and effort-expiry alerts
-- workout follow-up (`Effort Rating`, the automatic post-workout effort-rating prompt; copy verified by `test/screen_widget_test.dart`, `settings screen keeps the streamlined section layout`)
+- workout follow-up (`Effort Rating`, the automatic post-workout effort-rating prompt; copy verified by `test/omni_bottom_cta_widget_test.dart`, `settings screen keeps the streamlined section layout`)
 - appearance (`AppTheme` selection)
 
 All settings apply immediately. There is no save button and no staged draft state.
@@ -95,7 +95,7 @@ enumerated here — the list is presentation, and prose enumeration of it drifts
 
 ### Sections
 
-The screen groups preferences, sound and alert behaviour, workout follow-up, appearance, the
+The screen groups preferences, sound and alert behaviour, data export and import, workout follow-up, appearance, the
 platform-health sync toggles, and the watch's link status. Two
 rules matter beyond the row list:
 
@@ -108,18 +108,23 @@ rules matter beyond the row list:
 - **Silent mode:** the phone's silent switch silences the **rest ping** sound (the haptic tap still
   fires), because the ping is a nudge, not an alarm. The effort-timer alert and the sound preview
   still play with the switch on, since the user asked to hear them (`TimerAlertAudio.nudge` /
-  `.alarm` in `TimerAlertService`). Not yet confirmed on a device.
+  `.alarm` in `TimerAlertService`). Not yet confirmed on a device. An interval, hold or round the
+  screen notices more than 3 seconds after it ended (the phone was locked) plays no in-app alert,
+  because the scheduled notification already announced it (plan 275,
+  `test/late_expiry_quiet_test.dart`).
 
 There is no setting for the Weight block on Stats: it shows whenever the
 weigh-in rule is met (see [Stats Screen](stats_screen.md#weight-block)).
 
-The APPLE WATCH section is the watch's status readout (one read-only row, plus the diagnostics row below it), built only when the platform's
-transport can report a link: one `Apple Watch` row, not tappable, with the link phase on the
+The APPLE WATCH section (WEAR OS WATCH on an Android phone) is the watch's status readout (one read-only row, plus the diagnostics row below it), built only when the platform's
+transport can report a link: one `Apple Watch` row (`Wear OS watch` on Android), not tappable, with the link phase on the
 right — `Connected`, `Not reachable`, `Not paired` or `Watch app not installed` — and the
 last-synced line under the label (`Never synced` until the phone first hears a frame). Verified
 by `test/settings_watch_status_test.dart` (S-6910 no section without a link state; S-6911 the
 row per phase; S-6912 the row offers no tap target; S-6913 the section sits between WORKOUT and
-HEALTH; S-6914 a heard frame updates the line while the screen is open).
+HEALTH; S-6914 a heard frame updates the line while the screen is open). The
+names per platform are verified by `test/settings_watch_wrist_name_test.dart`
+(S-32401, S-32402).
 
 Under that row, when the app built a diagnostics log, a `Diagnostics` row shows the number of events
 and a `Copy` label; tapping it copies the log as text (app version, platform, event count, then one line per
@@ -132,6 +137,17 @@ D-17702). Hiding the row is verified by `test/settings_diagnostics_test.dart`, g
 `S-17703 the entry flag hides the Diagnostics row in a release build and shows it in debug`, and
 `test/diagnostics_wiring_source_test.dart`, group `S-17702 main.dart gates the Settings diagnostics
 argument`. See [The Watch Diagnostics Log](state_management/watch_diagnostics.md).
+
+### About: privacy policy (Android)
+
+On Android, an ABOUT section above the version footer carries one `Privacy policy` row with an `Open`
+label; a tap opens the policy page in the browser (`openPrivacyPolicy`,
+`lib/core/platform/privacy_policy_channel.dart`, over the `omnitrain/privacy_policy` channel in
+`MainActivity.kt`) and says `Could not open a browser` when none can. The page address is the Android
+string resource `privacy_policy_url`, the same page Health Connect opens from its permission screens
+(`PrivacyPolicyActivity`). iOS shows no ABOUT section: its policy is linked from the App Store listing.
+Not covered by a widget test (the row is gated on the platform); seen on an Android 14 emulator on
+2026-12-01.
 
 ### Version Footer
 
@@ -146,7 +162,7 @@ operation.
 
 ### Removed Surface
 
-The Settings screen does not include account-management rows such as sign-in, export-data, or account-removal actions.
+The Settings screen does not include account-management rows such as sign-in or account-removal actions; data export and import live in the DATA section.
 
 The platform-health toggles are the one settings area that can fail to take effect: an OS permission
 denial is persisted as its own toggle state (rather than silently reading as off) so the row can
@@ -168,10 +184,69 @@ active-calories read permission beside the Health permissions`). The gate each p
 [State Management](state_management.md). With Write workouts on, deleting a finished session also
 asks Health to remove the workout this phone saved for it; with it off, Health is left alone.
 With it on, a finished session's effort rating is also sent as that workout's Workout Effort, and
-a delete clears it first (plan 90). Switching Write workouts on asks Health for Workout Effort in the same sheet; iOS 18 and later only.
+a delete clears it first (plan 90). Switching Write workouts on asks Health for Workout Effort in the same sheet; iOS 18 and later only. On Android it then asks Health Connect once more for exercise routes and reading exercise (plan 329); that answer never decides the toggle — declining it only loses the map — and someone who already has Write workouts on gets no route until they switch it off and on once (test/wear_route_health_gateway_test.dart, groups `S-32902 requestWritePermission asks the route second` and `S-32902 the manifest (source guard)`).
 A session the watch runs gets its workout from the watch, never also from the phone: the phone
 writes nothing when the wrist ends it, or when the phone ends a session the wrist is running with an
 exercise in it (plan 89c1; `S-89c1-*` in `test/health_platform_test.dart`).
+
+---
+
+## Data: export and import
+
+The Settings screen's DATA section — after HEALTH, before APPEARANCE — carries two rows,
+`Export data` and `Import data`, backed by `BackupService`
+([Service & Utility Classes](state_management/services_and_utils.md)) and the
+`BackupFileGateway` port (`lib/core/services/backup_file_gateway.dart`, the only file allowed to
+import `share_plus`/`file_picker`). The section renders only when both a service and a gateway
+reach the screen, and each row announces its full action label to screen readers. Verified by
+`test/settings_data_section_test.dart` (group `DATA section rows`:
+`S-27821 the DATA header and both rows render between HEALTH and APPEARANCE`; group
+`DATA section layout`: `S-27831 the DATA section scrolls at 390x844 with no overflow and labelled
+rows`, `S-27831b the rows announce their full action labels, not the plain text`).
+
+`Export data` hands one backup file to the share sheet under the file name the local date builds
+(`BackupService.fileName`); a failed export shows `Could not export. Try again.` as a message,
+never the share sheet, and a second tap while a share is pending shares nothing more. Verified by
+`test/settings_data_section_test.dart` (group `Export data flow`:
+`S-27822 tapping the export row shares one backup file with today's name`,
+`S-27834 a service whose export throws shows the error message and never shares`; group
+`Export re-entry guard`:
+`S-27822b a second tap while the first share is pending does not share twice`).
+
+`Import data` reads the picked file as text through the gateway and runs the service's checks
+before anything is shown: a file that is not a backup, cannot be read, or was made by a newer app
+answers with the service's refusal reason as an error and opens no dialog. A file that passes opens
+a `Replace all data?` confirmation whose body names the file's date and counts; Cancel, a barrier
+tap and a closed picker restore nothing; while a restore runs a non-dismissible progress is shown
+and a second import is refused. Verified by `test/settings_data_section_test.dart` (group
+`Import data flow`: `S-27823 the picker returning null does nothing`,
+`S-27824 a picked text that is not a backup shows the reason, opens no dialog and changes nothing`,
+`S-27835 a backup from a newer build shows the newer-app reason and restores nothing`,
+`S-27833 the confirmation body names the file's date and counts, plural and singular`,
+`S-27825 Cancel and a barrier tap restore nothing; Replace restores the file's data`,
+`S-27827 the restore holds the blocking progress and blocks re-entry until it resolves`,
+`S-27824b a picker that throws shows the open-failure message and no dialog`,
+`S-27827b the import handler ignores a second call while a restore runs`).
+
+Confirming the dialog replaces the whole store, and when the restore resolves the running app is
+swapped for the Restore-complete screen — `Restore complete`, then
+`Close OmniTrain and open it again to finish. Your data is restored.` — with no way back, so none
+of the old in-memory data stays usable. The swap is deliberate rather than an in-process restart:
+re-running startup inside the live process would run the diagnostics observer, the audio players,
+the repository listeners and the watch stream twice. Verified by
+`test/restore_complete_screen_test.dart` (`S-27828 — showRestartRequired replaces the fake running
+app, disposes it and renders the Restore-complete screen`,
+`S-27828 — the restore-complete screen offers no way out: no back button, no action button,
+system back does nothing`) and by `test/backup_restore_end_to_end_test.dart`
+(`S-27829 the whole chain: repo A exports, repo B restores through the Settings flow inside
+StartupRoot`,
+`S-27836 the next launch's flag read sees the restored onboarding_complete and data version`).
+With an Apple Watch connected, the next launch after a restore sends the phone's reference data
+to the wrist as at any launch; the restore itself touches nothing on the watch. This is an owner
+device check, unguarded by a test: export on one phone, restore on another (or after deleting a
+workout), reopen the app, and confirm the wrist shows the restored routines.
+The file itself, what it carries and what a restore refuses are
+[DB Integration](db_integration.md#backup-file)'s.
 
 ---
 

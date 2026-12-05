@@ -32,6 +32,7 @@ class SettingsState extends ChangeNotifier {
   static const String _restPingSoundKey = 'rest_ping_sound';
   static const String _notificationPermissionAskedKey =
       'notification_permission_asked';
+  static const String _exactAlarmPromptAskedKey = 'exact_alarm_prompt_asked';
 
   final PreferencesService _preferencesService;
   int _hubOpenCount = 0;
@@ -93,6 +94,7 @@ class SettingsState extends ChangeNotifier {
   int _restPingInterval = 0;
   String _restPingSound = 'soft_chime';
   bool _notificationPermissionAsked = false;
+  bool _exactAlarmPromptAsked = false;
   HealthToggleState _healthWriteWorkouts = HealthToggleState.off;
   HealthToggleState _healthReadBodyWeight = HealthToggleState.off;
   HealthToggleState _healthReadActiveEnergy = HealthToggleState.off;
@@ -108,6 +110,10 @@ class SettingsState extends ChangeNotifier {
   int get restPingInterval => _restPingInterval;
   String get restPingSound => _restPingSound;
   bool get notificationPermissionAsked => _notificationPermissionAsked;
+
+  /// Whether the Android "exact rest pings" explainer has been shown once
+  /// (answered either way); the Settings row stays available afterwards.
+  bool get exactAlarmPromptAsked => _exactAlarmPromptAsked;
   HealthToggleState get healthWriteWorkouts => _healthWriteWorkouts;
   HealthToggleState get healthReadBodyWeight => _healthReadBodyWeight;
   HealthToggleState get healthReadActiveEnergy => _healthReadActiveEnergy;
@@ -238,6 +244,12 @@ class SettingsState extends ChangeNotifier {
       _notificationPermissionAskedKey,
       'true',
     );
+    notifyListeners();
+  }
+
+  Future<void> setExactAlarmPromptAsked() async {
+    _exactAlarmPromptAsked = true;
+    await _repository.setPreferenceString(_exactAlarmPromptAskedKey, 'true');
     notifyListeners();
   }
 
@@ -418,6 +430,12 @@ class SettingsState extends ChangeNotifier {
       defaultValue: 'false',
     );
     _notificationPermissionAsked = savedPermissionAsked == 'true';
+
+    final savedExactPromptAsked = await _repository.getPreferenceString(
+      _exactAlarmPromptAskedKey,
+      defaultValue: 'false',
+    );
+    _exactAlarmPromptAsked = savedExactPromptAsked == 'true';
 
     // Health toggles default to off. They live in the same store as every
     // other setting, so a reinstall wipes them (S-006).

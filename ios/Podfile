@@ -1,5 +1,6 @@
-# The health plugin (Apple Health / HealthKit access) requires iOS 14.0.
-platform :ios, '14.0'
+# The app's minimum iOS is 15.0: the health plugin needs 14.0 or newer, and Xcode 27's SDK refuses
+# any deployment target below 15.0 (older plugin pods declare 9.0 to 13.0, so post_install lifts them).
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -39,5 +40,12 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    # Plugin pods that still declare 9.0 to 13.0 are built for the app's minimum instead.
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
+  installer.pods_project.build_configurations.each do |config|
+    config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
   end
 end

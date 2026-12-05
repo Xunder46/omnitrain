@@ -166,6 +166,10 @@ final class WatchDiagnosticsSourceTests: XCTestCase {
             "S-17704 the sheet, and with it Send to phone, lives only behind the gated entry"
         )
         XCTAssertTrue(
+            gate.contains("static let hidesInRelease = true"),
+            "S-17704 a Release build hides the entry from the first public release (owner, 2026-12-01)"
+        )
+        XCTAssertTrue(
             gate.contains("#if DEBUG || PROFILE || OMNITRAIN_DIAGNOSTICS"),
             "S-17704 debug, profile and the owner's build condition compile the entry in"
         )

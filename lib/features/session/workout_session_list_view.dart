@@ -118,6 +118,29 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
 
   // ── Exercise subtitle (used by _buildExerciseTile) ────────────────────────
 
+  /// How many of the exercise's entries are logged (plan 255): the app's own
+  /// rule, the same one the detail view's dots use (`_isSetLogged`).
+  int _loggedEntryCount(Map<String, dynamic> exercise) {
+    final entries = exercise['entries'] as List<dynamic>? ?? const [];
+    final effortId = exercise['id'] as String;
+    final effortKind = exercise['effortKind'] as String? ?? 'set';
+    var logged = 0;
+    for (var i = 0; i < entries.length; i++) {
+      if (_isSetLogged(effortId, i, effortKind)) logged++;
+    }
+    return logged;
+  }
+
+  /// True when a set or hold exercise has at least one entry and every entry
+  /// is logged; never while editing a finished workout (plan 255).
+  bool _exerciseProgressDone(Map<String, dynamic> exercise) {
+    if (widget.editMode) return false;
+    final effortKind = exercise['effortKind'] as String? ?? 'set';
+    if (effortKind != 'set' && effortKind != 'drill') return false;
+    final entries = exercise['entries'] as List<dynamic>? ?? const [];
+    return entries.isNotEmpty && _loggedEntryCount(exercise) == entries.length;
+  }
+
   String _buildExerciseSubtitle(Map<String, dynamic> exercise) {
     final entries = exercise['entries'] as List<dynamic>? ?? [];
     final effortKind = exercise['effortKind'] as String? ?? 'set';
@@ -125,7 +148,11 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
 
     switch (effortKind) {
       case 'set':
-        return '${entries.length} set${entries.length != 1 ? 's' : ''}';
+        if (widget.editMode || entries.isEmpty) {
+          return '${entries.length} set${entries.length != 1 ? 's' : ''}';
+        }
+        return '${_loggedEntryCount(exercise)} of ${entries.length} '
+            'set${entries.length != 1 ? 's' : ''}';
       case 'timed':
         int totalDuration = 0;
         for (int i = 0; i < entries.length; i++) {
@@ -153,7 +180,11 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
           totalRounds,
         );
       case 'drill':
-        return '${entries.length} hold${entries.length != 1 ? 's' : ''}';
+        if (widget.editMode || entries.isEmpty) {
+          return '${entries.length} hold${entries.length != 1 ? 's' : ''}';
+        }
+        return '${_loggedEntryCount(exercise)} of ${entries.length} '
+            'hold${entries.length != 1 ? 's' : ''}';
       default:
         return '${entries.length} ${entries.length != 1 ? 'entries' : 'entry'}';
     }
@@ -161,52 +192,260 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
 
   // ── Exercise tile ─────────────────────────────────────────────────────────
 
-  /// The tile of one exercise, registered so back from its detail can bring it
+  /// The card of one exercise, registered so back from its detail can bring it
   /// back into view (plan 139). Shared by the block cards and the standalone
-  /// rows of both the standard and the rolling list.
-  Widget _buildExerciseTile(Map<String, dynamic> exercise, ThemeData theme) {
+  /// rows of both the standard and the rolling list. A loose row gets side
+  /// padding here; a row inside a block ([inBlock]) gets none, the block card's
+  /// own padding places it (plan 342).
+  Widget _buildExerciseTile(
+    Map<String, dynamic> exercise,
+    ThemeData theme, {
+    bool inBlock = false,
+    int? dragIndex,
+  }) {
     return _rowFocus.track(
       exercise['id'] as String,
-      _buildExerciseTileCard(exercise, theme),
+      Padding(
+        padding: EdgeInsets.fromLTRB(
+          inBlock ? 0 : 16,
+          0,
+          inBlock ? 0 : 16,
+          kExerciseRowGap,
+        ),
+        child: _buildExerciseTileCard(exercise, theme, dragIndex: dragIndex),
+      ),
     );
   }
 
-  Widget _buildExerciseTileCard(Map<String, dynamic> exercise, ThemeData theme) {
+  Widget _buildExerciseTileCard(
+    Map<String, dynamic> exercise,
+    ThemeData theme, {
+    int? dragIndex,
+  }) {
     final subtitle = _buildExerciseSubtitle(exercise);
     final effortId = exercise['id'] as String;
     final idx = _exercises.indexWhere((e) => e['id'] == effortId);
 
     final tileColors = OmniTheme.colorsForTheme(widget.settingsState.appTheme);
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: tileColors.surface.withOpacity(0.7),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tileColors.surfaceBorder),
-      ),
-      child: ListTile(
-        title: Text(
-          exercise['name'] as String,
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: OmniTheme.colors.textDominant,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: OmniTheme.colors.textSecondary,
-          ),
-        ),
-        onTap: idx == -1
-            ? null
-            : () => unawaited(
-                _focusExerciseDetail(
-                  idx,
-                  setNumber: _initialSetForExerciseIndex(idx),
+    final moves = _moveAvailability(exercise);
+    return OmniExerciseRow(
+      title: exercise['name'] as String,
+      subtitle: subtitle,
+      leading: dragIndex == null
+          ? null
+          : ReorderableDragStartListener(
+              key: Key('exercise_tile_drag_$effortId'),
+              index: dragIndex,
+              child: Semantics(
+                label: 'Reorder',
+                child: Icon(
+                  Icons.drag_indicator,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                  size: 20,
                 ),
               ),
-      ),
+            ),
+      status: _exerciseProgressDone(exercise)
+          ? Icon(
+              Icons.check_circle,
+              key: Key('exercise_tile_done_$effortId'),
+              color: tileColors.primary,
+              semanticLabel: 'Done',
+            )
+          : null,
+      menuKey: Key('exercise_tile_menu_$effortId'),
+      onMenuSelected: (value) {
+        if (value == 'remove') {
+          unawaited(_confirmAndRemoveExercise(exercise));
+        } else if (value == 'up') {
+          unawaited(_moveExercise(exercise, -1));
+        } else if (value == 'down') {
+          unawaited(_moveExercise(exercise, 1));
+        }
+      },
+      menuItems: (context) => [
+        PopupMenuItem<String>(
+          key: Key('exercise_tile_up_$effortId'),
+          value: 'up',
+          enabled: moves.up,
+          child: const Row(
+            children: [
+              Icon(Icons.arrow_upward, size: 18),
+              SizedBox(width: 8),
+              Text('Move up'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          key: Key('exercise_tile_down_$effortId'),
+          value: 'down',
+          enabled: moves.down,
+          child: const Row(
+            children: [
+              Icon(Icons.arrow_downward, size: 18),
+              SizedBox(width: 8),
+              Text('Move down'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          key: Key('exercise_tile_remove_$effortId'),
+          value: 'remove',
+          child: Row(
+            children: [
+              Icon(Icons.delete, size: 18, color: theme.colorScheme.error),
+              const SizedBox(width: 8),
+              const Text('Remove exercise'),
+            ],
+          ),
+        ),
+      ],
+      onTap: idx == -1
+          ? null
+          : () => unawaited(
+              _focusExerciseDetail(
+                idx,
+                setNumber: _initialSetForExerciseIndex(idx),
+              ),
+            ),
     );
+  }
+
+  /// Whether the exercise has a neighbour to swap places with (plan 270):
+  /// inside a block, among that block's exercises; outside one, among the
+  /// blocks and loose exercises of the list (a rolling list has none outside
+  /// a block).
+  ({bool up, bool down}) _moveAvailability(Map<String, dynamic> exercise) {
+    final effortId = exercise['id'] as String;
+    final blockId = exercise['blockId'] as String?;
+    if (blockId != null) {
+      final group = _sortExercisesForBlock(
+        _exercises.where((e) => e['blockId'] == blockId).toList(),
+      );
+      final at = group.indexWhere((e) => e['id'] == effortId);
+      return (up: at > 0, down: at != -1 && at < group.length - 1);
+    }
+    if (widget.workoutState.isRollingSession) return (up: false, down: false);
+    final items = _buildNonRollingTopLevelItems(_exercises);
+    final at = items.indexWhere((i) => i.exercise?['id'] == effortId);
+    return (up: at > 0, down: at != -1 && at < items.length - 1);
+  }
+
+  /// Plan 270: moves an exercise one place earlier or later and redraws.
+  Future<void> _moveExercise(Map<String, dynamic> exercise, int delta) =>
+      _applyMove(
+        () => widget.workoutState.moveExercise(exercise['id'] as String, delta),
+      );
+
+  /// Plan 343: a drag drops an exercise at [toIndex] of its list (its block's
+  /// list, or the page's top-level list where a block counts as one item).
+  Future<void> _moveExerciseTo(String effortId, int toIndex) =>
+      _applyMove(() => widget.workoutState.moveExerciseTo(effortId, toIndex));
+
+  /// The one place a move (menu or drag) is applied: Edit Session notes the
+  /// structural change, the list reloads from state so the exercise detail's
+  /// previous/next follows the list, and the screen redraws.
+  Future<void> _applyMove(Future<bool> Function() move) async {
+    final dropIds = _dropIds;
+    final moved = await move();
+    if (moved && mounted) {
+      if (widget.editMode) _hasStructuralChanges = true;
+      await _loadExercises();
+    }
+    if (!mounted) return;
+    _updateUi(() {
+      // A newer drop keeps its own order until its own move ends (D-34503).
+      if (identical(_dropIds, dropIds)) {
+        _dropScope = null;
+        _dropIds = null;
+      }
+    });
+  }
+
+  /// [rows] of [scope] in the order of a drop that is still being saved; the
+  /// rows unchanged when no drop is pending or the ids no longer match
+  /// (plan 345).
+  List<T> _withDropOrder<T>(
+    String scope,
+    List<T> rows,
+    String Function(T row) idOf,
+  ) {
+    final ids = _dropIds;
+    if (_dropScope != scope || ids == null || ids.length != rows.length) {
+      return rows;
+    }
+    final byId = {for (final row in rows) idOf(row): row};
+    if (byId.length != ids.length || !ids.every(byId.containsKey)) return rows;
+    return [for (final id in ids) byId[id] as T];
+  }
+
+  /// A drop on the list [scope] whose rows are [ids] in drawn order: shows the
+  /// dropped order at once, then saves it (plan 345).
+  void _dropOnList(
+    String scope,
+    List<String> ids,
+    int oldIndex,
+    int newIndex,
+    String effortId,
+  ) {
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (newIndex == oldIndex) return;
+    final next = [...ids];
+    next.insert(newIndex, next.removeAt(oldIndex));
+    _updateUi(() {
+      _dropScope = scope;
+      _dropIds = next;
+    });
+    _moveQueue = _moveQueue
+        .then((_) => _moveExerciseTo(effortId, newIndex))
+        .catchError((Object _) {});
+    unawaited(_moveQueue);
+  }
+
+  /// The id a top-level item carries in a drop order.
+  String _topItemId(
+    ({SessionBlock? block, Map<String, dynamic>? exercise}) i,
+  ) => i.block != null ? 'b:${i.block!.id}' : 'e:${i.exercise!['id']}';
+
+  /// Plan 269: removes a whole exercise from the workout after asking, without
+  /// having to delete its sets one by one. Everything logged for it goes too.
+  Future<void> _confirmAndRemoveExercise(Map<String, dynamic> exercise) async {
+    final effortId = exercise['id'] as String;
+    final name = exercise['name'] as String;
+    final confirmed = await ConfirmationDialog.showTwoChoice(
+      context: context,
+      title: 'Remove Exercise?',
+      body: Text(
+        'Remove "$name" and everything logged for it from this workout? '
+        'This cannot be undone.',
+      ),
+      dismissLabel: 'Cancel',
+      confirmLabel: 'Remove',
+      dismissKey: const Key('exercise-tile-remove-cancel'),
+      confirmKey: const Key('exercise-tile-remove-confirm'),
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    if (widget.editMode) _hasStructuralChanges = true;
+    final openRest = widget.workoutState
+        .getEntryRests(effortId)
+        .any((rest) => rest.restEndMs == null);
+    _dropTimerStateForEffort(effortId);
+    _loggedSetKeys.removeWhere((k) => k.startsWith('$effortId-'));
+    _editBuffer.removeWhere((k, _) => k.startsWith('$effortId-'));
+    await widget.workoutState.removeExerciseFromSession(effortId);
+    if (openRest) {
+      unawaited(widget.restNotificationService.cancelRestNotifications());
+      _lastRestPingFiredAt.remove(effortId);
+    }
+    await _loadExercises();
+    if (!mounted) return;
+    _updateUi(() {
+      _showListView = true;
+      _currentExerciseIndex = 0;
+      _currentSet = 1;
+    });
   }
 
   // ── Block card ────────────────────────────────────────────────────────────
@@ -215,111 +454,89 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
     final blockExercises = _sortExercisesForBlock(
       _exercises.where((e) => e['blockId'] == block.id).toList(),
     );
+    final rows = _withDropOrder(
+      block.id,
+      blockExercises,
+      (e) => e['id'] as String,
+    );
     final segmentId = widget.workoutState.segments.isNotEmpty
         ? widget.workoutState.segments.first.id
         : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: OmniSurface(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: OmniBlockCard(
+        title: block.name,
+        onAdd: () => _addExercise(segmentId: segmentId, blockId: block.id),
+        onMenuSelected: (value) async {
+          switch (value) {
+            case 'edit':
+              await _showBlockRenameDialog(block);
+            case 'clone':
+              await widget.workoutState.cloneSessionBlock(block.id);
+              await _loadExercises();
+            case 'delete':
+              await _confirmAndDeleteBlock(block);
+          }
+        },
+        menuItems: (context) => [
+          PopupMenuItem<String>(
+            value: 'edit',
+            child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    block.name,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: OmniTheme.colors.textDominant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  tooltip: 'Add exercise to block',
-                  onPressed: () =>
-                      _addExercise(segmentId: segmentId, blockId: block.id),
-                ),
-                PopupMenuButton<String>(
-                  color: theme.colorScheme.surface,
-                  onSelected: (value) async {
-                    switch (value) {
-                      case 'edit':
-                        await _showBlockRenameDialog(block);
-                      case 'clone':
-                        await widget.workoutState.cloneSessionBlock(block.id);
-                        await _loadExercises();
-                      case 'delete':
-                        await _confirmAndDeleteBlock(block);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem<String>(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.edit,
-                            size: 18,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Edit'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem<String>(
-                      value: 'clone',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.copy,
-                            size: 18,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Clone'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem<String>(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete,
-                            size: 18,
-                            color: theme.colorScheme.error,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('Delete'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                Icon(Icons.edit, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text('Edit'),
               ],
             ),
-            const SizedBox(height: 8),
-            if (blockExercises.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: OmniEmptyState(
-                  compact: true,
-                  icon: Icons.fitness_center_outlined,
-                  title: 'No exercises in this block yet.',
-                ),
-              )
-            else
-              for (final ex in blockExercises) ...[
-                _buildExerciseTile(ex, theme),
-                const SizedBox(height: 8),
+          ),
+          PopupMenuItem<String>(
+            value: 'clone',
+            child: Row(
+              children: [
+                Icon(Icons.copy, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text('Clone'),
               ],
-          ],
-        ),
+            ),
+          ),
+          PopupMenuItem<String>(
+            value: 'delete',
+            child: Row(
+              children: [
+                Icon(Icons.delete, size: 18, color: theme.colorScheme.error),
+                const SizedBox(width: 8),
+                const Text('Delete'),
+              ],
+            ),
+          ),
+        ],
+        isEmpty: blockExercises.isEmpty,
+        children: [
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: rows.length,
+            proxyDecorator: omniReorderProxyDecorator,
+            onReorder: (oldIndex, newIndex) => _dropOnList(
+              block.id,
+              [for (final e in rows) e['id'] as String],
+              oldIndex,
+              newIndex,
+              rows[oldIndex]['id'] as String,
+            ),
+            itemBuilder: (context, i) => KeyedSubtree(
+              key: ValueKey('row-${rows[i]['id']}'),
+              child: _buildExerciseTile(
+                rows[i],
+                theme,
+                inBlock: true,
+                dragIndex: i,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -565,7 +782,11 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
       }
     }
 
-    final items = _buildNonRollingTopLevelItems(_exercises);
+    final items = _withDropOrder(
+      'top',
+      _buildNonRollingTopLevelItems(_exercises),
+      _topItemId,
+    );
     final showRestStrip = _shouldShowRestOverlay();
 
     return Scaffold(
@@ -596,8 +817,8 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
                   ),
                 ),
                 Expanded(
-                  child: ListView(
-                    controller: _listScrollController,
+                  child: ReorderableListView.builder(
+                    scrollController: _listScrollController,
                     cacheExtent: _rowFocus.cacheExtent,
                     padding: EdgeInsets.fromLTRB(
                       0,
@@ -606,19 +827,47 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
                       _kBottomControlsClearance +
                           (showRestStrip ? OmniTheme.restStripHeight : 0),
                     ),
-                    children: [
-                      for (final item in items)
-                        if (item.block != null)
-                          _buildSessionBlockCard(item.block!, theme)
-                        else
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                            child: _buildExerciseTile(item.exercise!, theme),
-                          ),
-                      const SizedBox(height: 24),
-                      _buildAddExerciseAndBlockBar(theme, segmentId: segmentId),
-                      const SizedBox(height: 8),
-                    ],
+                    buildDefaultDragHandles: false,
+                    itemCount: items.length,
+                    proxyDecorator: omniReorderProxyDecorator,
+                    onReorder: (oldIndex, newIndex) {
+                      final dragged = items[oldIndex].exercise;
+                      if (dragged == null) return; // a block cannot be dragged
+                      _dropOnList(
+                        'top',
+                        [for (final i in items) _topItemId(i)],
+                        oldIndex,
+                        newIndex,
+                        dragged['id'] as String,
+                      );
+                    },
+                    itemBuilder: (context, i) {
+                      final item = items[i];
+                      if (item.block != null) {
+                        return KeyedSubtree(
+                          key: ValueKey('top-block-${item.block!.id}'),
+                          child: _buildSessionBlockCard(item.block!, theme),
+                        );
+                      }
+                      return KeyedSubtree(
+                        key: ValueKey('top-ex-${item.exercise!['id']}'),
+                        child: _buildExerciseTile(
+                          item.exercise!,
+                          theme,
+                          dragIndex: i,
+                        ),
+                      );
+                    },
+                    footer: Column(
+                      children: [
+                        const SizedBox(height: 24),
+                        _buildAddExerciseAndBlockBar(
+                          theme,
+                          segmentId: segmentId,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -771,6 +1020,28 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
   }
 
   // ── Screen content and header builders ───────────────────────────────────
+
+  /// The muted "Last (Nov 12): ..." line of a reps-and-sets exercise, or nothing
+  /// while the lookup runs, fails or finds no earlier finished workout (plan 249).
+  Widget _lastSetsLine(String? exerciseId) {
+    if (exerciseId == null || exerciseId.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return FutureBuilder<LastSets?>(
+      future: _lastSetsFor(exerciseId),
+      builder: (context, snapshot) {
+        final last = snapshot.data;
+        if (last == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: LastSetsLine(
+            lastSets: last,
+            settingsState: widget.settingsState,
+          ),
+        );
+      },
+    );
+  }
 
   Widget _buildContent(ThemeData theme) {
     if (_isLoading) {
@@ -949,6 +1220,10 @@ extension _SessionListViewBuilders on _WorkoutSessionScreenState {
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
+                                              _lastSetsLine(
+                                                exercise['exerciseId']
+                                                    as String?,
+                                              ),
                                               metricBody,
                                               const SizedBox(height: 24),
                                               setCountStepper,

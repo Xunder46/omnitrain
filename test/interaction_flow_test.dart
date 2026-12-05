@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omnitrain/core/constants/omni_theme.dart';
 import 'package:omnitrain/core/constants/profile_measurements.dart';
 import 'package:omnitrain/core/models/app_version_info.dart';
 import 'package:omnitrain/core/services/preferences_service.dart'
@@ -16,7 +17,6 @@ import 'package:omnitrain/features/period/period_list_screen.dart';
 import 'package:omnitrain/features/profile/widgets/measurement_history_chart_sheet.dart';
 import 'package:omnitrain/features/routine/my_routines_screen.dart';
 import 'package:omnitrain/features/routine/routine_setup_screen.dart';
-import 'package:omnitrain/features/session/session_overview_screen.dart';
 import 'package:omnitrain/features/session/session_summary_screen.dart';
 import 'package:omnitrain/features/session/workout_session_screen.dart';
 import 'package:omnitrain/features/settings/settings_screen.dart';
@@ -659,7 +659,6 @@ void main() {
         final exercises = await repo.getExercises();
         final roundExercise = exercises.firstWhere(
           (e) => e.capabilities.contains('rounds'),
-          orElse: () => exercises.first,
         );
         await workoutState.addExerciseToSession(
           roundExercise,
@@ -1192,114 +1191,6 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════════════════════
-  // SessionOverviewScreen – interaction: Start Workout navigation
-  // ══════════════════════════════════════════════════════════════════════════
-
-  group('SessionOverviewScreen interactions', () {
-    testWidgets('tapping Start Workout navigates to WorkoutSessionScreen', (
-      WidgetTester tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final repo = await _freshRepo();
-      final workoutState = WorkoutState(repo);
-      final routineState = RoutineState(repo);
-      final sessionSummaryService = SessionSummaryService(repo);
-      final settingsState = SettingsState(repo, _fakePrefs());
-      await settingsState.initialize();
-
-      await workoutState.createNewSession();
-      final exercises = await repo.getExercises();
-      await workoutState.addExerciseToSession(
-        exercises.first,
-        chosenMetric: 'reps',
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SessionOverviewScreen(
-            workoutState: workoutState,
-            routineState: routineState,
-            sessionSummaryService: sessionSummaryService,
-            timerAlertService: FakeTimerAlertService(),
-            settingsState: settingsState,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Start Workout'));
-      await tester.pump(Duration.zero);
-      await tester.pump();
-
-      expect(find.byType(WorkoutSessionScreen), findsOneWidget);
-    });
-
-    testWidgets('removing all exercises disables Start Workout button', (
-      WidgetTester tester,
-    ) async {
-      final repo = await _freshRepo();
-      final workoutState = WorkoutState(repo);
-      final routineState = RoutineState(repo);
-      final sessionSummaryService = SessionSummaryService(repo);
-      final settingsState = SettingsState(repo, _fakePrefs());
-      await settingsState.initialize();
-
-      // No exercises added
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SessionOverviewScreen(
-            workoutState: workoutState,
-            routineState: routineState,
-            sessionSummaryService: sessionSummaryService,
-            timerAlertService: FakeTimerAlertService(),
-            settingsState: settingsState,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final startBtn = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('Start Workout'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(startBtn.onPressed, isNull);
-    });
-
-    testWidgets('tapping Add Exercise opens ExercisePickerScreen', (
-      WidgetTester tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final repo = await _freshRepo();
-      final workoutState = WorkoutState(repo);
-      final routineState = RoutineState(repo);
-      final sessionSummaryService = SessionSummaryService(repo);
-      final settingsState = SettingsState(repo, _fakePrefs());
-      await settingsState.initialize();
-      await workoutState.createNewSession();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SessionOverviewScreen(
-            workoutState: workoutState,
-            routineState: routineState,
-            sessionSummaryService: sessionSummaryService,
-            timerAlertService: FakeTimerAlertService(),
-            settingsState: settingsState,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Add Exercise'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(ExercisePickerScreen), findsOneWidget);
-    });
-  });
-
-  // ══════════════════════════════════════════════════════════════════════════
   // SessionSummaryScreen – overflow menu interaction
   // ══════════════════════════════════════════════════════════════════════════
 
@@ -1371,39 +1262,6 @@ void main() {
           find.byType(PopupMenuButton<String>).evaluate().isNotEmpty;
       expect(hasItems, isTrue);
     });
-
-    testWidgets('RPE selector shows rating scale after tapping RPE chip', (
-      WidgetTester tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(600, 1200));
-      final repo = await _freshRepo();
-      final workoutState = WorkoutState(repo);
-      await workoutState.createNewSession();
-      final routineState = RoutineState(repo);
-      final sessionSummaryService = SessionSummaryService(repo);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SessionSummaryScreen(
-            workoutState: workoutState,
-            routineState: routineState,
-            sessionSummaryService: sessionSummaryService,
-            settingsState: SettingsState(repo, _fakePrefs()),
-            timerAlertService: FakeTimerAlertService(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // RPE is displayed as a chip / button in the summary
-      final rpeWidget = find.textContaining('RPE');
-      if (rpeWidget.evaluate().isNotEmpty) {
-        await tester.tap(rpeWidget.first);
-        await tester.pumpAndSettle();
-        // After tapping, a rating UI should appear
-        expect(find.byType(SessionSummaryScreen), findsOneWidget);
-      }
-    });
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1465,15 +1323,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // GestureDetectors wrap individual theme tiles; tap the second one
-      final detectors = find.byType(GestureDetector);
-      if (detectors.evaluate().length >= 2) {
-        await tester.tap(detectors.at(1));
-        await tester.pumpAndSettle();
+      // Tap the tile of a theme that is not the current one.
+      final target = AppTheme.values.firstWhere(
+        (t) => t != settingsState.appTheme,
+      );
+      final tile = find.text(OmniTheme.displayNameForTheme(target));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
 
-        // appTheme should now be set (may be same if only one option exists)
-        expect(settingsState.appTheme, isNotNull);
-      }
+      expect(settingsState.appTheme, target);
     });
 
     testWidgets('unit toggles update preview values live', (

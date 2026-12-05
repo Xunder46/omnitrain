@@ -56,7 +56,7 @@ Per-screen opt-outs are not supported. The cap is a single global
 behavior; the design system is intentionally phone-shaped.
 
 The activation threshold and the cap are pinned by
-`test/screen_widget_test.dart` (group 'Large-screen content column':
+`test/large_screen_content_column_test.dart` (group 'Large-screen content column':
 'S-001: phone-class surface — column is inert, content fills the
 width', 'S-006: threshold is exactly kColumnMinActivationWidth'); the
 route wrapping that delivers every screen here is pinned by
@@ -81,7 +81,11 @@ The single source of truth for section eyebrows and per-card titles.
 reason it exists — before it, every screen re-declared its own header style and they drifted. Raw
 `Text` widgets above outlined cards are not permitted (see
 [Global Conventions](../global_conventions.md)). An optional actions slot hosts trailing controls
-so callers never need to rebuild the row.
+so callers never need to rebuild the row. Optional `leading` and `trailing` widgets flank the
+title (with an optional `titleMinWidth` so a trailing control keeps its place as the title text
+changes length); with neither set the row is exactly the plain header. Verified by
+`test/nutrition_day_switcher_screen_test.dart` (group `plan 247: nutrition day switcher screen`:
+`S-24731: the header flanks and keeps its title key`).
 
 ### `OmniSurface`
 
@@ -98,6 +102,71 @@ Base container for all cards and panels. Dark navy with border + shadow. **Singl
 **Behavior**:
 - Uses `OmniTheme.colors.surface`, `surfaceBorderRadius`, `OmniTheme.colors.surfaceBorder`, `surfaceBorderWidth`, `deepShadow`. The widget is the only authority for outlined card chrome across the app.
 - No call-site may re-declare border, radius, or shadow for an outlined card. Pre-existing per-screen `_SummaryCard` (Session Summary), raw Flutter `Card()` (Foods I Eat on the Daily Nutrition screen, Phase 3) and the calorie ring card's internal `Card()` (Daily Nutrition "Today" card, A20) have been migrated to this primitive.
+
+### `OmniExerciseRow`
+
+**File**: `lib/widgets/exercise/omni_exercise_row.dart`
+
+OmniExerciseRow is the one exercise card for the session list (live workout and Edit Session) and the routine editor, whose `ExerciseCard` wraps it. An `OmniSurface` card: a `title` with an optional `subtitle` and `detail` line, an optional `leading` widget at the left, an optional `status` widget at the right before the `⋮` menu, and a tap that opens the exercise.
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `title` | `String` | required | Exercise name |
+| `subtitle` / `detail` | `String?` | `null` | Optional text lines under the title |
+| `leading` | `Widget?` | `null` | Widget left of the title (the drag handle) |
+| `status` | `Widget?` | `null` | Widget left of the menu (the Done check) |
+| `menuItems` | `List<PopupMenuEntry<String>> Function(BuildContext)` | required | The menu, passed in — the card owns no menu wording |
+| `onMenuSelected` | `ValueChanged<String>?` | `null` | Menu choice handler |
+| `menuKey` / `menuTooltip` | `Key?` / `String` | `null` / `'Exercise options'` | Menu button key and tooltip |
+| `onTap` | `VoidCallback?` | `null` | Tap handler |
+
+`leading` sits left of the title and is absent when null, `status` sits left of the menu button, tap calls `onTap`, and the menu opens with the passed items and reports the choice. Verified by `test/omni_exercise_row_test.dart` (`leading sits left of the title; absent when null`, `status sits left of the menu button`, `tap calls onTap`, `opening the menu shows the passed items; selection is reported`).
+
+Callers space the cards themselves: `kExerciseRowGap` is the gap left between rows, so an exercise card inside a block is as wide as in the routine editor. Verified by `test/session_routine_card_width_test.dart` (`S-34203 the block-to-row inset is the same on both screens and equals 12 + the surface border width`).
+
+### `OmniBlockCard`
+
+**File**: `lib/widgets/layout/omni_block_card.dart`
+
+OmniBlockCard is the one block card for the session list and the routine editor. An `OmniSurface` card whose header holds the `title` (optional `subtitle`), the caller's `headerActions`, the `+` add-exercise button and the menu passed in; the body is the `children`, or a compact empty state when `isEmpty`.
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `title` | `String` | required | Block name |
+| `subtitle` | `String?` | `null` | Optional line under the title |
+| `headerActions` | `List<Widget>` | `const []` | Widgets before the `+` (the routine's block up/down arrows) |
+| `onAdd` | `VoidCallback` | required | `+` handler |
+| `menuItems` | `List<PopupMenuEntry<String>> Function(BuildContext)` | required | The menu, passed in — wording stays per screen |
+| `onMenuSelected` | `ValueChanged<String>?` | `null` | Menu choice handler |
+| `menuKey` | `Key?` | `null` | Menu button key |
+| `isEmpty` | `bool` | `false` | Shows the empty message instead of `children` |
+| `children` | `List<Widget>` | `const []` | The exercise rows |
+
+Verified by `test/omni_block_card_test.dart` (`headerActions render before the + button`, `tapping + calls onAdd`, `the menu shows the passed items; selection is reported`, `isEmpty shows the empty message and builds no children`, `children render in order`).
+
+The card carries no outer margin — the caller wraps it in its own padding.
+
+### `omniReorderProxyDecorator`
+
+**File**: `lib/widgets/layout/omni_reorder_proxy.dart`
+
+The drag proxy decorator of the exercise-card lists: passed as
+`proxyDecorator:` to the session list's `ReorderableListView`s (the page's
+list and each block's rows) and to the routine editor's per-block list.
+While a card is held in a drag it is drawn on its own over a transparent
+`Material` and lifted by a small scale, with no elevated `Material` behind
+it — Flutter's default proxy wraps the full-width row in an elevated
+`Material`, which showed as a solid band behind the card.
+
+Verified by `test/omni_reorder_proxy_test.dart`
+(`held drag with omniReorderProxyDecorator has no elevated Material and
+lifts up to 1.02`, `control: default proxy (no proxyDecorator) lifts with an
+elevated Material`); the three screens it is wired on are covered by
+`test/session_drag_settle_screen_test.dart` (`S-34502a holding a loose
+session card mid-drag shows no elevated Material above it`, `S-34502b
+holding a card inside a block mid-drag shows no elevated Material above it`,
+`S-34502c holding a routine editor card mid-drag shows no elevated Material
+above it`).
 
 ### `OmniBottomCTA`
 
@@ -118,9 +187,24 @@ unaffected.
 | `onSecondaryPressed` | `VoidCallback?` | `null` | Tap handler; `null` disables it |
 | `isSecondaryDestructive` | `bool` | `false` | Error colours instead of the primary accent |
 | `secondaryButtonKey` | `Key?` | `null` | Forwarded to the secondary `OutlinedButton` |
+| `sideIcon` | `IconData?` | `null` | An icon-only side action right of the primary button; `null` renders none |
+| `sideTooltip` | `String?` | `null` | The side button's tooltip and screen-reader label; must be given together with `sideIcon` (assert) |
+| `onSidePressed` | `VoidCallback?` | `null` | Tap handler; `null` disables only the side button |
+| `sideButtonKey` | `Key?` | `null` | Forwarded to the side `OmniUtilityIconButton` |
 
 The food editor uses it for **Delete food**. Verified by
 `test/omni_bottom_cta_secondary_test.dart` (group `S-93.1..3`).
+
+The Session Summary uses it for **Share** beside Done. The side action is an
+icon-only square `OmniUtilityIconButton` to the right of the primary button, at
+the primary button's height, separated by `OmniTheme.bottomCTASecondaryGap`;
+with a secondary action too, the secondary stays full width above the
+Done + side row, and with no side props the layout is unchanged. Verified by
+`test/omni_bottom_cta_side_action_test.dart` (tests `S-35101: the side button
+is a primary-height square right of Done, inside the shared margins`,
+`S-35102: no side action renders exactly today's layout, also with a
+secondary`, `S-35103: a null onSidePressed disables only the side button`,
+`S-35105: with a secondary too, it is full width above the Done + side row`).
 
 ### `OmniHeaderAddButton`
 
@@ -165,9 +249,12 @@ Verified by `test/omni_utility_button_test.dart` (tests `S-94.1` and `S-94.2`).
 
 `OmniUtilityIconButton` props: `icon` (`IconData`, required), `tooltip` (`String`, required —
 tooltip and screen-reader label), `onPressed` (`VoidCallback?`, required; `null` disables it),
-`buttonKey` (`Key?`, placed on the inner `OutlinedButton`). It is a square at the minimum tap
-size. Verified by `test/omni_utility_button_test.dart` (test `the icon-only form is an outlined
-rounded square with a tooltip`).
+`buttonKey` (`Key?`, placed on the inner `OutlinedButton`), `dimension` (`double`, default the
+minimum tap size; the bottom action passes the primary-button height). It is a square at the
+minimum tap size unless `dimension` sizes it. Verified by
+`test/omni_utility_button_test.dart` (test `the icon-only form is an outlined
+rounded square with a tooltip`, `S-35106: dimension sizes the square (48 by
+default), the radius is unchanged`).
 
 ### `NoiseOverlayPainter`
 

@@ -24,7 +24,7 @@ void main() {
   final equipmentIds = SeedData.sampleEquipment.map((e) => e.id).toSet();
 
   group('Bundled catalog — referential integrity', () {
-    test('R-001: every referenced muscle group is defined', () {
+    test('R-001 / S-3: every referenced muscle group is defined', () {
       final dangling = <String>{};
 
       for (final entry in SeedData.exerciseMuscleLinks.entries) {
@@ -120,26 +120,6 @@ void main() {
         reason:
             'these muscle-link entries are keyed by exercise ids that are '
             'not in the catalog: ${unknown.join(", ")}',
-      );
-    });
-
-    test('S-3: every linked muscle group is defined', () {
-      final dangling = <String>{};
-
-      for (final entry in SeedData.exerciseMuscleLinks.entries) {
-        for (final link in entry.value) {
-          if (!muscleGroupIds.contains(link.muscleGroupId)) {
-            dangling.add('${entry.key} -> ${link.muscleGroupId}');
-          }
-        }
-      }
-
-      expect(
-        dangling,
-        isEmpty,
-        reason:
-            'these exercises point at muscle groups that do not exist in '
-            'SeedData.sampleMuscleGroups: ${dangling.join(", ")}',
       );
     });
 

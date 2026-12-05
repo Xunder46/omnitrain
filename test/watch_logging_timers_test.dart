@@ -281,18 +281,30 @@ void main() {
       surface = WatchLoggingState(engine: engine, clock: clock.call);
     });
 
-    test('S-003 logging a round starts the next round countdown', () async {
+    test('S-003 logging a round starts a rest, not the next countdown', () async {
+      await surface.startWork();
       await surface.log();
 
-      final round = engine.timerFor(WatchTimerKind.round);
-      expect(round, isNotNull);
-      expect(round!.plannedDurationMs, 180000);
+      // The round clock stopped at the log, and the follow-on is a count-up
+      // rest with no length (plan 330, D-33004); the next period waits for
+      // its own Start.
+      expect(
+        engine.timerFor(WatchTimerKind.round)!.state,
+        WatchTimerState.stopped,
+      );
+      final rest = engine.timerFor(WatchTimerKind.rest);
+      expect(rest, isNotNull);
+      expect(
+        rest!.plannedDurationMs,
+        isNull,
+        reason: 'a rest starts with no preset length',
+      );
     });
 
     test(
       'S-003 the round haptic fires at the instant the round ends',
       () async {
-        await surface.log();
+        await surface.startWork();
         final haptics = WatchTimerHaptics(engine);
 
         final roundEnd = clock.now.add(const Duration(seconds: 180));
@@ -307,13 +319,17 @@ void main() {
     );
 
     test('S-003 a new round is a new countdown, so it fires again', () async {
-      await surface.log();
+      await surface.startWork();
       final haptics = WatchTimerHaptics(engine);
 
       clock.advance(const Duration(seconds: 180));
       expect(haptics.poll(clock.now), hasLength(1));
 
+      // Round two does not exist until its own Start (plan 330, D-33004);
+      // logging round one opened a rest, and Start ends it with the new
+      // countdown.
       await surface.log();
+      await surface.startWork();
       clock.advance(const Duration(seconds: 180));
       expect(
         haptics.poll(clock.now),

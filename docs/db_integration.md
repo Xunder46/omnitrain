@@ -282,6 +282,14 @@ Verified by `test/retire_orphan_template_rows_test.dart`.
 
 **Step 18 `backfillRoutineSessionModality` — ONE-OFF (plan 122) — retire after launch.** Runs once per device: for every past session with `intent == 'routine'`, no modality, and a `routineTemplateId` whose routine still exists and has a Focus, it writes that Focus into the session's `modality` (only that field; `updated_at_ms` and every other field unchanged). In-progress sessions are included; planned (calendar) entries are never read or written; a routine that was deleted, or has no Focus, leaves its sessions untouched. The Focus used is the routine's value at update time. Rows are written one at a time and a failure leaves `data_version` at 17, so the next launch retries; stamped rows no longer match, so a rerun writes nothing. The logic is `RoutineSessionModalityBackfill` ([`lib/core/services/routine_session_modality_backfill.dart`](../lib/core/services/routine_session_modality_backfill.dart)), shared by both stores. Retirement (not yet done): replace the step's run body in both repositories with a no-op that keeps version 18 and the name, delete the service and `test/routine_session_modality_backfill_test.dart`, update this section; never renumber or remove a version. Verified by tests S-12207, S-12210..S-12216 in `test/routine_session_modality_backfill_test.dart`.
 
+**Step 21 `mergeDuplicateFoodGroups` — ONE-OFF (plan 303) — retire after launch.** Runs once per device. For every set of active food categories whose names match (trimmed, case-insensitive) it keeps the shipped category when the set holds one, otherwise the oldest, re-files every library food and every catalog food (bundled rows included) from the others under the keeper, then archives the others; nothing is deleted and no food or logged entry is removed. A shipped category is never archived, so two shipped categories sharing a name are left alone. A shipped category missing from storage while an active category of the same name stands in (the old default seeding skipped it) is re-created from the seed first; one found archived beside such a category is un-archived. Foods are re-filed before the category is archived, so a failed run (`data_version` stays 20) is finished by the next launch; after a full pass a second run writes nothing. The logic is `DuplicateFoodGroupsMerge` ([`lib/core/services/duplicate_food_groups_merge.dart`](../lib/core/services/duplicate_food_groups_merge.dart)), shared by both stores. Default seeding (step 13) no longer skips a shipped category whose name is taken, and `FoodLibraryState.createFoodGroup` / `renameFoodGroup` refuse a name another active category has (`DuplicateFoodGroupNameError`), so the duplicates cannot come back. Retirement (not yet done): replace the step's run body in both repositories with a no-op that keeps version 21 and the name, delete the service and `test/duplicate_food_groups_merge_test.dart`, update this section; never renumber or remove a version. Verified by S-30301..S-30316 in `test/duplicate_food_groups_merge_test.dart` and by S-156 in `test/data_migration_test.dart`.
+
+**Step 23 `promoteOrphanFoodCopies` — ONE-OFF (plan 354) — retire after launch.** Runs once per device. A food the user created is a catalog row plus a personal copy that points at it; a backup made before plan 354 carried only the copies, so the device that restored it showed each one in the Library tab as an old-style row with a trash icon and nothing else. For every active library food (`isCatalog == false`) that has no original, the step creates a catalog row with the same values and points the copy at it, so the food gets Add, edit and the check like any food created on that device. A copy has no original when its `catalogId` names no existing catalog row, is not a shipped id, and no catalog row has the same name, unit, reference and macros. The new original keeps the copy's `catalogId` as its id when it has one (a later restore of a backup that carries the original lands on the same row), else gets a generated id; it has no remembered amount. Copies of shipped foods, copies with a live original and copies the Library already matches by value are never touched, so a second run writes nothing; a failed run leaves `data_version` at 22 and the next launch retries. Logic: `OrphanFoodCopiesPromotion` ([`lib/core/services/orphan_food_copies_promotion.dart`](../lib/core/services/orphan_food_copies_promotion.dart)); verified by `test/created_foods_backup_test.dart` (`S-35405`..`S-35409`) and by `test/data_migration_test.dart` (the step lists end with version 23).
+
+**Step 22 `repairWatchRoutineBlocks` — ONE-OFF (plan 347) — retire after launch.** Runs once per device. For every routine session (`intent == 'routine'`) whose routine still exists and that has no block at all, it gives the session the routine's blocks over the exercises the watch wrote into it, exactly as plan 346 builds them for a new watch-made session (`WatchRoutineBlocks`): one block per routine block that has an exercise in the session, named as the routine names it (`Block n` when it has no name), each exercise in the routine's order, anything the routine does not list left loose after the blocks. The wrist's slot id of each exercise is read back from its stored id (the adoption bridge stores the slot id itself, the importer stores `effort-<sessionId>-<slotId>-<exerciseId>-<effortKind>`); an exercise the phone made itself matches neither form and stays loose. A session that already has any block, a free session, a session whose routine was deleted and a session not tagged `routine` are never touched, so a second run writes nothing; a failed run leaves `data_version` at 21 and the next launch retries. Logic: `WatchRoutineBlocksRepair` ([`lib/core/services/watch_routine_blocks_repair.dart`](../lib/core/services/watch_routine_blocks_repair.dart)); verified by `test/watch_routine_blocks_repair_test.dart` (`S-34701`..`S-34708`).
+
+**Step 20 `repairDayKeys` — ONE-OFF (plan 264) — retire after launch.** Hive only (the Mock step is a no-op). Moves daily targets, water totals and logged-food days stored under the pre-plan-235 day key (local midnight) to the current key (the date's UTC midnight); a newer target wins, water for the same date is added. Idempotent. Logic: `lib/data/repositories/day_key_repair.dart`; verified by `test/day_key_repair_test.dart`.
+
 **Step 19 `restoreShippedFoodGroups` — ONE-OFF (plan 137) — retire after launch.** Runs once per device: rule 1 un-archives every archived shipped category (name, color and creation time unchanged); rule 2 puts every active library copy that has no category and a `catalogId` back under its catalog row's category when that category is a shipped one (copies with any category, library foods without a `catalogId`, and copies of user-created catalog foods are untouched). A second successful run writes nothing; a failed write propagates so `data_version` stays 18 and the next launch re-runs the step. The logic is `ShippedFoodGroupsRepair` ([`lib/core/services/shipped_food_groups_repair.dart`](../lib/core/services/shipped_food_groups_repair.dart)), shared by both stores. Retirement (not yet done): replace the step's run body in both repositories with a no-op that keeps version 19 and the name, delete the service and `test/shipped_food_groups_repair_test.dart`, update this section; never renumber or remove a version. Verified by tests S-13706, S-13707, S-13708 and S-13709 in `test/shipped_food_groups_repair_test.dart` and by S-156 in `test/data_migration_test.dart` (steps 15 to 19 appended to both sequences).
 
 The previous step is `muscleLinkRoles` (target version 16): it rewrites
@@ -301,6 +309,41 @@ a separate always-on mechanism and is unaffected by `data_version`.
 
 Tests: see `test/data_migration_test.dart` for the ordered-sequence,
 back-compat shim, retry-on-failure, idempotency, and orthogonality cases.
+
+---
+
+## Backup file
+
+Data export and import from Settings share one UTF-8 JSON file, `omnitrain-backup-YYYY-MM-DD.json`
+(`S-27811 fileName is the local date, zero-padded`). Header: `format: omnitrain-backup`,
+`formatVersion`, `appVersion`, `exportedAtMs`, `dataVersion`, `catalogVersion`; the body is three
+maps keyed by box name — `collections`, `lists`, `meta`.
+
+The export is `HiveWorkoutRepository`'s declared box allowlist; never carried are the bundled
+`foods_catalog` as a box, the watch's own `watch_session_*` boxes and the device-only meta keys; the
+wrist inbox is carried. The foods the user created are the one part of `foods_catalog` that travels
+(plan 354): they sit in a collection of their own, `created_foods` (`createdFoodsCollection` in
+`backup_snapshot.dart`), holding the catalog rows whose id is not a shipped one
+(`bundledCatalogFoodIds`, `lib/core/constants/bundled_food_ids.dart`). On restore that collection
+replaces the device's own created foods; a row in it with a shipped id is skipped, so a shipped food is
+never overwritten; a file without it (made before plan 354) leaves the device's created foods alone.
+Verified by `test/created_foods_backup_test.dart` (`S-35401`..`S-35404`, Mock and Hive). Two things stay behind on purpose: the profile photo file (only its stored
+name travels in the profile row) and `hub_open_count`, which lives in SharedPreferences, not in the
+store (unguarded by a test).
+
+A restore replaces every carried collection and meta value; boxes the file lacks stay alone; it
+refuses, changing nothing, for a non-backup, another format version, a newer data version, a
+running workout or a malformed collection; a failed write rolls the store back; an older backup is
+accepted.
+
+Verified by `test/backup_codec_test.dart` (`S-27812 encodeBackup writes the header and
+decodeBackupHeader reads it`) and by `test/backup_snapshot_repository_test.dart` (group
+`Hive — backup snapshot`: `S-27818 every box initialize opens is classified for the backup`,
+`S-27801b the export carries rows for every box the fixture fills`; group `Mock — backup
+snapshot`: `S-27802 import replaces a carried collection instead of merging`,
+`S-27803 boxes and meta the snapshot does not carry are left alone`) and by
+`test/backup_service_test.dart` (groups `Mock — BackupService`, `Hive — BackupService`; test
+names in [Service & Utility Classes](state_management/services_and_utils.md#backupservice)).
 
 ---
 
@@ -332,296 +375,11 @@ Tests: see `test/edge_case_test.dart` (`NutritionTarget (date-keyed) edge cases`
 
 ## Daily Water Log
 
-`WorkoutRepository` exposes date-aware water-log APIs alongside the
-nutrition-target methods:
-
-| Method | Behaviour |
-|---|---|
-| `getWaterVolumeForDate(int dateMs)` | Returns the stored milliliter value for [dateMs]. Returns `0` when no row exists — the absence of a row is the same as a 0 ml day, callers never see `null`. |
-| `saveWaterVolumeForDate(int dateMs, int volumeMl)` | Upserts the row for [dateMs]. `volumeMl` is clamped to `>= 0` as a last line of defense against bad inputs. Past dates other than [dateMs] are never touched. The day's applied-tap ledger is kept as it is. |
-| `applyWaterTap({dateMs, tapId, deltaMl})` | Applies one watch tap (`deltaMl` = ± the current step, `waterStepMlFor`) at most once: a new `tapId` changes the volume (floored at 0 ml) and is appended to the day's ledger in one write, and returns `true`; a remove at 0 ml still records the id. A known id, or a ledger already holding `kWatchWaterTapsPerDay` ids, changes nothing and returns `false` (plan 94 D-3, D-5). |
-| `getAppliedWaterTapIds(int dateMs)` | The day's applied tap ids in append order; `[]` with no row or a row written before the ledger. |
-
-The row id is deterministic (`'water-<dateMs>'`) so the same day always
-maps to the same storage key in both implementations; the tap step is `waterStepMlFor`, 250 ml or 237 ml with fl oz
-(see `lib/core/constants/water_constants.dart`) — the on-screen total
-is shown in the user's volume unit at the display boundary, never
-stored — verified by `test/state_test.dart` (group `NutritionState
-volume unit`: `S-13205 the fl oz unit steps 237 ml through plus,
-minus and watch taps; the ml unit still steps 250`) and
-`test/nutrition_test.dart` (group `WaterTrackerControl — total in the
-volume unit (S-13207, S-13210, S-13214)`: `S-13208 the card follows a
-weight-unit change with no other call`). Water has no goal — like macros and sodium, it is
-tracked and stored for the historical record only.
-
-Implementation requirements (both `HiveWorkoutRepository` and `MockWorkoutRepository`):
-- **Storage shape**:
-  - Hive: a dedicated box `water_log` keyed by `dateMs.toString()`
-    with a `Map<String, dynamic>` value holding `WaterLogEntry.toMap()`'s
-    keys, except that `applied_tap_ids` is a `List<String>` (absent, and read
-    as `[]`, on a row written before the ledger existed or created by the
-    phone's own +, until the row's next write), so volume and ledger change
-    in one `put`.
-  - Mock: an in-memory `Map<int, int>` keyed by `dateMs` (just the ml value)
-    and a `Map<int, List<String>>` ledger beside it.
-  - SQL contract: the `app_water_log` table is keyed by `date_ms` (`INTEGER
-    UNIQUE`) with `volume_ml INTEGER NOT NULL CHECK (volume_ml >= 0)` and
-    `applied_tap_ids TEXT NOT NULL DEFAULT '[]'` (a JSON array);
-    see `scripts/sqlite_schema.sql` for the schema narrative.
-- **Past dates are immutable**: the repository never walks forward and
-  modifies dates earlier than the explicitly-written [dateMs].
-- **Day-rollover semantics**: `NutritionState.rolloverToDate(newDateMs)`
-  clears the in-memory water cache for the new day and reloads it via
-  `getWaterVolumeForDate(newDateMs)`; the prior date's stored ml is
-  untouched.
-
-Tests: see `test/state_test.dart` (`NutritionState daily water log`
-group) for the per-day volume contract — increment / decrement,
-floor at 0, immediate persistence round-trip, date isolation, and the
-extended day-rollover test (the existing `rolloverToDate` test now
-also asserts water behavior). The tap ledger — math, a remove at 0,
-duplicates across a relaunch, a save keeping the ledger, the 500 cap,
-day independence — runs on both implementations in
-`test/water_tap_ledger_test.dart` (S-94a-3..S-94a-8).
+This section moved to [db_integration_nutrition.md](db_integration_nutrition.md) (`## Daily Water Log`).
 
 ## Food Library & Catalog
 
-The nutrition feature supports three independent collections:
-- **Catalog**: read-only bundled foods shipped with the app
-- **Library**: user-owned foods (editable)
-- **Day Log**: consumed foods per day (frozen snapshots)
-
-### Default food group categories
-
-The library is seeded with 9 default `FoodGroup` records whose names
-match the 9 `category` values in `assets/data/food_catalog.json`
-(Proteins, Dairy, Grains & Starches, Fruits, Vegetables, Nuts/Seeds & Fats,
-Snacks & Prepared, Drinks, Condiments).
-
-- Source: `SeedData.defaultFoodGroups` in `lib/mock/seed_data.dart`
-- Stable ids: `food-group-proteins`, `food-group-dairy`,
-  `food-group-grains-starches`, `food-group-fruits`,
-  `food-group-vegetables`, `food-group-nuts-seeds-fats`,
-  `food-group-snacks-prepared`, `food-group-drinks`,
-  `food-group-condiments`.
-- Both `MockWorkoutRepository.initialize()` and
-  `HiveWorkoutRepository.initialize()` populate the same 9 rows.
-- The user can rename, archive, or delete any default. The mutator
-  paths are provenance-agnostic — default status is a seed-time
-  concept, not a runtime flag.
-
-### Catalog `category` → `groupId` mapping
-
-Catalog foods are loaded from `assets/data/food_catalog.json`. The
-JSON carries a human-readable `category` string per row; the data
-layer resolves it to a `groupId` FK at load time.
-
-- Resolution site: `FoodCatalogLoader._categoryToGroupId` in
-  `lib/data/datasources/food_catalog_loader.dart` (case-insensitive
-  lookup keyed by the catalog's `category`).
-- Unknown categories fall through to `groupId = null` (Ungrouped).
-- The same map is mirrored by `scripts/generate_food_catalog_seed.dart`
-  so the hard-coded `FoodCatalogSeed.sampleCatalogFoods` list stays
-  in lockstep with the JSON.
-- `notes` is **not** used to carry the category anymore — it is
-  reserved for free-form user notes ("Info"). Catalog rows are
-  seeded with `notes = null`.
-- `addCatalogFoodToLibrary()` carries `groupId` across via
-  `Food.copyWith` (which preserves it by default), so a catalog row's
-  resolved category propagates to the user's library copy.
-
-### Backwards compatibility for legacy installs
-
-Pre-existing installs may have catalog rows where `notes` carries the
-category label and `group_id` is `NULL`. The Hive one-shot migration
-`food_category_groupid_migrated_v1` backfills the `group_id` FK and clears `notes`. The
-equivalent SQL block for the future `SqliteWorkoutRepository`
-importer is documented in `scripts/sqlite_schema.sql` under
-"FOOD CATEGORY → GROUP_ID MIGRATION (June 2026)".
-
-### Macro columns: `INTEGER` → `REAL` widening (v1.5)
-
-The bundled v1 schema declared `protein` / `carbs` / `fiber` /
-`fat` / `sodium` as `INTEGER` on the `app_food`, `app_food_catalog`,
-and `app_consumed_food` tables. The v1.5 form lets the user type
-fractional grams (e.g. `0.5` g of fat), so the corresponding
-columns in `scripts/sqlite_schema.sql` are now `REAL` (nullable
-columns stay nullable). The change is back-compatible at read
-time:
-
-- `Food.fromMap` and `ConsumedFood.fromMap` use the
-  `((m['k'] as num?) ?? 0.0).toDouble()` pattern, which accepts
-  both legacy `INTEGER` rows and new `REAL` rows.
-- No row migration is required; the existing rows continue to
-  read back with the same value (now as `double`).
-- See [food-form-decimals-and-autofocus-plan.md](plans/food-form-decimals-and-autofocus-plan.md)
-  for the full rationale and the back-compat pattern.
-
-### `last_amount_consumed` column on `app_food` (June 2026)
-
-The `app_food` table gained a nullable `last_amount_consumed REAL`
-column to back the `LogFoodRow` amount pre-fill
-(`food-last-amount-plan.md`). The column:
-
-- Stores the remembered "last amount" the user logged for the
-  food, in the food's own unit (grams for `grams`-type foods,
-  count-multiplier for `count`-type foods).
-- Is `NULL` when the food has never been logged. Legacy rows
-  (pre-feature) deserialize to `null` via `Food.fromMap`'s
-  `(m['last_amount_consumed'] as num?)?.toDouble()` pattern.
-- Is overwritten by `NutritionState` on every successful
-  `logConsumedFoodAt` / `logConsumedFood` call. The state
-  write-through uses `updateFood(food.copyWith(lastAmountConsumed:
-  amount, updatedAtMs: now))` — no new repository methods.
-- Survives remove-then-re-add of a catalog copy because the
-  `catalogId` linkage (per `food-durable-identity-plan.md`)
-  reuses the existing library food row instead of creating a new
-  one.
-- Is never mutated by an unsaved UI edit on `LogFoodRow` —
-  typing in the amount input on an unlogged row updates the
-  in-memory `TextEditingController` only; the food row is
-  written only when the user explicitly commits (tapping the
-  thumb, debounced auto-commit, etc.).
-
-No new Hive box, no new repository method, no new index. The
-existing `IX_food_*` indexes (on `is_archived`, `group_id`,
-`is_catalog`, `catalog_id`) already cover every query path
-that touches `last_amount_consumed` (which is none — the field
-is read via the `getFoodById` primary-key path, written via
-the existing `updateFood`).
-
-### Repository APIs
-
-| Method | Description |
-|---|---|
-| `getFoods({includeArchived})` | Returns only library foods (`isCatalog == false`). |
-| `getFoodById(id)` | Returns a library food by ID, or `null` if not found or if it's a catalog food. |
-| `createFood(food)` | Creates a new library food. |
-| `updateFood(food)` | Updates an existing library food. |
-| `archiveFood(id)` | Soft-deletes a library food (sets `isArchived = true`). |
-| `getCatalogFoods({includeArchived})` | Returns catalog foods (`isCatalog == true`). |
-| `getCatalogFoodById(id)` | Returns a catalog food by ID. |
-| `addCatalogFoodToLibrary(catalogFoodId)` | Copies a catalog food to the library with a new ID and `isCatalog = false`. The original catalog food remains unchanged. || `reassignFoodsToGroup(foodIds, targetGroupId)` | Moves a list of library foods to a new group (or `null` for "Ungrouped") in place. Used by the Groups tab when deleting a non-empty group; foods are never deleted. Catalog foods are excluded. Empty list is a no-op. |
-| `reassignCatalogFoodsToGroup(catalogFoodIds, targetGroupId)` | Parallel to `reassignFoodsToGroup` but targets the catalog box. Used by `FoodLibraryState.deleteFoodGroupReassigningFoods` so user-created catalog foods (those created via the header **+ New Food**) are moved off a deleted category. Bundled catalog foods are never passed here — the state layer filters them out before the call. Empty list is a no-op. || `getConsumedFoodsForDate(dateMs)` | Returns consumed food entries for a specific day (matching `dateMs`). |
-| `createConsumedFood(entry)` | Creates a new consumed food log entry. |
-| `updateConsumedFood(entry)` | Updates an existing consumed food entry by `id`. Throws `StateError` if the id is not present. Used by the day-uniqueness update path in `NutritionState.logConsumedFoodAt`. |
-| `getConsumedFoodById(id)` | Returns a single consumed food entry by id, or `null` if not found. Used as a cache-miss fallback by `NutritionState.findLoggedTodayForFood`. |
-| `deleteConsumedFood(id)` | Deletes a consumed food entry. |
-| `getConsumedFoodsInRange(fromMs, toMs)` | Returns consumed foods in a date range (inclusive). |
-
-### Image Storage (managed directory)
-
-Profile avatars and food photos are stored as files in a managed
-directory, not as BLOBs in the database. This ensures native platform
-compatibility and proper memory handling for large images.
-
-**Managed directory**: `<applicationDocumentsDirectory>/omni_images/`
-
-**Filename shape**: `<uuid-v4>.<ext>` where `<ext>` is preserved from
-the picked image (with fallback chain: name → path → `.jpg`)
-
-**Storage contract**:
-- The image file is stored in the file system under the managed directory
-- The string stored in `avatar_path` (UserProfile) or `image_path`
-  (Food) is the **basename** (e.g. `e8b3…0123.jpg`) — not an
-  absolute path. The reference is location-independent and survives
-  OS-driven relocations of the app's documents directory.
-- The repository never reads or writes the image file directly
-- This is the same contract documented in `docs/profile_and_measurements.md`
-  — "Avatar Persistence"
-
-**Why not SQL BLOB**: The file system is the native platform's native
-persistence for large binary assets. Storing images as BLOBs would
-require base64 encoding, which increases storage size by ~33% and
-complicates memory management when loading images for display. The
-managed directory approach keeps the SQL schema unchanged and leverages
-platform-native file caching.
-
-**Resolve + re-link on load**: `ImageStorageService.resolveOrRelink(reference)`
-resolves a stored reference back to a reachable file. The service
-searches the current managed directory first, then the literal
-reference path (legacy absolute paths), then bounded candidate
-directories (picker temp cache, application support directory). If
-a matching file is reachable anywhere, the service re-links it into
-the current managed directory (one-time copy) and returns the
-basename. The state persists the normalized basename back to the
-record on first load after the fix.
-
-**Self-heal only on truly-absent files**: The state writes `null`
-back to the record **only when the file is verifiably absent** from
-every candidate location. This prevents the launch-blocker regression
-where a photo whose file is still on the device (but whose absolute
-path is stale) becomes unrecoverable. Pre-fix records with legacy
-absolute paths are migrated to the basename on first load after the
-fix; the reference is never nulled while the file is reachable.
-
-**Delete gate**: `ImageStorageService.isManaged(path)` is the gate
-for absolute-path deletes (legacy migration only). For the modern
-basename contract, the service deletes `<managedDir>/<basename>`
-unconditionally — basenames are by convention managed (they can only
-have been produced by `persistPickedImage` or
-`persistImageBytes`). The service still protects against deleting
-files outside its scope: a non-managed absolute path passed to
-`deleteIfManaged` is a no-op.
-
-**Bytes-shaped input for the avatar crop step**:
-`ImageStorageService.persistImageBytes(Uint8List bytes, {String
-extension = '.png'})` writes an already-decoded byte buffer to the
-managed directory and returns the basename. Used by the avatar
-crop step, which captures the framed region via
-`RepaintBoundary.toImage(pixelRatio: 3.0, format:
-ImageByteFormat.png)` and ends up with a `Uint8List` rather than a
-path on disk. Mirrors the persistence contract of
-`persistPickedImage(XFile)` (basename + managed-dir copy + D-6
-cleanup of partial files on write failure). The web stub throws
-`UnsupportedError` like the other methods — the call site already
-early-returns on `kIsWeb` with the user-facing snackbar.
-
-### Storage Shape
-
-**Library foods (Hive)**:
-- Box: `foods` — key = `Food.id`, value = `Food.toMap()`
-
-**Catalog foods (Hive)**:
-- Box: `foods_catalog` — key = `Food.id`, value = `Food.toMap()`
-
-**Consumed foods (Hive)**:
-- Box: `consumed_foods` — key = `ConsumedFood.id`, value = `ConsumedFood.toMap()`
-
-**Mock (in-memory)**:
-- `_foods`: `Map<String, Food>` for library
-- `_catalogFoods`: `Map<String, Food>` for catalog
-- `_consumedFoods`: `Map<String, ConsumedFood>` for day log
-
-**SQLite**:
-- `app_food`: library foods (including copies from catalog, marked with `is_catalog = 0`)
-- `app_food_catalog`: read-only catalog foods (see `scripts/sqlite_schema.sql` for schema)
-- `app_consumed_food`: frozen snapshot of logged foods (see `scripts/sqlite_schema.sql` for schema)
-
-### Frozen Snapshot Contract
-
-When a food is logged via `createConsumedFood`, the entry stores a complete snapshot:
-- Food name, unit type, reference amount/label, macros
-- Group ID and name at log time
-- Daily nutrition targets in effect
-
-This ensures historical accuracy: editing or deleting a library food, or changing targets, does not affect past day logs.
-
-### Consumed-Food Query Path (Calorie Ring)
-
-`NutritionState.loadConsumedToday()` / `getTodayConsumedFoods()` read
-today's snapshots via the abstract `WorkoutRepository.getConsumedFoodsForDate(dateMs)`.
-Both `HiveWorkoutRepository` and `MockWorkoutRepository` already implement
-this method (Hive: scan `consumed_foods` box and filter on `dateMs`;
-Mock: in-memory `Map<String, ConsumedFood>` filtered on `dateMs`). The
-future `SqliteWorkoutRepository` is expected to use the
-`IX_consumed_food_date` index on `app_consumed_food(date_ms DESC)` for an
-O(log n) lookup. No new repository methods, no new boxes, and no schema
-change are required for the calorie-ring feature.
-
----
-
----
+This section moved to [db_integration_nutrition.md](db_integration_nutrition.md) (`## Food Library & Catalog`).
 
 ## SQLite Assets (Parity And Future Runtime)
 
@@ -716,7 +474,7 @@ for the data model:
 
 Runtime **data** migrations (the ones that actually execute today) are a
 separate mechanism keyed on `currentDataVersion` — see
-[Constants Reference](constants_reference.md#data_versiondart). Their latest step is `restoreShippedFoodGroups` (version 19), a one-off
+[Constants Reference](constants_reference.md#data_versiondart). Their latest step is `promoteOrphanFoodCopies` (version 23, below); the one before it is `repairWatchRoutineBlocks` (version 22); before that `mergeDuplicateFoodGroups` (version 21); before that `repairDayKeys` (version 20); before that `restoreShippedFoodGroups` (version 19), a one-off
 restore of the shipped food categories, preceded by step 18
 `backfillRoutineSessionModality`, a one-off back-fill of past routine
 sessions' modality; step 17
@@ -847,6 +605,157 @@ summary.
 
 ---
 
+## Session Route Storage
+
+Covers `SessionRoute`, the route methods of `WorkoutRepository`, and the
+`app_session_route` table in `scripts/sqlite_schema.sql`. The model is in
+[Data Models](data_models.md#session-route-model).
+
+Structure:
+- Hive keeps one row per session in its own `session_routes` box, keyed by the
+  session id, each value the model's `toMap()`; `MockWorkoutRepository` keeps
+  an in-memory map beside its session-energy map and a `clear()` empties it
+  with the rest.
+- Deleting a session deletes its route row and a full wipe removes every row
+  (`test/session_route_repository_test.dart`, group
+  `Session route — ${harness.name}`:
+  `S-32802 deleteSession removes only that session's route`,
+  `S-32802 a full wipe of the repository removes the routes`).
+
+Methods:
+- `putSessionRoute(SessionRoute) -> Future<bool>`: an upsert named by the row's
+  `sessionId`. It reports a write — no row yet, or a different start or
+  different points; an identical row answers `false` and leaves the stored
+  `updatedAtMs`. Parity is one test body over both factories:
+  `S-32802 putSessionRoute stores a route and getSessionRoute reads it back
+  unrounded`, `S-32802 an identical put answers false and leaves updatedAtMs
+  as it was`, `S-32802 a different route answers true and replaces the row`,
+  `S-32802 getSessionRoute of an unknown session is null`.
+- `getSessionRoute(String) -> Future<SessionRoute?>`: the stored row, or null
+  when none.
+- `deleteSessionRoute(String) -> Future<void>`: removes the session's row; a
+  session with no stored row, or an unknown id, is a no-op. From plan 341
+  `HealthSyncService._attachRoute` calls it as soon as an attach answers true,
+  so a row whose route Health Connect took is gone. Verified by
+  `test/session_route_repository_test.dart` (group
+  `Session route — ${harness.name}`:
+  `S-34105 deleteSessionRoute removes the stored route`,
+  `S-34105 deleteSessionRoute removes only that session's route`,
+  `S-34105 deleting a session without a route, or an unknown one, does not
+  throw`).
+- The watch importer stores the route a `completed` wrist `session_end`
+  carried, right after the measured energy; an invalid route is no route, an
+  abandoned end stores none and a re-delivered end changes nothing
+  (`test/watch_route_import_test.dart`, group
+  `the wrist's route through the watch importer (${harness.name})`:
+  `S-32804 a completed wrist-created end with the route and the measured
+  energy stores both`, `S-32804 an abandoned end with a route stores no
+  route`, `S-32805 an end that carries only a route stores the route without
+  the summary`).
+
+SQL: `app_session_route` in `scripts/sqlite_schema.sql`, columns `session_id`
+(its primary key), `started_at_ms`, `points` (JSON text), `updated_at_ms`, a
+`FOREIGN KEY (session_id)` to `app_training_session` `ON DELETE CASCADE` and
+CHECKs for the non-negative instants and
+`json_valid(points) AND json_array_length(points) BETWEEN 2 AND 1000`. The
+contract group is `test/db_seed_test.dart`, group
+`app_session_route contract (plan 328 D-32804)`.
+
+Backup: `session_routes` is one of the backup's map boxes, so a snapshot
+carries it and a restore returns it; a snapshot that does not carry the
+collection empties it, because the restored sessions replaced the ones its
+routes belonged to (`test/session_route_repository_test.dart`:
+`S-32806 the export carries the route and a restore into a second repository
+returns it`, `S-32806 a snapshot without the collection empties the box and
+one that carries it keeps the route`). Since plan 341 a backup carries only
+copies not yet attached — the copy is deleted once Health Connect has the
+route, usually leaving none (`test/wear_route_copy_dropped_test.dart`:
+`S-34106 write disabled or a non-sink platform keeps the route`). No
+data-migration step: the box and
+table start empty on existing installs and no existing row changes.
+
+---
+
+## Session Heart Rate Storage
+
+Covers `SessionHeartRate`, the heart-rate methods of `WorkoutRepository`, and
+the `app_session_heart_rate` table in `scripts/sqlite_schema.sql`. The model
+is in [Data Models](data_models.md#session-heart-rate-model).
+
+Structure:
+- Hive keeps one row per session in its own `session_heart_rates` box, keyed
+  by the session id, each value the model's `toMap()`;
+  `MockWorkoutRepository` keeps an in-memory map of the same shape and a
+  `clear()` empties it with the rest.
+- Deleting a session deletes its series row and a full wipe removes every row
+  (`test/session_heart_rate_repository_test.dart`, group
+  `Session heart rate — ${harness.name}`:
+  `S-34902 deleteSession removes only that session's series`,
+  `S-34902 a full wipe of the repository removes the series`).
+
+Methods:
+- `putSessionHeartRate(SessionHeartRate) -> Future<bool>`: an upsert named by
+  the row's `sessionId`. It reports a write — no row yet, or a different
+  start or different points; an identical series answers `false` and leaves
+  the stored `updatedAtMs`. Parity is one test body over both factories:
+  `S-34902 putSessionHeartRate stores a series and getSessionHeartRate reads
+  it back unrounded`, `S-34902 an identical put answers false and leaves
+  updatedAtMs as it was`, `S-34902 a different series answers true and
+  replaces the row`, `S-34902 a different start answers true`,
+  `S-34902 getSessionHeartRate of an unknown session is null`,
+  `S-34902 two sessions keep their own series`.
+- `getSessionHeartRate(String) -> Future<SessionHeartRate?>`: the stored row,
+  or null when none.
+- `deleteSessionHeartRate(String) -> Future<void>`: removes the session's
+  row; a session with no stored row, or an unknown id, is a no-op, and no
+  other session is touched. It is the seam plan 333c hangs the Health Connect
+  write on — the phone keeps its copy only until Health has the series — and
+  nothing calls it yet. Verified by
+  `test/session_heart_rate_repository_test.dart` (group
+  `Session heart rate — ${harness.name}`:
+  `S-34902 deleteSessionHeartRate removes the row, is a no-op when absent and
+  leaves another session alone`).
+- The watch importer stores the series a `completed` wrist `session_end`
+  carried, built from the end's `startedAt` and `loggedAt`; a malformed
+  series, an abandoned end and a re-delivered end store nothing new, and the
+  pass reports a write on `WatchSessionImport.heartRateAttached`, which is
+  deliberately not part of `sensorSummaryAttached`
+  (`test/watch_heart_rate_import_test.dart`, group
+  `the wrist's heart-rate series through the watch importer
+  (${harness.name})`: `S-34904 a completed end stores the series, the energy
+  and the route exactly as before`, `S-34904 the same end again changes
+  nothing`, `S-34904 an abandoned end stores no series`,
+  `S-34904 an abandoned end with a series on a phone-held session stores no
+  series`, `S-34904 a series with one point stores no series and the session
+  still imports`, `S-34905 an end that carries only a series does not
+  trigger the energy hook`).
+
+SQL: `app_session_heart_rate` in `scripts/sqlite_schema.sql`, same shape as
+`app_session_route`: columns `session_id` (its primary key), `started_at_ms`,
+`points` (JSON text), `updated_at_ms`, a `FOREIGN KEY (session_id)` to
+`app_training_session` `ON DELETE CASCADE` and CHECKs for the non-negative
+instants and `json_valid(points) AND json_array_length(points) BETWEEN 2 AND
+360`. The contract group is `test/db_seed_test.dart`, group
+`app_session_heart_rate contract (plan 349 S-34903)`: `S-34903
+app_session_heart_rate exists and every SessionHeartRate.toMap key is one of
+its columns`, `S-34903 a series row inserts and reads back as the same
+model`, `S-34903 negative started_at_ms and updated_at_ms are refused`,
+`S-34903 points that are not JSON, hold fewer than two, or more than 360 are
+refused`, `S-34903 deleting the session cascades its series row`.
+
+Backup: `session_heart_rates` is one of the backup's map boxes, so a snapshot
+carries it and a restore returns it; a snapshot that does not carry the
+collection empties it, because the restored sessions replaced the ones its
+series belonged to (`test/session_heart_rate_repository_test.dart`:
+`S-34906 the export carries the series and a restore into a second repository
+returns it`, `S-34906 a snapshot without the collection empties the box and
+one that carries it keeps the series`); the classification guard is
+`test/backup_snapshot_repository_test.dart` (`S-27818 every box initialize
+opens is classified for the backup`). No data-migration step: the box and
+table start empty on existing installs and no existing row changes.
+
+---
+
 ## Sub-Holder Architecture and Repository Access
 
 After the `workout-state-and-screen-refactor`, `WorkoutState` is a thin `ChangeNotifier` facade that constructs three sub-holders. Each sub-holder independently holds a `WorkoutRepository` reference — they do **not** share a single repository reference through the facade.
@@ -876,4 +785,4 @@ All repository reads and writes go through the same `WorkoutRepository` interfac
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-07-26. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree as it exists on the reconciliation date. If you find a claim here that disagrees with `lib/`, `lib/` wins — please flag the drift in a fresh chat with the Coordinator agent.

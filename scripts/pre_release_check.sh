@@ -324,12 +324,15 @@ else
   log_err "CFBundleDisplayName is not 'OmniTrain'. This is the name under the icon on every home screen."
 fi
 
-# 11f. iPhone-only: no Runner config may target iPad (one-way door once shipped)
-bad_family=$(grep 'TARGETED_DEVICE_FAMILY' <<<"$RUNNER_SETTINGS" | grep -vE '= *"?1"? *;' || true)
+# 11f. Device families: the Runner app ships on iPhone and iPad (build 22 on).
+# Every Runner config must be exactly "1,2" — no other device family (TV, Mac
+# Catalyst, a config that dropped iPad or iPhone) may slip in. The watch app's
+# `= 4` lines are not in $RUNNER_SETTINGS.
+bad_family=$(grep 'TARGETED_DEVICE_FAMILY' <<<"$RUNNER_SETTINGS" | grep -vE '= *"1,2" *;' || true)
 if [[ -n "$bad_family" ]]; then
-  log_err "The Runner app targets iPad (TARGETED_DEVICE_FAMILY != 1): $(tr '\n' ' ' <<<"$bad_family"). v1 ships iPhone-only; iPad support cannot be removed after shipping."
+  log_err "A Runner build configuration is not iPhone + iPad (TARGETED_DEVICE_FAMILY != \"1,2\"): $(tr '\n' ' ' <<<"$bad_family"). The app ships on iPhone and iPad; dropping either after shipping is a one-way door."
 else
-  log_ok "Every Runner build configuration is iPhone-only"
+  log_ok "Every Runner build configuration targets iPhone and iPad"
 fi
 
 # 11g. Retired SQLite runtime must not return to dependencies
@@ -655,24 +658,33 @@ else
     # central directory; we pipe the binary through `strings`-equivalent
     # grep. `tr` strips NULs so the grep matches across string
     # boundaries (the DSN may not be word-aligned).
-    ipa_dsn_match=$(unzip -p "$IPA_BUILD_ARTIFACT_PATH" \
-      'Runner.app/Runner' 2>/dev/null \
-      | tr '\0' '\n' \
-      | grep -E 'https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+/[0-9]+' \
-      | head -1 \
-      || true)
+    #
+    # A real IPA (what `flutter build ipa` writes) keeps everything under
+    # `Payload/`; the test fixtures put `Runner.app/` at the zip root. Look
+    # in both, so the gate can pass on a real IPA.
+    ipa_member_dsn() {
+      local member="$1" prefix found
+      for prefix in 'Payload/' ''; do
+        found=$(unzip -p "$IPA_BUILD_ARTIFACT_PATH" "${prefix}${member}" 2>/dev/null \
+          | tr '\0' '\n' \
+          | grep -aE 'https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+/[0-9]+' \
+          | head -1 \
+          || true)
+        if [[ -n "$found" ]]; then
+          printf '%s\n' "$found"
+          return 0
+        fi
+      done
+      return 0
+    }
+    ipa_dsn_match=$(ipa_member_dsn 'Runner.app/Runner')
     if [[ -n "$ipa_dsn_match" ]]; then
       log_ok "iOS reporting destination is in the produced artifact (Runner.app/Runner contains a Sentry DSN string: ${ipa_dsn_match})"
     else
       # Fall back to App.framework/App (Flutter-on-iOS path). The
       # Dart front-end compiles to native code and embeds the DSN
       # there.
-      app_dsn_match=$(unzip -p "$IPA_BUILD_ARTIFACT_PATH" \
-        'Runner.app/Frameworks/App.framework/App' 2>/dev/null \
-        | tr '\0' '\n' \
-        | grep -E 'https://[A-Za-z0-9_-]+@[A-Za-z0-9.-]+/[0-9]+' \
-        | head -1 \
-        || true)
+      app_dsn_match=$(ipa_member_dsn 'Runner.app/Frameworks/App.framework/App')
       if [[ -n "$app_dsn_match" ]]; then
         log_ok "iOS reporting destination is in the produced artifact (Runner.app/Frameworks/App.framework/App contains a Sentry DSN string: ${app_dsn_match})"
       else
@@ -793,14 +805,17 @@ else
   if ! command -v flutter >/dev/null 2>&1; then
     log_err "flutter not found on PATH — the release build (§11s) cannot run. Install Flutter or invoke the gate from a machine with the toolchain."
   else
-    echo "    Running flutter build appbundle --release (this can take several minutes)..."
+    echo "    Running flutter build appbundle --release --flavor phone (this can take several minutes)..."
+    # Plan 280: the app has a `phone` and a `wear` flavor, so every Flutter
+    # build has to name one. The release is the phone app; the wrist APK is
+    # built separately (`flutter build apk --flavor wear -t lib/watch/wear_main.dart`).
     # Capture stderr separately so the underlying diagnostic is
     # surfaced verbatim when the build fails.
-    if BUILD_ERR_LOG=$(flutter build appbundle --release \
+    if BUILD_ERR_LOG=$(flutter build appbundle --release --flavor phone \
           --dart-define=SENTRY_DSN=development 2>&1); then
-      log_ok "release build (flutter build appbundle --release) completed"
+      log_ok "release build (flutter build appbundle --release --flavor phone) completed"
     else
-      log_err "release build could not be produced (flutter build appbundle --release exited non-zero). The build configuration has an error that the previous gate could not detect because it read files rather than exercising them. Underlying build output (verbatim — do not mask): $(echo "$BUILD_ERR_LOG" | tail -40 | tr '\n' ' ')"
+      log_err "release build could not be produced (flutter build appbundle --release --flavor phone exited non-zero). The build configuration has an error that the previous gate could not detect because it read files rather than exercising them. Underlying build output (verbatim — do not mask): $(echo "$BUILD_ERR_LOG" | tail -40 | tr '\n' ' ')"
     fi
   fi
 fi
@@ -808,15 +823,27 @@ fi
 # Locate the produced artifact. §11r uses whichever exists.
 # Either path is acceptable; AAB is the canonical release format
 # for Play Store uploads. APK is the local-test fallback.
-if [[ -f "build/app/outputs/bundle/release/app-release.aab" ]]; then
+# The flavored paths come first (plan 280); the unflavored ones stay so an
+# artifact left by an older build is still inspected rather than skipped.
+if [[ -f "build/app/outputs/bundle/phoneRelease/app-phone-release.aab" ]]; then
+  BUILD_ARTIFACT_KIND="aab"
+  BUILD_ARTIFACT_PATH="build/app/outputs/bundle/phoneRelease/app-phone-release.aab"
+elif [[ -f "build/app/outputs/bundle/release/app-release.aab" ]]; then
   BUILD_ARTIFACT_KIND="aab"
   BUILD_ARTIFACT_PATH="build/app/outputs/bundle/release/app-release.aab"
+elif [[ -f "build/app/outputs/flutter-apk/app-phone-release.apk" ]]; then
+  BUILD_ARTIFACT_KIND="apk"
+  BUILD_ARTIFACT_PATH="build/app/outputs/flutter-apk/app-phone-release.apk"
 elif [[ -f "build/app/outputs/flutter-apk/app-release.apk" ]]; then
   BUILD_ARTIFACT_KIND="apk"
   BUILD_ARTIFACT_PATH="build/app/outputs/flutter-apk/app-release.apk"
 fi
 
-SEEDS_PATH="android/app/build/outputs/mapping/release/seeds.txt"
+if [[ -f "android/app/build/outputs/mapping/phoneRelease/seeds.txt" ]]; then
+  SEEDS_PATH="android/app/build/outputs/mapping/phoneRelease/seeds.txt"
+else
+  SEEDS_PATH="android/app/build/outputs/mapping/release/seeds.txt"
+fi
 
 # §11r (a) — code protection. R8 writes `seeds.txt` recording every
 # class matched by a `-keep` rule. If the kept notification classes
@@ -904,6 +931,23 @@ else
       log_ok "Full test suite passed"
     else
       log_err "flutter test failed. A red suite never ships."
+    fi
+
+    # The daylight-saving tests skip themselves in a zone without a clock
+    # change (UTC, Arizona), so the plain run above proves nothing about them
+    # on such a machine. Run them again in a fixed DST zone so the gate does
+    # not depend on where this machine thinks it is.
+    echo ""
+    echo "  — DST tests pinned to America/New_York —"
+    if TZ=America/New_York flutter test \
+        test/calendar_streak_state_test.dart \
+        test/fuel_burned_per_day_test.dart \
+        test/health_active_energy_read_test.dart \
+        test/nutrition_target_dst_walk_test.dart \
+        test/stats_dst_day_arithmetic_test.dart; then
+      log_ok "DST tests passed in America/New_York"
+    else
+      log_err "DST tests failed in America/New_York."
     fi
   fi
 fi

@@ -4,7 +4,7 @@ on:
 
 jobs:
   ios:
-    runs-on: macos-14
+    runs-on: macos-26
     # Job-level Sentry env. Declared ONCE per job so every step (build and
     # symbol upload) inherits the same values. Repeating these per-step
     # would mean a job could keep a stale SENTRY_PROJECT in one step while
@@ -176,7 +176,17 @@ jobs:
           # As on iOS, deliberately NOT using `--split-debug-info` /
           # `--obfuscate`: keeping Dart symbols in the binary means Dart
           # stack traces stay readable even if symbol upload fails.
-          flutter build appbundle --release \
+          flutter build appbundle --release --flavor phone \
+            --dart-define=SENTRY_DSN=$SENTRY_DSN
+
+      # The Wear OS wrist app: same application id, its own bundle for the
+      # listing's Wear OS track. Its version code is the pubspec build number
+      # plus the offset in android/app/build.gradle.kts, so the two uploads
+      # never collide.
+      - name: Build Wear OS AAB
+        run: |
+          flutter build appbundle --release --flavor wear \
+            -t lib/watch/wear_main.dart \
             --dart-define=SENTRY_DSN=$SENTRY_DSN
 
       # As on iOS, symbol upload is its own step — `sentry_dart_plugin`
@@ -193,4 +203,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: aab
-          path: build/app/outputs/bundle/release/app-release.aab
+          path: build/app/outputs/bundle/phoneRelease/app-phone-release.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aab-wear
+          path: build/app/outputs/bundle/wearRelease/app-wear-release.aab

@@ -941,7 +941,7 @@ CREATE TABLE app_planned_session (
   is_completed INTEGER NOT NULL DEFAULT 0, -- 0 = planned, 1 = completed
   linked_session_id TEXT,                 -- FK to app_training_session when executed
   routine_template_id TEXT,               -- FK to app_workout_template for routine-based plans
-  recurrence_rule TEXT,                   -- RESERVED: NULL until recurrence is built
+  recurrence_rule TEXT,                   -- Series rule as JSON text (RecurrenceRule.encode); NULL for a one-off plan
   created_at_ms INTEGER NOT NULL,
   updated_at_ms INTEGER NOT NULL,
   FOREIGN KEY(linked_session_id) REFERENCES app_training_session(id),
@@ -1243,6 +1243,12 @@ CREATE TABLE app_food (
   fiber REAL,
   fat REAL NOT NULL,
   sodium REAL,
+  -- calories_override: the food's own kcal per reference amount. When set it
+  -- replaces the macro sum (protein*4 + carbs*4 + fat*9) wherever calories are
+  -- shown or added up; NULL means "computed from the macros" (plan 253).
+  -- app_consumed_food freezes it with the rest of the log-time snapshot.
+  -- Back-compat: rows without the key read back as NULL.
+  calories_override REAL,
   is_archived INTEGER NOT NULL DEFAULT 0,
   notes TEXT,
   image_path TEXT,
@@ -1326,6 +1332,12 @@ CREATE TABLE app_food_catalog (
   fiber REAL,
   fat REAL NOT NULL,
   sodium REAL,
+  -- calories_override: the food's own kcal per reference amount. When set it
+  -- replaces the macro sum (protein*4 + carbs*4 + fat*9) wherever calories are
+  -- shown or added up; NULL means "computed from the macros" (plan 253).
+  -- app_consumed_food freezes it with the rest of the log-time snapshot.
+  -- Back-compat: rows without the key read back as NULL.
+  calories_override REAL,
   is_archived INTEGER NOT NULL DEFAULT 0,
   notes TEXT,
   image_path TEXT,
@@ -1420,6 +1432,12 @@ CREATE TABLE app_consumed_food (
   fiber REAL,
   fat REAL NOT NULL,
   sodium REAL,
+  -- calories_override: the food's own kcal per reference amount. When set it
+  -- replaces the macro sum (protein*4 + carbs*4 + fat*9) wherever calories are
+  -- shown or added up; NULL means "computed from the macros" (plan 253).
+  -- app_consumed_food freezes it with the rest of the log-time snapshot.
+  -- Back-compat: rows without the key read back as NULL.
+  calories_override REAL,
   amount_consumed REAL NOT NULL,
   group_id_snapshot TEXT,
   group_name_snapshot TEXT,
@@ -1670,6 +1688,92 @@ CREATE TABLE IF NOT EXISTS app_session_energy (
   CHECK (active_kcal >= 0),
   CHECK (source <> 'measured' OR body_weight_kg IS NULL),
   CHECK (source <> 'estimated' OR (body_weight_kg IS NOT NULL AND body_weight_kg > 0)),
+  FOREIGN KEY(session_id) REFERENCES app_training_session(id) ON DELETE CASCADE
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SESSION ROUTE — THE GPS ROUTE A WRIST RUN RECORDED (November 2026)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Plan 328, D-32801..D-32804 in `docs/plans/2026-11-26-328-wear-route-store-plan/`.
+-- Model: `SessionRoute` in `lib/data/models/models.dart`.
+-- Hive box: `session_routes` (key = session_id). The table is new and starts
+-- empty on every install, so it needs no data migration.
+--
+-- app_session_route: one row per session whose Wear wrist sent a route.
+-- `points` is a JSON array of [tMs, lat, lon] (2 to 1000 entries, tMs an integer
+-- of at least 0 and strictly increasing, lat -90..90, lon -180..180); the point times are offsets
+-- from started_at_ms, the WRIST's start instant. Only the checks the database
+-- can see are CHECK constraints; the rest are `SessionRoute`'s invariants.
+--
+-- Cascades: session_id carries ON DELETE CASCADE, so deleting the session
+-- removes its row.
+--
+-- Repository → SQL contract (WorkoutRepository method: equivalent SQL):
+--   putSessionRoute(route):  -- upsert; stored = the row differs or is new
+--     INSERT INTO app_session_route (...) VALUES (...)
+--       ON CONFLICT(session_id) DO UPDATE SET
+--         started_at_ms = excluded.started_at_ms,
+--         points = excluded.points,
+--         updated_at_ms = excluded.updated_at_ms
+--       WHERE app_session_route.started_at_ms <> excluded.started_at_ms
+--          OR app_session_route.points <> excluded.points;
+--   getSessionRoute(sessionId):
+--     SELECT * FROM app_session_route WHERE session_id = ?;
+--   deleteSession(id):
+--     DELETE FROM app_session_route WHERE session_id = ?;  (the FK cascades)
+CREATE TABLE IF NOT EXISTS app_session_route (
+  session_id    TEXT    NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  points        TEXT    NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (started_at_ms >= 0),
+  CHECK (updated_at_ms >= 0),
+  CHECK (json_valid(points) AND json_array_length(points) BETWEEN 2 AND 1000),
+  FOREIGN KEY(session_id) REFERENCES app_training_session(id) ON DELETE CASCADE
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SESSION HEART RATE — THE HEART-RATE SERIES A WRIST RUN RECORDED (November 2026)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Plan 349, D-34901..D-34904 in
+-- `docs/plans/2026-11-29-349-wear-heart-rate-series-store-plan/`.
+-- Model: `SessionHeartRate` in `lib/data/models/models.dart`.
+-- Hive box: `session_heart_rates` (key = session_id). The table is new and
+-- starts empty on every install, so it needs no data migration.
+--
+-- app_session_heart_rate: one row per session whose Wear wrist sent a
+-- heart-rate series. `points` is a JSON array of [tMs, bpm] (2 to 360 entries,
+-- tMs an integer of at least 0 and non-decreasing, bpm finite from 1 to 300);
+-- the point times are offsets from started_at_ms, the WRIST's start instant.
+-- Only the checks the database can see are CHECK constraints; the rest are
+-- `SessionHeartRate`'s invariants.
+--
+-- Cascades: session_id carries ON DELETE CASCADE, so deleting the session
+-- removes its row.
+--
+-- Repository → SQL contract (WorkoutRepository method: equivalent SQL):
+--   putSessionHeartRate(series):  -- upsert; stored = the row differs or is new
+--     INSERT INTO app_session_heart_rate (...) VALUES (...)
+--       ON CONFLICT(session_id) DO UPDATE SET
+--         started_at_ms = excluded.started_at_ms,
+--         points = excluded.points,
+--         updated_at_ms = excluded.updated_at_ms
+--       WHERE app_session_heart_rate.started_at_ms <> excluded.started_at_ms
+--          OR app_session_heart_rate.points <> excluded.points;
+--   getSessionHeartRate(sessionId):
+--     SELECT * FROM app_session_heart_rate WHERE session_id = ?;
+--   deleteSessionHeartRate(sessionId):
+--     DELETE FROM app_session_heart_rate WHERE session_id = ?;
+--   deleteSession(id):
+--     DELETE FROM app_session_heart_rate WHERE session_id = ?;  (the FK cascades)
+CREATE TABLE IF NOT EXISTS app_session_heart_rate (
+  session_id    TEXT    NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  points        TEXT    NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (started_at_ms >= 0),
+  CHECK (updated_at_ms >= 0),
+  CHECK (json_valid(points) AND json_array_length(points) BETWEEN 2 AND 360),
   FOREIGN KEY(session_id) REFERENCES app_training_session(id) ON DELETE CASCADE
 );
 

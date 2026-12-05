@@ -255,8 +255,9 @@ the wrist asks, which the capture contract pins for both.
 
 Both wrists send what the import consumes. The watchOS package sends the
 `session_end`, the session's summary fields and the effort rating; the Dart twin
-in `lib/watch/session/` sends the `session_end` only, with none of the summary
-fields (plan 160).
+in `lib/watch/session/` sends the `session_end` with its heart rate and calories (plans 305, 310)
+and each timed, round and hold entry's heart rate and a round's `pausedMs` (plan 311); steps
+are not sent (no Wear step source).
 
 | Concern | Owner |
 |---|---|
@@ -315,6 +316,113 @@ estimate`, `S-13464 the same end delivered twice stores one row and the second
 pass reports no summary`) and by the same file (`S-13463 a followed completed
 end replaces the estimate with the measured row`, `S-13463 a followed abandoned
 end stores nothing and keeps the estimate`).
+
+**The route.** A `completed` Wear `session_end` may carry `route`: an array of
+2 to 1,000 points, oldest first, each `{tMs, lat, lon}` — `tMs` the whole
+milliseconds from the entry's `startedAt` (at least 0), `lat` and `lon` in
+degrees to 6 decimals — and no other entry kind may carry it. Only the Wear
+wrist sends it: the Apple wrist hands its route to Apple Health
+(`watch/watchos/Sources/WatchSessionEngine/WatchSensorRecording.swift`) and
+sends nothing to the phone. It is absent for an abandoned end, a treadmill or
+standing workout, and when location was refused. The phone's importer stores
+the route into `session_routes` (plan 328) and the phone writes it into Health Connect (plan 329);
+and a receiver that does not know the field refuses the whole
+frame as `unexpected_field`, so the phone and watch builds must be installed
+together. The stored copy is temporary: once Health Connect has the route the
+phone deletes it (`WorkoutRepository.deleteSessionRoute`, plan 341;
+`test/wear_route_copy_dropped_test.dart`:
+`S-34101 a stored route attached at completion leaves no copy`); a route
+Health Connect could not take — the route permission declined, Health Connect
+unavailable, Write workouts off, or a platform with no route support — stays
+stored for a later `onRouteAttached`, and so does a route whose points all fall
+outside the phone session's own window (it never attaches, so its copy stays
+until a rewrite widens the window). Verified by
+`test/sync_protocol_route_test.dart` (`S-32704 a route of
+1,000 points conforms`, `S-32704 a route of 1,001 points is one constraint
+violation`, `S-32704 a route of 2 points conforms; 1 point does not`,
+`S-32704 the unchanged valid route fixture conforms`),
+`test/sync_protocol_fixtures_test.dart` (group `S-001 fixtures`, one test per
+manifest fixture, including the route fixtures — among them
+`invalid/observations_up_route_on_timed.json is rejected as
+semantic_violation`), the Swift
+`SyncProtocolValidatorTests.testS32704ARouteOverOneThousandPointsIsRefused`,
+`test/wear_route_keeper_test.dart` (group `S-32602 verdicts`, test
+`S-32602 never opened or opened with no fix: none`),
+`test/wear_route_wire_test.dart` (`S-32701 the engine asks the route source for
+a completed end`: `an abandoned session carries no route key`;
+`S-32705 the recorder and the engine wired as wear_main wires them`:
+`a standing run sends no route`) and `test/watch_energy_import_test.dart`
+(group `measured energy through the watch importer (${harness.name})`, test
+`S-32706 a completed end that also carries a route still imports its finish
+and its energy`), `test/watch_route_import_test.dart` (group
+`the wrist's route through the watch importer (${harness.name})`, test
+`S-32804 a completed wrist-created end with the route and the measured energy
+stores both`), and `test/wear_route_health_sync_test.dart` (group `S-32903
+onSessionCompleted attaches the stored route`: `the whole route goes out as one
+draft on the session's window`).
+
+**The heart-rate series.** A `completed` Wear `session_end` may also carry
+`heartRate`: an array of 2 to 360 points `{tMs, bpm}`, oldest first — `tMs`
+whole milliseconds from the entry's `startedAt` (at least 0), `bpm` a number
+from 1 to 300 — and no other entry kind may carry it. It is absent for an
+abandoned or discarded session, and for a completed session with fewer than
+two qualifying readings: readings from 1 to 300 bpm inside the session's
+window, its ends included, are the qualifying ones. More than 360 qualifying
+readings are thinned into 360 equal time buckets, each point the bucket's
+mean time rounded to whole milliseconds and its mean bpm to one decimal, so
+the line stays ordered. The phone then writes the stored series into Health
+Connect for the session's span and deletes its stored copy once written
+(plan 350; `test/wear_heart_rate_health_sync_test.dart`, group `S-35004
+onSessionCompleted writes the stored series`, test `a completed session
+writes its stored series after the workout and deletes the copy`). A
+receiver that does not know the field refuses the whole frame, so the phone
+and watch builds must be installed together. Verified by
+`test/wear_heart_rate_series_test.dart` (group `S-34801 the series the
+summaries build`: `S-34801a four readings inside the window travel one point
+each`, `S-34801b fewer than two qualifying readings give null`, `S-34801c
+readings outside the window give null, the ends are kept`, `S-34801d the
+readings that are not heart rates are dropped`, `S-34801f a thousand readings
+one a second are thinned into 360 buckets`, `S-34801g exactly 360 readings
+travel unchanged, 361 are thinned`, `S-34801j a bucket sends its mean time
+and its mean bpm, rounded`; group `S-34802 the engine sends the series on a
+completed end only`: `S-34802a a completed own session carries the series and
+the old keys`, `S-34802b an abandoned session sends no series`, `S-34802c a
+session the phone discarded sends no series`, `S-34802d a followed completed
+session carries its series`, `S-34802e one reading or none sends no series`;
+group `S-34804 the emission validator accepts a completed end with a series`:
+`the engine's own frames pass the schemas`),
+`test/sync_protocol_heart_rate_test.dart` (`S-34803 a heart-rate series of
+360 points conforms`, `S-34803 a heart-rate series of 361 points is one
+constraint violation`, `S-34803 a series of 2 points conforms; 1 point does
+not`, `S-34803 the field on a timed entry is the kind gate's refusal`,
+`S-34803 bpm 300 and 1 conform, 301 and 0.5 do not`),
+`test/sync_protocol_fixtures_test.dart` (group `S-001 fixtures`, one test per
+manifest fixture, including the heart-rate fixtures — among them
+`invalid/observations_up_heart_rate_on_timed.json`,
+`invalid/observations_up_heart_rate_negative_time.json`,
+`invalid/observations_up_heart_rate_extra_key.json` and
+`invalid/observations_up_heart_rate_missing_bpm.json`),
+`test/watch_energy_import_test.dart` (group `measured energy through the
+watch importer (${harness.name})`, test `S-34805 a session_end that carries a
+heart-rate series still imports its energy and its finish`) and the Swift
+`SyncProtocolValidatorTests.testS34803AHeartRateOf361PointsIsOneConstraintViolation`.
+
+The phone's importer stores the series a `completed` end carried as a
+`SessionHeartRate` keyed by the session id, built from the end's `startedAt`
+and `loggedAt`; a malformed series, an abandoned end and a re-delivered end
+store nothing new, and the pass reports a write on
+`WatchSessionImport.heartRateAttached`, which is deliberately not part of
+`sensorSummaryAttached` — plan 350 hangs the Health Connect write on it
+(the inbox asks for the series once, in
+`test/wear_heart_rate_health_inbox_test.dart`, group `S-35006 the inbox
+hands the series on`). Verified by `test/watch_heart_rate_import_test.dart`
+(group `the wrist's heart-rate series through the watch importer
+(${harness.name})`: `S-34904 a completed end stores the series, the energy
+and the route exactly as before`, `S-34904 the same end again changes
+nothing`, `S-34904 an abandoned end stores no series`, `S-34904 equal times
+are a series`, `S-34904 a series with one point stores no series and the
+session still imports`, `S-34905 an end that carries only a series does not
+trigger the energy hook`).
 
 **Why the end is stored before the row that ends the session.** A kill between
 the two then leaves a session still running with its end already owed, rather
@@ -620,4 +728,4 @@ Invariants:
 
 ---
 
-> **Doc freshness** — Last reconciled against source: 2026-11-14. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.
+> **Doc freshness** — Last reconciled against source: 2026-11-27. This doc is derived from source, not hand-maintained. Source of truth: the `lib/` tree. If you find a claim here that disagrees with `lib/`, `lib/` wins.

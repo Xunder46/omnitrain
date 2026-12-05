@@ -113,18 +113,6 @@ void main() {
       expect(data.cards.map((c) => c.id), ['p']);
       expect(data.showQuietLine, isFalse);
     });
-
-    test('S-17504 an unmet gate with nothing to show yields no cards and no '
-        'quiet line', () {
-      final data = resolveSignals(
-        candidates: const [],
-        dismissedAtMs: const {},
-        now: DateTime(2026, 3, 10),
-        gateMet: false,
-      );
-      expect(data.cards, isEmpty);
-      expect(data.showQuietLine, isFalse);
-    });
   });
 
   group('S-1704 one qualifying card', () {
@@ -242,23 +230,6 @@ void main() {
   });
 
   group('S-1710 the 14-day window', () {
-    test('S-1710 hidden on day 14, eligible on day 15', () {
-      expect(
-        isSignalDismissed(
-          dismissedAtMs: _dismissedAtMs,
-          now: DateTime(2026, 3, 14),
-        ),
-        isTrue,
-      );
-      expect(
-        isSignalDismissed(
-          dismissedAtMs: _dismissedAtMs,
-          now: DateTime(2026, 3, 15),
-        ),
-        isFalse,
-      );
-    });
-
     test('a dismissed candidate is hidden; an expired one is not', () {
       final hidden = resolveSignals(
         candidates: [_positive('p', 10)],
@@ -280,7 +251,8 @@ void main() {
   });
 
   group('S-1711 the daylight-saving boundary', () {
-    test('S-1711 the spring-forward does not shorten the window', () {
+    test('S-1710 / S-1711 hidden on day 14, eligible on day 15, across the '
+        'spring-forward', () {
       // Dismissed 2026-03-01; the window contains the 2026-03-08 US
       // spring-forward. Calendar days say day 14 is hidden and day 15 is
       // eligible; an elapsed-hours count loses the hour and hides day 15.
@@ -384,7 +356,7 @@ void main() {
   // not in review.
 
   group('Structural guard — the quiet line needs the gate', () {
-    test('an unmet gate with no candidates is never the quiet line', () {
+    test('S-17504 an unmet gate with no candidates is never the quiet line', () {
       // Breaks if `showQuietLine` stops requiring `gateMet` (D-17503): a user
       // still short of rated weeks would be told "nothing outside your usual
       // range" while the load-reading signals have not had a chance to speak.

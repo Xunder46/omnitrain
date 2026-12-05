@@ -267,7 +267,7 @@ void main() {
         final withSkin = byId['chicken_thigh_skin_on'];
         expect(withSkin, isNotNull, reason: 'with-skin thigh must be bundled');
         expect(withSkin!.name, 'Chicken thigh, with skin');
-        expect(withSkin.fat, greaterThan(byId['chicken_thigh']!.fat!));
+        expect(withSkin.fat, greaterThan(byId['chicken_thigh']!.fat));
       },
     );
 
@@ -2201,7 +2201,7 @@ void main() {
 
   group('S-013: Bundled catalog ID set exhaustive and matches catalog', () {
     test(
-      'FoodLibraryState._bundledCatalogFoodIds matches all 169 catalog IDs',
+      'bundledCatalogFoodIds matches all 169 catalog IDs',
       () async {
         final repo = await _freshRepo();
         // Use the diagnostic `includeArchived: true` read so the

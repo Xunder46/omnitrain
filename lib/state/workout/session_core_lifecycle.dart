@@ -19,8 +19,10 @@ extension SessionCoreLifecycleMethods on SessionCore {
     if (_currentSession == null) return;
     if (_currentSession!.endedAtMs != null) return;
 
-    final wristSavesWorkout =
-        _wristRunsSession?.call(_currentSession!.id) ?? false;
+    final wristRuns = _wristRunsSession?.call(_currentSession!.id) ?? false;
+    // Plan 307 D-30702: only a wrist that saves its own workout (the Apple
+    // watch) makes the phone skip its Health write; a Wear wrist does not.
+    final wristSavesWorkout = wristRuns && _wristSavesOwnWorkout;
 
     _clearError();
 
@@ -35,12 +37,13 @@ extension SessionCoreLifecycleMethods on SessionCore {
       try {
         final wristHadAHand =
             !writeToHealth ||
-            wristSavesWorkout ||
+            wristRuns ||
             (await _repository.getWatchInboxEntriesForSession(
               _currentSession!.id,
             )).any((row) => row.origin == WatchInboxEntry.originWatch);
         if (!wristHadAHand) {
           await _dropUnloggedSets();
+          await _dropNeverStartedTimers();
         } else {
           // Plan 218: a workout the watch took part in drops its planned sets
           // too, but keeps every exercise (a late wrist set for a removed
@@ -49,8 +52,12 @@ extension SessionCoreLifecycleMethods on SessionCore {
           final queue = _afterPendingWristImports;
           if (queue == null) {
             await _dropUnloggedSets(keepEfforts: true);
+            await _dropNeverStartedTimers(keepEfforts: true);
           } else {
-            await queue(() => _dropUnloggedSets(keepEfforts: true));
+            await queue(() async {
+              await _dropUnloggedSets(keepEfforts: true);
+              await _dropNeverStartedTimers(keepEfforts: true);
+            });
           }
         }
       } catch (_) {}
@@ -96,13 +103,29 @@ extension SessionCoreLifecycleMethods on SessionCore {
       return;
     }
 
+    // Plan 251: the plan this routine workout fulfils. Outside the persistence
+    // try/catch and shielded on its own: a failure here never turns the end
+    // into an error.
+    final endedSession = _currentSession;
+    if (endedSession != null) {
+      try {
+        await _onSessionEnded?.call(endedSession);
+      } catch (_) {}
+    }
+
     // Platform health write. Deliberately outside the persistence
     // try/catch above: the session is already saved and the service is
     // contract-bound never to throw, so nothing here can flip the
     // session into an error state.
     final completedSession = _currentSession;
-    if (completedSession != null && writeToHealth && !wristSavesWorkout) {
-      await _healthSync?.onSessionCompleted(completedSession);
+    final wristEndSkipsWrite = !writeToHealth && _wristSavesOwnWorkout;
+    if (completedSession != null && !wristEndSkipsWrite && !wristSavesWorkout) {
+      // Plan 308: a session the wrist ran, or the wrist's own end, is typed the
+      // way the wrist's rule types it.
+      await _healthSync?.onSessionCompleted(
+        completedSession,
+        wristRan: wristRuns || !writeToHealth,
+      );
     }
   }
 
@@ -166,6 +189,61 @@ extension SessionCoreLifecycleMethods on SessionCore {
         }
       }
     }
+  }
+
+  /// Plan 257: Finish also drops the intervals, holds and rounds nobody
+  /// started, the way [_dropUnloggedSets] drops the sets nobody logged (D-25701).
+  ///
+  /// An entry whose timer state is `notStarted` goes through the manager's own
+  /// delete (which re-indexes the entries after it and deletes the entry's rows)
+  /// and its rest is re-keyed, the order [deleteEntry] uses. The walk is from
+  /// the last entry to the first so the indexes still to visit never move. A
+  /// running or paused entry is never dropped. An exercise left with no entry
+  /// is removed unless [keepEfforts] (a workout the watch took part in keeps its
+  /// exercises, as for sets). Quiet apart from the manager's own change
+  /// notifications: `endSession` notifies once at the end.
+  Future<void> _dropNeverStartedTimers({bool keepEfforts = false}) async {
+    for (final effortList in _efforts.values) {
+      for (final effort in List<SegmentEffort>.of(effortList)) {
+        final kind = effort.effortKind;
+        if (kind != 'timed' && kind != 'drill' && kind != 'round') continue;
+
+        var dropped = 0;
+        if (kind == 'round') {
+          final rounds = _timerManager.getRoundsForEffort(effort.id);
+          for (var i = rounds.length - 1; i >= 0; i--) {
+            if (rounds[i].state != RoundState.notStarted) continue;
+            if (await _timerManager.deleteRound(effort.id, i)) {
+              await _timerManager.rekeyEntryRestsAfterDelete(effort.id, i);
+              dropped++;
+            }
+          }
+        } else {
+          final timed = _timerManager.getTimedInstancesForEffort(effort.id);
+          for (var i = timed.length - 1; i >= 0; i--) {
+            if (timed[i].state != TimedState.notStarted) continue;
+            if (await _timerManager.deleteTimedEntry(effort.id, i)) {
+              await _timerManager.rekeyEntryRestsAfterDelete(effort.id, i);
+              dropped++;
+            }
+          }
+        }
+
+        final left = kind == 'round'
+            ? _timerManager.getRoundsForEffort(effort.id).length
+            : _timerManager.getTimedInstancesForEffort(effort.id).length;
+        if (!keepEfforts && dropped > 0 && left == 0) {
+          await _repository.deleteEffort(effort.id);
+          _observations.remove(effort.id);
+          _timerManager.removeEffort(effort.id);
+          effortList.removeWhere((e) => e.id == effort.id);
+        }
+      }
+    }
+    // D-10: a failing drop leaves the placeholder where it is and is never an
+    // error. The manager's deletes report a failure on the error channel, so it
+    // is cleared here (`endSession` cleared it before the drop started).
+    _clearError();
   }
 
   /// Plan 157a D-2 / plan 217: a set at [position] is logged exactly when an
@@ -363,6 +441,50 @@ extension SessionCoreLifecycleMethods on SessionCore {
       _notify();
     } catch (e) {
       _setError('Failed to update session note: $e');
+    }
+  }
+
+  /// Moves the current session to start at [newStartedAtMs], keeping its
+  /// length (a finished session's end moves with it). Returns false, and
+  /// changes nothing, when there is no session, the new start is in the future,
+  /// or the write fails (plan 267). Only the session's own start and end move;
+  /// the moments recorded inside it keep their original times.
+  Future<bool> updateSessionStart(int newStartedAtMs) async {
+    final session = _currentSession;
+    if (session == null) return false;
+    final now = _clock().millisecondsSinceEpoch;
+    if (newStartedAtMs > now) return false;
+    _clearError();
+    try {
+      final ended = session.endedAtMs;
+      final newEndedAtMs = ended == null
+          ? null
+          : newStartedAtMs + (ended - session.startedAtMs);
+      final updatedSession = TrainingSession(
+        id: session.id,
+        ownerUserId: session.ownerUserId,
+        routineTemplateId: session.routineTemplateId,
+        startedAtMs: newStartedAtMs,
+        endedAtMs: newEndedAtMs,
+        title: session.title,
+        note: session.note,
+        locationText: session.locationText,
+        modality: session.modality,
+        intent: session.intent,
+        perceivedSessionRpe: session.perceivedSessionRpe,
+        sessionFeeling: session.sessionFeeling,
+        qualityRating: session.qualityRating,
+        isRolling: session.isRolling,
+        createdAtMs: session.createdAtMs,
+        updatedAtMs: now,
+      );
+      await _repository.updateSession(updatedSession);
+      _currentSession = updatedSession;
+      _notify();
+      return true;
+    } catch (e) {
+      _setError('Failed to change session time: $e');
+      return false;
     }
   }
 

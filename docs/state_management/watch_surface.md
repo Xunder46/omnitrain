@@ -461,10 +461,17 @@ withheld when the preferences or the foods frame came back undelivered, so a
 wrist that names a stamp holds the whole bundle. Outside that gate, and again on
 every routine request, the phone's startable plans travel as their own
 `planned_down` frame: sent after the since-gated bundle and before the exercise
-list, whatever the `since` says and whether or not the bundle moved, and built
+list, whatever the `since` says and whether or not the bundle moved, and pushed again on its own whenever a plan changes (plan 357, `WatchPlannedPush`), and built
 fresh from the plans store each request rather than through the reference stamp —
 so a plan started on the phone reaches the wrist at the next sync even though
-nothing a reference listener watches moved (plan 129, D-8971). Verified by
+nothing a reference listener watches moved (plan 129, D-8971). The push is
+durable: an unreachable wrist is handed the list through the OS queue and only
+the newest copy waits, and a pass whose list did not change sends nothing;
+verified by `test/watch_planned_push_test.dart`
+(`S-35703 a notification that changes nothing sends nothing`,
+`S-35707 what the radio did not take is offered again`) and
+`test/watch_transport_test.dart`, group
+`S-35705/35706/35710 the plans list over a link that queues`. Verified by
 `test/watch_sync_request_handler_test.dart`, group `S-8972 the plans ride every
 answer whatever since decided` (`S-8972 a since-current wrist is still sent the
 plans frame, and the frame rides the answer the request built`; the fresh-build

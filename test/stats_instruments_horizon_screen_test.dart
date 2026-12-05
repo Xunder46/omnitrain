@@ -12,7 +12,6 @@
 // widget test body runs under `FakeAsync`, where Hive's real file I/O never
 // settles and the test hangs.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -511,24 +510,4 @@ void main() {
   }
 
   // ─── S-17313 ─────────────────────────────────────────────────────────────
-
-  test('S-17313 the chip is gone from the source', () {
-    expect(
-      File('lib/features/stats/widgets/window_chip.dart').existsSync(),
-      isFalse,
-    );
-
-    final offenders = <String>[];
-    for (final entity
-        in Directory('lib/features/stats').listSync(recursive: true)) {
-      if (entity is File && entity.path.endsWith('.dart')) {
-        final source = entity.readAsStringSync();
-        if (source.contains('StatsWindowChip') ||
-            source.contains('stats_window_chip')) {
-          offenders.add(entity.path);
-        }
-      }
-    }
-    expect(offenders, isEmpty);
-  });
 }

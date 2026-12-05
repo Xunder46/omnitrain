@@ -20,17 +20,20 @@ import '../../core/constants/modality_config.dart';
 import '../../core/constants/modality_display.dart';
 import '../../core/services/stats_progress_service.dart';
 import '../../core/services/active_energy_service.dart';
+import '../../core/services/last_performance_service.dart';
 import '../../data/models/models.dart';
-import '../../widgets/common/omni_empty_state.dart';
 import '../../widgets/session/inline_metric_editor.dart';
 import '../../widgets/session/value_stepper_row.dart';
 import '../../widgets/session/timer_ring.dart';
 import '../../widgets/session/set_segment_bar.dart';
 import '../../widgets/session/set_count_stepper.dart';
+import '../../widgets/session/last_sets_line.dart';
 import '../../widgets/session/duration_entry_dialog.dart';
 import '../../widgets/session/pr_toast.dart';
 import '../../widgets/layout/omni_bottom_cta.dart';
-import '../../widgets/layout/omni_surface.dart';
+import '../../widgets/exercise/omni_exercise_row.dart';
+import '../../widgets/layout/omni_block_card.dart';
+import '../../widgets/layout/omni_reorder_proxy.dart';
 import '../../state/routine/routine_state.dart';
 import '../../core/services/session_summary_service.dart';
 import '../../core/navigation/navigation.dart';
@@ -161,6 +164,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   /// exercise (D-8 throttle applied symmetrically to both axes).
   final Map<String, int> _sessionRunningBestReps = {};
 
+  /// One "last time" lookup per exercise per screen lifetime (plan 249 D-24904):
+  /// the history it reads cannot change while the logger is open.
+  final Map<String, Future<LastSets?>> _lastSetsByExercise = {};
+
+  Future<LastSets?> _lastSetsFor(String exerciseId) =>
+      _lastSetsByExercise.putIfAbsent(
+        exerciseId,
+        () => widget.workoutState
+            .lastSetsFor(exerciseId)
+            .catchError((Object _) => null),
+      );
+
   @override
   Timer? _ticker;
   String _elapsedFormatted = '00:00';
@@ -249,6 +264,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   // was made during this edit session. Combined with _editBuffer to decide
   // whether to show the "Discard changes?" dialog on back.
   bool _hasStructuralChanges = false;
+
+  /// Plan 345: the order a drop just chose, drawn until the move is saved and
+  /// the list reloaded, so the rows do not snap back for a moment. [_dropScope]
+  /// is a block id, or 'top' for the page list; [_dropIds] are the ids of that
+  /// scope's rows in the new order.
+  String? _dropScope;
+  List<String>? _dropIds;
+
+  /// Plan 345: moves started by drops run one after another, so a drop made
+  /// while an earlier one is still being saved is applied to the order that
+  /// move leaves behind (the drawn order it was dropped on).
+  Future<void> _moveQueue = Future<void>.value();
 
   // Pending session-duration override in edit mode (seconds from start).
   // Initialised from persisted timestamps when entering edit mode.
@@ -1125,7 +1152,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
         // D-3: strictly greater. A set equal to the standing best
         // is NOT a PR (matches the Stats screen's ">" comparison).
-        if (newE1rm > standingBest) {
+        // A first-ever exercise (standing best 0) is not a record (plan 252 D-25201).
+        if (standingBest > 0 && newE1rm > standingBest) {
           // D-8 throttle: also beats the session's running best.
           final sessionBest = _sessionRunningBestE1RM[exerciseId] ?? 0.0;
           if (newE1rm > sessionBest) {
@@ -1143,7 +1171,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         widget.workoutState.repository,
       ).getAllTimeBestReps(exerciseId);
 
-      if (reps > standingReps) {
+      if (standingReps > 0 && reps > standingReps) {
         final sessionBest = _sessionRunningBestReps[exerciseId] ?? 0;
         if (reps > sessionBest) {
           if (!mounted) return;

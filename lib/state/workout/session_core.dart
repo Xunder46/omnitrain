@@ -8,6 +8,7 @@ import '../../core/models/session_edit_snapshot.dart';
 import '../../core/models/session_summary.dart';
 import '../../core/services/active_energy_service.dart';
 import '../../core/services/health_sync_service.dart';
+import '../../core/services/last_performance_service.dart';
 import '../../core/utils/entry_rows.dart';
 import '../../core/utils/logged_entry_rows.dart';
 import '../../data/models/models.dart';
@@ -76,11 +77,18 @@ class SessionCore {
   /// without a watch; the phone's end then writes as it always has.
   final bool Function(String sessionId)? _wristRunsSession;
 
+  /// Whether the wrist saves its own Health workout (plan 307 D-30702): true
+  /// for the Apple watch, false for a Wear watch, whose workout reaches Health
+  /// Connect only through the phone's write. Defaults to true, the behaviour
+  /// before plan 307.
+  final bool _wristSavesOwnWorkout;
+
   /// Plan 218: runs the finish's drop of a watch-linked workout behind the
   /// inbox's queued import passes. Null in tests and builds without a
   /// watch: the drop then runs directly.
   final Future<void> Function(Future<void> Function() action)?
   _afterPendingWristImports;
+  final Future<void> Function(TrainingSession session)? _onSessionEnded;
 
   /// Optional store of a finished session's active-energy estimate (plan 134
   /// D-13407/D-13408). Null in tests and in builds that do not store energy;
@@ -109,6 +117,11 @@ class SessionCore {
   /// the shared session slot, so closing the view can put it back.
   String? _suspendedLiveSessionId;
 
+  /// The history lookup of the CURRENT session (plan 250 D-25003): built on the
+  /// first set effort that asks, dropped when the session id changes.
+  LastPerformanceService? _lastPerformance;
+  String? _lastPerformanceSessionId;
+
   bool _isLoading = false;
 
   /// Bumped where a watch-driven write changes the data the open session
@@ -127,12 +140,18 @@ class SessionCore {
     HealthSyncService? healthSync,
     WatchLateEntryRecovery? lateEntryRecovery,
     bool Function(String sessionId)? wristRunsSession,
+    bool wristSavesOwnWorkout = true,
 
     /// Plan 218: runs the finish's drop of a watch-linked workout behind the
     /// inbox's queued import passes. Null in tests and builds without a
     /// watch: the drop then runs directly.
     Future<void> Function(Future<void> Function() action)?
     afterPendingWristImports,
+
+    /// Plan 251: told once, after Finish stores the end of a session, so the
+    /// plan a routine workout fulfils can be completed. Null in tests and builds
+    /// that wire nothing.
+    Future<void> Function(TrainingSession session)? onSessionEnded,
     ActiveEnergyService? activeEnergy,
     DateTime Function()? clock,
   }) : _notify = notify,
@@ -144,7 +163,9 @@ class SessionCore {
        _healthSync = healthSync,
        _lateEntryRecovery = lateEntryRecovery,
        _wristRunsSession = wristRunsSession,
+       _wristSavesOwnWorkout = wristSavesOwnWorkout,
        _afterPendingWristImports = afterPendingWristImports,
+       _onSessionEnded = onSessionEnded,
        _activeEnergy = activeEnergy {
     _blockManager = SessionBlockManager(
       _repository,
@@ -224,6 +245,9 @@ class SessionCore {
 
   List<SessionTemplateExercise> buildTemplateDraftExercises() =>
       _summaryBuilder.buildTemplateDraftExercises();
+
+  List<SessionTemplateBlock> buildTemplateDraftBlocks() =>
+      _summaryBuilder.buildTemplateDraftBlocks(_blockManager.getSessionBlocks());
 
   List<Map<String, dynamic>> getExercisesWithEntries() =>
       _summaryBuilder.buildExercisesWithEntries();

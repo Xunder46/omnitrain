@@ -43,3 +43,13 @@
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
 -keep class com.dexterous.flutterlocalnotifications.models.** { *; }
 -dontwarn com.google.gson.reflect.TypeToken
+# Wear OS Health Services (wear flavor: heart rate, calories, steps, the
+# platform workout). Its messages are protobuf-lite classes, and the
+# protobuf-lite runtime finds their fields by NAME (`exerciseInfo_` and so on)
+# when it reads a message back from the Health Services binder. R8 renamed
+# those fields, so in a release build every Health Services call failed with
+# "Field exerciseInfo_ for ... not found" (seen on the Wear emulator,
+# 2026-12-01); debug builds are not shrunk and never showed it. The library
+# ships no consumer rules, so keep the messages' fields here.
+-keep class androidx.health.services.client.proto.** { *; }
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }

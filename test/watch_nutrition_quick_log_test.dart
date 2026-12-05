@@ -65,7 +65,7 @@ SyncProtocolValidator _validator() {
   return SyncProtocolValidator({
     for (final file in root.listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.json'))
-        file.path.substring(root.path.length + 1): jsonDecode(
+        file.path.substring(root.path.length + 1).replaceAll(r'\', '/'): jsonDecode(
           file.readAsStringSync(),
         ),
   });
@@ -1689,6 +1689,8 @@ void main() {
         engine.nutritionLog.map((row) => row.payload['foodId']),
         contains('food-oatmeal'),
       );
+      // The cue's later taps are timers (plan 337): let the pattern play out.
+      await tester.pump(const Duration(seconds: 1));
     });
 
     testWidgets('with nothing synced it says who fixes that', (tester) async {
@@ -1916,6 +1918,10 @@ void main() {
           // Plan 160: the wrist's own end of its own session.
           WatchObservationKind.sessionEnd,
           WatchObservationKind.rest,
+          // Plan 284: the session's own effort rating.
+          WatchObservationKind.effortRating,
+          // Plan 290: a tap of the Wear water bar.
+          WatchObservationKind.waterGlass,
         ]),
         reason:
             'what the phone can be sent is a list, not whatever a client '

@@ -153,16 +153,67 @@ class GroupDelta {
   const GroupDelta({this.delta, required this.unit, required this.hasPrevious});
 }
 
+/// What a Summary's per-group figures were compared with (plan 246).
+class ComparisonBasis {
+  /// True when the like session is a run of the same routine; false when it is
+  /// the last session of the same type.
+  final bool isRoutine;
+
+  /// The routine's name, or the type's display name.
+  final String label;
+
+  /// When the like session started (epoch ms).
+  final int previousStartedAtMs;
+
+  const ComparisonBasis({
+    required this.isRoutine,
+    required this.label,
+    required this.previousStartedAtMs,
+  });
+}
+
+/// The per-group deltas of a Summary and what they were measured against.
+class GroupComparison {
+  final Map<String, GroupDelta> deltas;
+
+  /// Null when no like session exists.
+  final ComparisonBasis? basis;
+
+  const GroupComparison({required this.deltas, this.basis});
+}
+
+/// One routine block of a draft: a session block's name and its exercises in
+/// order (plan 279).
+class SessionTemplateBlock {
+  final String name;
+  final List<SessionTemplateExercise> exercises;
+
+  const SessionTemplateBlock({required this.name, required this.exercises});
+}
+
 class SessionTemplateDraft {
   final String name;
   final String? focusModality;
-  final List<SessionTemplateExercise> exercises;
+  final List<SessionTemplateBlock> blocks;
 
+  /// Pass [blocks] (plan 279), or only [exercises] as a one-block shorthand
+  /// (a single `Main Block`), kept for existing callers.
   SessionTemplateDraft({
     required this.name,
     required this.focusModality,
-    required this.exercises,
-  });
+    List<SessionTemplateBlock>? blocks,
+    List<SessionTemplateExercise>? exercises,
+  }) : assert(blocks != null || exercises != null),
+       blocks =
+           blocks ??
+           <SessionTemplateBlock>[
+             SessionTemplateBlock(name: 'Main Block', exercises: exercises!),
+           ];
+
+  /// Every block's exercises in order: the flat view the old readers use.
+  List<SessionTemplateExercise> get exercises => <SessionTemplateExercise>[
+    for (final block in blocks) ...block.exercises,
+  ];
 }
 
 class SessionTemplateExercise {

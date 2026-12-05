@@ -306,7 +306,7 @@ SyncProtocolValidator _validator() {
   return SyncProtocolValidator({
     for (final file in root.listSync(recursive: true).whereType<File>())
       if (file.path.endsWith('.json'))
-        file.path.substring(root.path.length + 1): jsonDecode(
+        file.path.substring(root.path.length + 1).replaceAll(r'\', '/'): jsonDecode(
           file.readAsStringSync(),
         ),
   });
@@ -713,17 +713,29 @@ void main() {
 
   group('S-004 append-only enforcement at the storage API', () {
     test('the store contract is append-only, and the engine keeps to it', () async {
-      // Exactly five names are deliberate. `pruneConfirmed` and
-      // `pruneSensorSamples` are the two ways anything leaves the store, and
-      // each is gated on having nothing left to lose: confirmed observations
-      // for the first, and for the second a session that is over whose numbers
-      // the phone has already recorded in full. A third prune, or a wider gate,
+      // Exactly nine names are deliberate. `pruneConfirmed`,
+      // `pruneSensorSamples`, `pruneBests`, `pruneWater`, `pruneWaterTaps`
+      // (plan 302, drops confirmed water taps older than a cutoff) and
+      // `pruneExerciseBatches` (plan 312, drops the batches of every version
+      // but the one the wrist activated) are the ways anything leaves the
+      // store, and each is gated on having nothing left to lose: confirmed
+      // observations for the first, for the second a session that is over whose
+      // numbers the phone has already recorded in full, and for `pruneBests`
+      // and `pruneWater` every frame but the newest one the wrist applied
+      // (plans 288 and 290). `pruneSettledSessions` (plan 338, retires settled
+      // workouts beyond the newest 20 whose entries the phone has in full) is
+      // the launch retire of whole workouts. A further prune, or a wider gate,
       // has to be added here on purpose.
       const allowed = {
         'append',
         'readAll',
         'pruneConfirmed',
         'pruneSensorSamples',
+        'pruneBests',
+        'pruneWater',
+        'pruneExerciseBatches',
+        'pruneWaterTaps',
+        'pruneSettledSessions',
       };
 
       final sessionLayer =

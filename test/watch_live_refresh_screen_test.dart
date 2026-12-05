@@ -36,6 +36,7 @@ import 'package:omnitrain/state/watch/watch_session_adoption_bridge.dart';
 import 'package:omnitrain/state/watch/watch_session_inbox.dart';
 import 'package:omnitrain/state/watch/watch_sync_wiring.dart';
 import 'package:omnitrain/state/workout/workout_state.dart';
+import 'package:omnitrain/widgets/exercise/omni_exercise_row.dart';
 import 'package:omnitrain/watch/session/watch_records.dart';
 import 'package:omnitrain/widgets/session/inline_metric_editor.dart';
 
@@ -477,7 +478,7 @@ void main() {
     await _mount(tester, _screen(phone));
 
     expect(
-      find.text('1 set'),
+      find.text('0 of 1 set'),
       findsNWidgets(2),
       reason:
           'S-3511 the screen\'s first snapshot: two exercises, each with the one '
@@ -514,13 +515,13 @@ void main() {
           'two entries of the phone\'s own effort',
     );
     expect(
-      find.text('2 sets'),
+      find.text('2 of 2 sets'),
       findsOneWidget,
       reason:
           'S-3511 the open list shows the sets the wrist logged — the user never left the screen',
     );
     expect(
-      find.text('1 set'),
+      find.text('0 of 1 set'),
       findsOneWidget,
       reason: 'S-3511 the other exercise still shows its one unlogged set',
     );
@@ -643,7 +644,7 @@ void main() {
     await _mount(tester, _screen(phone));
 
     expect(
-      find.byType(ListTile),
+      find.byType(OmniExerciseRow),
       findsNWidgets(2),
       reason: 'S-3513 the screen\'s first snapshot: two exercise rows',
     );
@@ -667,7 +668,7 @@ void main() {
       reason: 'S-3513 the wrist added a third slot to the session the phone holds',
     );
     expect(
-      find.byType(ListTile),
+      find.byType(OmniExerciseRow),
       findsNWidgets(3),
       reason: 'S-3513 the whole exercise the wrist added is a row on the open screen',
     );

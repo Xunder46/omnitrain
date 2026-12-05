@@ -1463,10 +1463,10 @@ class TimedInstance {
 /// A routine plan stores a null `modality`; its colour is resolved from the
 /// routine's Focus Modality at display time (see `CalendarState`).
 ///
-/// Recurrence is NOT yet implemented.
-/// [recurrenceRule] is reserved for future use; always set it to null for now.
-/// Future implementation will likely use an iCalendar-style RRULE string
-/// (e.g. "FREQ=WEEKLY;BYDAY=MO,WE,FR") or a custom JSON rule object.
+/// [recurrenceRule] is null for a one-off plan. A plan that belongs to a
+/// repeating series carries the series rule as JSON text (see `RecurrenceRule`
+/// in `lib/core/utils/recurrence_rule.dart`); every row of a series carries the
+/// same text.
 ///
 /// Calendar indicator rendering:
 ///   isCompleted = false → outlined circle (planned, not done)
@@ -1502,7 +1502,7 @@ class PlannedSession {
   /// a custom routine. Null means a free-training planned session (modality only).
   final String? routineTemplateId;
 
-  /// Reserved for future recurrence support. Always null in this implementation.
+  /// The series rule text (`RecurrenceRule.encode`), or null for a one-off plan.
   final String? recurrenceRule;
 
   final int createdAtMs;
@@ -1969,7 +1969,8 @@ enum FoodUnitType {
 
 // ─────────────────────────────────────────────────────────────────────────────
 //
-// Calories are computed (not stored): protein * 4 + carbs * 4 + fat * 9
+// Calories are computed from the macros (protein * 4 + carbs * 4 + fat * 9)
+// unless the food carries its own `caloriesOverride` (plan 253).
 // All macro values are stored as integers (grams serving).
 
 class Food {
@@ -2003,6 +2004,12 @@ class Food {
   final double? fiber;
   final double fat;
   final double? sodium;
+
+  /// The food's own calories per [referenceAmount], when the user typed one:
+  /// it REPLACES the macro sum (`protein x 4 + carbs x 4 + fat x 9`) wherever
+  /// calories are shown or added up. Null (every food before plan 253) means
+  /// "computed from the macros". Macros are never changed by it.
+  final double? caloriesOverride;
   final bool isArchived;
   final String? notes;
 
@@ -2057,6 +2064,7 @@ class Food {
     this.fiber,
     required this.fat,
     this.sodium,
+    this.caloriesOverride,
     this.isArchived = false,
     this.notes,
     this.imagePath,
@@ -2075,7 +2083,11 @@ class Food {
   /// Macros are stored as `double` to support fractional grams
   /// (e.g. `0.5` g of fat); the calorie count is rounded to `int`
   /// at the display boundary because the UI shows whole kcal.
-  int get calories => macroKcal(protein: protein, carbs: carbs, fat: fat).round();
+  /// A [caloriesOverride] replaces the macro sum (plan 253).
+  int get calories =>
+      (caloriesOverride ??
+              macroKcal(protein: protein, carbs: carbs, fat: fat))
+          .round();
 
   /// Computed net carbs: carbs - (fiber ?? 0).
   /// Rounded to `int` for parity with the existing
@@ -2113,6 +2125,7 @@ class Food {
       fiber: (m['fiber'] as num?)?.toDouble(),
       fat: ((m['fat'] as num?) ?? 0.0).toDouble(),
       sodium: (m['sodium'] as num?)?.toDouble(),
+      caloriesOverride: (m['calories_override'] as num?)?.toDouble(),
       isArchived: (m['is_archived'] as int?) == 1,
       notes: m['notes'] as String?,
       imagePath: m['image_path'] as String?,
@@ -2137,6 +2150,7 @@ class Food {
     'fiber': fiber,
     'fat': fat,
     'sodium': sodium,
+    'calories_override': caloriesOverride,
     'is_archived': isArchived ? 1 : 0,
     'notes': notes,
     'image_path': imagePath,
@@ -2159,6 +2173,7 @@ class Food {
     double? fiber,
     double? fat,
     double? sodium,
+    Object? caloriesOverride = _foodCopyWithUnset,
     bool? isArchived,
     String? notes,
     Object? imagePath = _foodCopyWithUnset,
@@ -2184,6 +2199,9 @@ class Food {
       fiber: fiber ?? this.fiber,
       fat: fat ?? this.fat,
       sodium: sodium ?? this.sodium,
+      caloriesOverride: identical(caloriesOverride, _foodCopyWithUnset)
+          ? this.caloriesOverride
+          : caloriesOverride as double?,
       isArchived: isArchived ?? this.isArchived,
       notes: notes ?? this.notes,
       imagePath: identical(imagePath, _foodCopyWithUnset)
@@ -2201,7 +2219,7 @@ class Food {
 // Sentinel used by [Food.copyWith] to distinguish "argument omitted"
 // from "argument was explicitly null". `groupId` and `imagePath` are
 // the two nullable fields on `Food` and callers need to be able to
-// clear them.
+// clear them. [Food.caloriesOverride] and `lastAmountConsumed` use it too.
 const Object _foodCopyWithUnset = Object();
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2241,6 +2259,10 @@ class ConsumedFood {
   final double fat;
   final double? sodium;
 
+  /// The source food's calories override at log time (frozen with the rest of
+  /// the snapshot, plan 253); null means the row's calories are the macro sum.
+  final double? caloriesOverride;
+
   // How much was consumed (in the food's reference unit)
   final double amountConsumed;
 
@@ -2271,6 +2293,7 @@ class ConsumedFood {
     this.fiber,
     required this.fat,
     this.sodium,
+    this.caloriesOverride,
     required this.amountConsumed,
     this.groupIdSnapshot,
     this.groupNameSnapshot,
@@ -2296,8 +2319,10 @@ class ConsumedFood {
   ///     151 * (150 / 100) = 151 * 1.5 = 226.
   ///   - 3 of a per-1-egg food (6P / 1C / 5F = 73 kcal):
   ///     73 * (3 / 1) = 73 * 3 = 219.
+  /// A frozen [caloriesOverride] replaces the macro sum (plan 253).
   int get caloriesConsumed =>
-      (macroKcal(protein: protein, carbs: carbs, fat: fat) *
+      ((caloriesOverride ??
+                  macroKcal(protein: protein, carbs: carbs, fat: fat)) *
               (amountConsumed / referenceAmount))
           .round();
 
@@ -2318,6 +2343,7 @@ class ConsumedFood {
     fiber: (m['fiber'] as num?)?.toDouble(),
     fat: ((m['fat'] as num?) ?? 0.0).toDouble(),
     sodium: (m['sodium'] as num?)?.toDouble(),
+    caloriesOverride: (m['calories_override'] as num?)?.toDouble(),
     amountConsumed: ((m['amount_consumed'] as num?) ?? 1.0).toDouble(),
     groupIdSnapshot: m['group_id_snapshot'] as String?,
     groupNameSnapshot: m['group_name_snapshot'] as String?,
@@ -2343,6 +2369,7 @@ class ConsumedFood {
     'fiber': fiber,
     'fat': fat,
     'sodium': sodium,
+    'calories_override': caloriesOverride,
     'amount_consumed': amountConsumed,
     'group_id_snapshot': groupIdSnapshot,
     'group_name_snapshot': groupNameSnapshot,
@@ -2368,6 +2395,7 @@ class ConsumedFood {
     double? fiber,
     double? fat,
     double? sodium,
+    double? caloriesOverride,
     double? amountConsumed,
     String? groupIdSnapshot,
     String? groupNameSnapshot,
@@ -2392,6 +2420,7 @@ class ConsumedFood {
       fiber: fiber ?? this.fiber,
       fat: fat ?? this.fat,
       sodium: sodium ?? this.sodium,
+      caloriesOverride: caloriesOverride ?? this.caloriesOverride,
       amountConsumed: amountConsumed ?? this.amountConsumed,
       groupIdSnapshot: groupIdSnapshot ?? this.groupIdSnapshot,
       groupNameSnapshot: groupNameSnapshot ?? this.groupNameSnapshot,
@@ -2813,6 +2842,280 @@ class SessionEnergy {
     'active_kcal': activeKcal,
     'source': source,
     'body_weight_kg': bodyWeightKg,
+    'updated_at_ms': updatedAtMs,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Session route — the GPS route a wrist run recorded (plan 328, D-32801)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One fix of a [SessionRoute]: milliseconds from the route's start, and the
+/// coordinates in degrees.
+class SessionRoutePoint {
+  const SessionRoutePoint({
+    required this.tMs,
+    required this.lat,
+    required this.lon,
+  });
+
+  final int tMs;
+  final double lat;
+  final double lon;
+}
+
+/// The GPS route a Wear wrist recorded for one completed session (plan 327
+/// sends it on the `session_end` entry), kept so the Health write can attach it
+/// each time the workout is written.
+///
+/// One row per session, keyed by [sessionId], in its own `session_routes` Hive
+/// box and mirrored by the SQL table `app_session_route` in
+/// `scripts/sqlite_schema.sql`. The point times are offsets from [startedAtMs],
+/// the WRIST's start instant, which may differ a little from the phone
+/// session's own start.
+///
+/// Invariants, enforced at construction (a violation throws [ArgumentError]):
+///   - [sessionId] is not empty; [startedAtMs] and [updatedAtMs] are not
+///     negative.
+///   - There are [minPoints] to [maxPoints] points.
+///   - Each `tMs` is at least 0 and strictly greater than the one before.
+///   - Each `lat` is finite in -90..90 and each `lon` finite in -180..180.
+///
+/// Verified by `test/session_route_repository_test.dart`.
+class SessionRoute {
+  static const int minPoints = 2;
+  static const int maxPoints = 1000;
+
+  /// The [TrainingSession] the row belongs to; it is also the storage key.
+  final String sessionId;
+
+  /// The instant the point offsets count from, in epoch milliseconds.
+  final int startedAtMs;
+
+  /// The route's points, oldest first. Unmodifiable.
+  final List<SessionRoutePoint> points;
+
+  final int updatedAtMs;
+
+  SessionRoute({
+    required this.sessionId,
+    required this.startedAtMs,
+    required List<SessionRoutePoint> points,
+    required this.updatedAtMs,
+  }) : points = List<SessionRoutePoint>.unmodifiable(points) {
+    _checkInvariants();
+  }
+
+  void _checkInvariants() {
+    if (sessionId.isEmpty) {
+      throw ArgumentError('D-32801: a session route names its session');
+    }
+    if (startedAtMs < 0 || updatedAtMs < 0) {
+      throw ArgumentError('D-32801: a session route\'s instants are not negative');
+    }
+    if (points.length < minPoints || points.length > maxPoints) {
+      throw ArgumentError.value(
+        points.length,
+        'points',
+        'D-32801: a session route has $minPoints to $maxPoints points',
+      );
+    }
+    int? previous;
+    for (final point in points) {
+      if (point.tMs < 0 || (previous != null && point.tMs <= previous)) {
+        throw ArgumentError.value(
+          point.tMs,
+          'points',
+          'D-32801: point times start at 0 or later and strictly increase',
+        );
+      }
+      previous = point.tMs;
+      if (!point.lat.isFinite ||
+          point.lat < -90 ||
+          point.lat > 90 ||
+          !point.lon.isFinite ||
+          point.lon < -180 ||
+          point.lon > 180) {
+        throw ArgumentError.value(
+          '${point.lat}, ${point.lon}',
+          'points',
+          'D-32801: coordinates are finite and in range',
+        );
+      }
+    }
+  }
+
+  /// The epoch instant of point [index], on the wrist's clock.
+  int absoluteMs(int index) => startedAtMs + points[index].tMs;
+
+  /// Whether [other] is the same route: the same session, start and points,
+  /// whatever its [updatedAtMs].
+  bool hasSameRoute(SessionRoute other) {
+    if (sessionId != other.sessionId ||
+        startedAtMs != other.startedAtMs ||
+        points.length != other.points.length) {
+      return false;
+    }
+    for (var i = 0; i < points.length; i++) {
+      final a = points[i];
+      final b = other.points[i];
+      if (a.tMs != b.tMs || a.lat != b.lat || a.lon != b.lon) return false;
+    }
+    return true;
+  }
+
+  factory SessionRoute.fromMap(Map<String, dynamic> m) => SessionRoute(
+    sessionId: m['session_id'] as String,
+    startedAtMs: m['started_at_ms'] as int,
+    points: [
+      for (final raw in m['points'] as List)
+        SessionRoutePoint(
+          tMs: ((raw as List)[0] as num).toInt(),
+          lat: (raw[1] as num).toDouble(),
+          lon: (raw[2] as num).toDouble(),
+        ),
+    ],
+    updatedAtMs: m['updated_at_ms'] as int,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'session_id': sessionId,
+    'started_at_ms': startedAtMs,
+    'points': [
+      for (final point in points) [point.tMs, point.lat, point.lon],
+    ],
+    'updated_at_ms': updatedAtMs,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Session heart rate — the heart-rate series a wrist run recorded (plan 349, D-34901)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One reading of a [SessionHeartRate]: milliseconds from the series' start,
+/// and the beats per minute.
+class SessionHeartRatePoint {
+  const SessionHeartRatePoint({required this.tMs, required this.bpm});
+
+  final int tMs;
+  final double bpm;
+}
+
+/// The heart-rate series a Wear wrist recorded for one completed session
+/// (plan 348 sends it on the `session_end` entry), kept so the Health write
+/// can attach it each time the workout is written.
+///
+/// One row per session, keyed by [sessionId], in its own `session_heart_rates`
+/// Hive box and mirrored by the SQL table `app_session_heart_rate` in
+/// `scripts/sqlite_schema.sql`. The point times are offsets from [startedAtMs],
+/// the WRIST's start instant, which may differ a little from the phone
+/// session's own start.
+///
+/// Invariants, enforced at construction (a violation throws [ArgumentError]):
+///   - [sessionId] is not empty; [startedAtMs] and [updatedAtMs] are not
+///     negative.
+///   - There are [minPoints] to [maxPoints] points.
+///   - Each `tMs` is at least 0 and not smaller than the one before; equal
+///     times are allowed.
+///   - Each `bpm` is finite and from 1 to 300 inclusive.
+class SessionHeartRate {
+  static const int minPoints = 2;
+  static const int maxPoints = 360;
+
+  /// The [TrainingSession] the row belongs to; it is also the storage key.
+  final String sessionId;
+
+  /// The instant the point offsets count from, in epoch milliseconds.
+  final int startedAtMs;
+
+  /// The series' readings, oldest first. Unmodifiable.
+  final List<SessionHeartRatePoint> points;
+
+  final int updatedAtMs;
+
+  SessionHeartRate({
+    required this.sessionId,
+    required this.startedAtMs,
+    required List<SessionHeartRatePoint> points,
+    required this.updatedAtMs,
+  }) : points = List<SessionHeartRatePoint>.unmodifiable(points) {
+    _checkInvariants();
+  }
+
+  void _checkInvariants() {
+    if (sessionId.isEmpty) {
+      throw ArgumentError('D-34901: a session heart rate names its session');
+    }
+    if (startedAtMs < 0 || updatedAtMs < 0) {
+      throw ArgumentError(
+        'D-34901: a session heart rate\'s instants are not negative',
+      );
+    }
+    if (points.length < minPoints || points.length > maxPoints) {
+      throw ArgumentError.value(
+        points.length,
+        'points',
+        'D-34901: a session heart rate has $minPoints to $maxPoints points',
+      );
+    }
+    int? previous;
+    for (final point in points) {
+      if (point.tMs < 0 || (previous != null && point.tMs < previous)) {
+        throw ArgumentError.value(
+          point.tMs,
+          'points',
+          'D-34901: point times start at 0 or later and never decrease',
+        );
+      }
+      previous = point.tMs;
+      if (!point.bpm.isFinite || point.bpm < 1 || point.bpm > 300) {
+        throw ArgumentError.value(
+          point.bpm,
+          'points',
+          'D-34901: beats per minute are finite and in 1..300',
+        );
+      }
+    }
+  }
+
+  /// The epoch instant of point [index], on the wrist's clock.
+  int absoluteMs(int index) => startedAtMs + points[index].tMs;
+
+  /// Whether [other] is the same series: the same session, start and points,
+  /// whatever its [updatedAtMs].
+  bool hasSameSeries(SessionHeartRate other) {
+    if (sessionId != other.sessionId ||
+        startedAtMs != other.startedAtMs ||
+        points.length != other.points.length) {
+      return false;
+    }
+    for (var i = 0; i < points.length; i++) {
+      final a = points[i];
+      final b = other.points[i];
+      if (a.tMs != b.tMs || a.bpm != b.bpm) return false;
+    }
+    return true;
+  }
+
+  factory SessionHeartRate.fromMap(Map<String, dynamic> m) => SessionHeartRate(
+    sessionId: m['session_id'] as String,
+    startedAtMs: m['started_at_ms'] as int,
+    points: [
+      for (final raw in m['points'] as List)
+        SessionHeartRatePoint(
+          tMs: ((raw as List)[0] as num).toInt(),
+          bpm: (raw[1] as num).toDouble(),
+        ),
+    ],
+    updatedAtMs: m['updated_at_ms'] as int,
+  );
+
+  Map<String, dynamic> toMap() => {
+    'session_id': sessionId,
+    'started_at_ms': startedAtMs,
+    'points': [
+      for (final point in points) [point.tMs, point.bpm],
+    ],
     'updated_at_ms': updatedAtMs,
   };
 }

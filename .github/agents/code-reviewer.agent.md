@@ -600,7 +600,7 @@ Project facts every role needs. Details live in the docs they point at; read tho
 - **Buttons:** a `FilledButton`, `OutlinedButton` or `TextButton` without an explicit `shape:` is a
   finding (Button spec, `docs/design_system.md`).
 - **Where tests go:** models → `test/models_test.dart`; utils/constants → `test/utils_test.dart`;
-  services → `test/services_test.dart`; state → `test/state_test.dart`; screens → `test/screen_widget_test.dart`
+  services → `test/services_test.dart`; state → `test/state_test.dart`; screens → the screen's own render-test file `test/*_screens_widget_test.dart` / `test/*_screen_widget_test.dart` (e.g. `test/home_screen_widget_test.dart`; none exists for a new screen yet: add `test/<screen>_screen_widget_test.dart`)
   and `test/interaction_flow_test.dart`; or the feature's own test file.
 - **Intent docs by area:** modality / exercise UI → `docs/modality_tracking.md` or
   `docs/modality_based_exercise_ui.md`; routines → `docs/my_routines.md`; ranking →

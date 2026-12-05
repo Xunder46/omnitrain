@@ -1,0 +1,66 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      The wear flavor's manifest (plan 280, D-28008).
+
+      `android.hardware.type.watch` is the whole difference between the two
+      APKs: it tells Play this one belongs on a watch, and it is what makes the
+      Wear OS launcher show the app. Everything else — the activity, the theme,
+      the Flutter embedding — is merged in from `src/main` and is the same code.
+    -->
+    <uses-feature
+        android:name="android.hardware.type.watch"
+        android:required="true" />
+
+    <!--
+      Heart rate (plan 298): Wear OS 5 and earlier ask for BODY_SENSORS; Wear OS 6
+      moved heart rate to the health permission group.
+    -->
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+
+    <!-- Distance (plan 299): the fused location provider, fine and coarse together. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Calories (plan 306): the workout's energy needs the physical-activity permission. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!--
+      The watch-face chip of a running workout (plan 309) is tied to a posted
+      notification, which Android 13 and later blocks without this permission.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The platform workout (plan 300): a health foreground service keeps the process. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+
+    <!--
+      The rest ping with the wrist down (plan 336): the workout service vibrates at each multiple
+      of the phone's Rest Ping interval and holds the CPU awake while a rest runs.
+    -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!--
+          Play requires every Wear OS app to say whether it works without its
+          phone app. Like the Apple watch (WKRunsIndependentlyOfCompanionApp = NO),
+          the wrist app is a companion: it takes its routines, exercises and
+          settings from the phone app.
+        -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="false" />
+
+        <!-- The ambient observer of the rest screen (plan 336b): older watches ship it as a library. -->
+        <uses-library
+            android:name="com.google.android.wearable"
+            android:required="false" />
+
+        <service
+            android:name="dev.sasha.omnitrain.WorkoutService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+    </application>
+</manifest>

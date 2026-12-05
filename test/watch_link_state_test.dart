@@ -150,6 +150,20 @@ void main() {
       expect(state.phase, WatchLinkPhase.appNotInstalled);
     });
 
+    test('S-32503 a paired, reachable watch without the app reads '
+        'appNotInstalled and says so', () async {
+      source.infoValue = const WatchLinkInfo(
+        paired: true,
+        appInstalled: false,
+        reachable: true,
+      );
+      state = build();
+      await state.initialize();
+
+      expect(state.phase, WatchLinkPhase.appNotInstalled);
+      expect(state.statusLabel, 'Watch app not installed');
+    });
+
     test(
       'S-6901 a paired watch with the app out of reach reads notReachable',
       () async {

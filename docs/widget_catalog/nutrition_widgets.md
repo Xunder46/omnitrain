@@ -66,7 +66,9 @@ injected via constructor.
 **File**: `lib/features/nutrition/widgets/log_food_row.dart`
 
 One row per food in the "Foods I Eat" list, and the actual logging affordance: the thumbnail is
-the toggle that logs or unlogs the food for today, alongside an amount input and a single-line
+the toggle that logs or unlogs the food for the viewed day (verified by
+`test/nutrition_day_switcher_screen_test.dart`, group `plan 247: nutrition day switcher screen`:
+`S-24724: ticking a food on yesterday writes that day only`), alongside an amount input and a single-line
 macro summary.
 
 **Amount edits auto-commit on a logged row.** Editing the amount on a food already
@@ -77,8 +79,20 @@ first log of an unlogged food.
 
 The row's selected and unselected states are visually distinct without relying on colour alone.
 
-Calories are derived from the macros, never stored on `Food` — `calculateCalories` in
-`lib/core/utils/food_helpers.dart` is the owner of that derivation.
+Calories come from the macros unless the food carries its own `caloriesOverride` (plan 253, set from the food form's Calories box, plan 254) — `calculateCalories` in
+`lib/core/utils/food_helpers.dart` reads `Food.calories`, the one owner of that rule.
+
+### `_CatalogMatchRow` (private to `NutritionScreen`)
+
+**File**: `lib/features/nutrition/nutrition_screen.dart`
+
+One catalog food the Daily Nutrition search found (plan 256): its name, its calories per portion
+(`<N> cal per <amount> <unit>` for a grams food, `<N> cal each` for a count food) and an
+`OmniUtilityButton` `Add & log` (key `nutrition_search_add_<catalogId>`), which adds the food to Foods
+I Eat and logs it on the viewed day with its first portion. The search itself is the `TextField`
+`nutrition_search_field` (clear button `nutrition_search_clear`) at the top of the Foods I Eat list,
+under the `From the catalog` heading `nutrition_search_catalog_heading`. Verified by
+`test/nutrition_search_screen_test.dart` (`S-25603`, `S-25606`).
 
 ### `FoodThumbnail`
 
@@ -193,11 +207,15 @@ unrecorded. The blank-save contract follows from that: a blank Protein,
 Carbs or Fat saves `0`, a blank Fiber or Sodium saves "not recorded"
 (`null`), and a lone `.` surfaces `Must be a number` without saving — the
 macro validator never requires a value, and amount fields keep `Required`
-for their own positive check. Calories are derived, never stored: the line
-under Sodium (key `food_form_calories`, `= <N> cal`) computes from the
-parsed boxes through `caloriesFromMacros` in
-`lib/core/utils/food_helpers.dart`, the same function `calculateCalories`
-delegates to, so the line and every stored food's `<cal> cal` agree. Macros
+for their own positive check. Calories come from the macros unless the user
+types their own (plan 254): the Calories (kcal) box under Sodium (key
+`food_form_calories_field`) shows the macro sum from `caloriesFromMacros` in
+`lib/core/utils/food_helpers.dart` and follows Fat, Carbs and Protein until
+the user types in it; from then on it stays put, a quiet `Macros give N cal`
+line (key `food_form_calories`) and a `Use macros` button (key
+`food_form_calories_reset`) appear while the number differs from the macro
+sum, and the saved `FoodDraft.caloriesOverride` is that number (null for an
+untouched, blank or equal-after-rounding box). Macros
 are stored as `double` on `Food` / `FoodDraft` so fractional grams persist;
 fiber is exposed alongside carbs, matching `Food.fiber`, and
 `calculateNetCarbs(food)` owns the net-carb math.
@@ -371,7 +389,7 @@ _CatalogRowState`, `S-12717: a user-created (non-bundled) in-list food
 has no Reset button`; `test/edit_default_food_test.dart`, group
 `Edit a default food (plan 133)`: `S-13310 the pencil shows on a
 not-in-list default row and opens the editor on it`) and by
-`test/screen_widget_test.dart` (`Library row
+`test/food_library_edit_widget_test.dart` (`Library row
 tap adds the food; its pencil opens EditFoodScreen (S-001)`).
 
 ---
@@ -436,7 +454,11 @@ organize the user's library. Layout (top to bottom):
 - A trailing read-only `_UngroupedRow` (foods with `groupId == null`).
 - No bottom button: the host's header "+" (`OmniHeaderAddButton`, read
   aloud `New Category`, key `new_group_button`) calls
-  `FoodLibraryState.createFoodGroup('New Category')`.
+  `FoodLibraryState.createFoodGroup(freeGroupName('New Category'))`, so a
+  second press makes "New Category 2". Renaming a row to a name another
+  category has shows "A category called "X" already exists" and puts the old
+  name back in the field (S-30315, S-30316 in
+  `test/duplicate_food_groups_merge_test.dart`).
 
 The list rebuilds via `ListenableBuilder(listenable: foodLibraryState)`
 so add / rename / archive operations reflect immediately.
