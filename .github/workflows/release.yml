@@ -20,7 +20,10 @@ jobs:
       SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
       SENTRY_PROJECT: omnitrain
     steps:
+    # Full history, for the same Sentry commit-linking reason as the Android job.
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     # Import the signing cert into a temporary keychain so Xcode can sign.
     - name: Import signing certificate
@@ -126,7 +129,12 @@ jobs:
       SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
       SENTRY_PROJECT: omnitrain
     steps:
+      # Full history: the Sentry symbol-upload step links the release to its
+      # commits and needs the previous release's SHA. A shallow clone fails
+      # it with "Could not find the SHA of the previous release".
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
